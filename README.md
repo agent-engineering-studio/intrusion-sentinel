@@ -45,7 +45,7 @@ flowchart LR
 ## How this page is organised
 
 The same page is also a website, easier to read on a phone, published from this repository:
-**<https://agent-engineering-studio.github.io/intrusion-sentinel/>**.
+**<https://agentengineering.it/intrusion-sentinel/>**.
 
 | Part | For whom | What is in it |
 |---|---|---|
