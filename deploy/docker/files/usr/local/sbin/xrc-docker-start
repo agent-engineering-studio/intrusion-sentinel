@@ -31,7 +31,9 @@ GROUP=xrcopilot-intrusion
 # written if given. --no-start: systemd is not running yet.
 with=()
 if [[ -x /usr/local/sbin/xrc-vpn ]] && env | grep -qE '^VPN_(ENDPOINT|SUBNET|SUBNET6|PORT|LAN|DNS)='; then with=(--with wireguard); fi
-"$PKG/install.sh" --no-start "${with[@]}"
+# Without the propose key: on a fresh volume the main key is not stored yet (lab-01 writes it after --prepare) and
+# install.sh refuses a propose key without it. This script writes the propose key itself, just below.
+env -u INTRUSION_MCP_PROPOSE_KEY "$PKG/install.sh" --no-start "${with[@]}"
 
 # Rewrites the lines of the key file that start with $1 as the lines that follow, keeping the others (the other key).
 set_key_lines() {
