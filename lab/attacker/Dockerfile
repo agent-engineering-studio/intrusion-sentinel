@@ -1,6 +1,6 @@
 # The attacker of the lab, and the console that drives it (http://localhost:8090). Fixed scenarios against lab-01
 # only: there is no field for an address or a command. Its networks are internal: nothing leaves the lab.
-FROM ubuntu:24.04
+FROM ubuntu:24.10
 ENV DEBIAN_FRONTEND=noninteractive TZ=Europe/Rome
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 python3-pip nmap openssh-client sshpass iproute2 tzdata wireguard-tools iputils-ping \
