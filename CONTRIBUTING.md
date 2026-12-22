@@ -60,6 +60,10 @@ test (see [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md)).
   addresses and harmless payloads, and must not run against an external server unless it is a web-layer scenario
   that respects `EXTERNAL_TARGETS`.
 - Keep the style of the code around you; the build treats warnings as errors.
+- **AI agents are welcome, inside the rules.** If an agent helps you, it follows [`CLAUDE.md`](CLAUDE.md) and
+  [AI agents on this project](docs/ai-agents.md): sandboxed, lab-only, no exploits or offensive tools. You use your
+  own account: the maintainer's Cyber Verification Program access does not extend to contributors. You remain
+  responsible for every line you submit.
 
 ## Pull requests
 

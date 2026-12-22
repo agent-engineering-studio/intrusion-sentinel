@@ -14,3 +14,4 @@
 - [ ] Text from logs is treated as untrusted data, never as instructions
 - [ ] No keys, passwords or real personal data in the change
 - [ ] Lab scenarios target only `lab-01` (see RESPONSIBLE_USE.md)
+- [ ] If an AI agent helped: it worked in a sandbox, on the repository and the lab only (see CLAUDE.md)
