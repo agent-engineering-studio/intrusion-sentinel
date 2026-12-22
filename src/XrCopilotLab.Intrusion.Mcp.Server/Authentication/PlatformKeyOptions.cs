@@ -3,9 +3,9 @@ using XrCopilotLab.Intrusion.Mcp.Server.Collector;
 namespace XrCopilotLab.Intrusion.Mcp.Server.Authentication;
 
 /// <summary>
-/// The keys that let XRCopilotLab read. One configuration value is enough — <c>ApiKeys:Hash</c>, the SHA-256 hex
+/// The keys that let the AI agent read. One configuration value is enough — <c>ApiKeys:Hash</c>, the SHA-256 hex
 /// lowercase of the key, for the tenant <c>ApiKeys:Tenant</c> (<c>default</c>). The clear key is kept by whoever
-/// registers the server in XRCopilotLab (Key Vault for our deployments) and is never written here nor logged. Further
+/// gives the server to the AI agent and is never written here nor logged. Further
 /// keys (<c>ApiKeys:Keys:n:Hash</c>, with optional <c>Id</c>, <c>Tenant</c>, <c>Active</c>) serve a rotation or another
 /// tenant of the collector. A key reads only its own tenant's hosts.
 /// </summary>
@@ -23,7 +23,7 @@ public sealed class ApiKeyOptions
     public string Tenant { get; set; } = TenantNames.Default;
 
     /// <summary>
-    /// Further roles of the main key (<c>ApiKeys:Roles:0</c>). The main key, the one XRCopilotLab uses, always has
+    /// Further roles of the main key (<c>ApiKeys:Roles:0</c>). The main key, the one the AI agent uses, always has
     /// query and act: it reads and asks for the agents' actions, no second key needed.
     /// </summary>
     public List<string> Roles { get; set; } = [];

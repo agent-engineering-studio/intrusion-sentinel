@@ -1,0 +1,124 @@
+# Install
+
+Intrusion Sentinel goes on the Linux server you want to protect. There are two ways: **directly** on the server
+(recommended), or **in Docker** on it. Both install the same program and the same security tools.
+
+In the examples the server is called `sentinel.example.com`: use your own name.
+
+## What you need
+
+- A server with **Ubuntu 22.04 or later**, or Debian, and a user with `sudo`.
+- About **1 GB of free memory**, or 2.5 GB if you add Suricata (it watches the network traffic).
+- **nginx with HTTPS** if an AI outside the server must reach it (Claude Desktop or Claude Code on your computer).
+- A **key** of at least 24 characters. Make one with:
+
+  ```bash
+  openssl rand -hex 24
+  ```
+
+  Keep it in your password manager: the server will keep only its fingerprint, never the key itself.
+
+## Directly on the server
+
+**1. Download the package** for your server's processor: `linux-x64` for most servers, `linux-arm64` for ARM
+(AWS Graviton, Raspberry Pi 64-bit). Check with `uname -m`: `x86_64` is x64, `aarch64` is arm64.
+
+```bash
+curl -LO https://github.com/agent-engineering-studio/intrusion-sentinel/releases/latest/download/SHA256SUMS
+curl -LO https://github.com/agent-engineering-studio/intrusion-sentinel/releases/download/v0.8.0/xrcopilotlab-intrusion-mcp-0.8.0-linux-x64.tar.gz
+sha256sum -c SHA256SUMS --ignore-missing      # must say OK
+tar -xzf *-linux-x64.tar.gz && cd *-linux-x64
+```
+
+**2. Install it**, choosing which security tools to add. fail2ban and nginx are always there; the others are
+optional:
+
+```bash
+sudo ./install.sh --with fail2ban,crowdsec,falco,modsecurity
+```
+
+| Tool | What it watches |
+|---|---|
+| `fail2ban` | Password guessing (SSH, web logins): bans the address after a few tries |
+| `crowdsec` | Known attackers, shared by a large community |
+| `falco` | What happens **inside** the server after someone logs in |
+| `modsecurity` | Attacks hidden in web requests (detection only, it does not block) |
+| `suricata` | The network traffic (needs more memory) |
+| `wireguard` | A private entrance for your team: see [The VPN](vpn.md) |
+
+The installer asks for the **key**, starts the service and prints two things to keep:
+
+- the **user and password of the monitoring page** (shown only once);
+- an **nginx block** to publish the address the AI will use.
+
+**3. Publish the AI's address.** Add the block the installer printed to your site in nginx, and let in only the
+addresses that may call it (your office, your VPN, the computer where Claude runs):
+
+```nginx
+location /intrusion-mcp/ {
+    allow 203.0.113.10;        # example: your office's public address
+    deny  all;
+    proxy_pass http://127.0.0.1:8470/;
+    proxy_http_version 1.1;
+    proxy_buffering off;
+}
+```
+
+Reload nginx (`sudo nginx -t && sudo systemctl reload nginx`). The AI now reaches the server at
+`https://sentinel.example.com/intrusion-mcp/mcp`.
+
+**4. Check it.**
+
+```bash
+curl -s http://127.0.0.1:8470/healthz                                   # on the server: "status":"ok"
+curl -s -H "X-API-Key: <your key>" https://sentinel.example.com/intrusion-mcp/api/status
+```
+
+**5. Open the monitoring page** at `https://sentinel.example.com:8471` from your office network. The map is open to
+anyone who can reach the page; the other tabs ask for the user and password the installer printed. It has three tabs: the **map** of the attacks, **what to fix**, and the **server's
+status**.
+
+Then [connect Claude](connect-claude.md).
+
+## In Docker
+
+Useful on a small VPS or a mini PC where you prefer to keep everything in one container. The container works on the
+server's own network, so nothing else may use ports 80, 443, 8470 and 8471.
+
+```bash
+git clone https://github.com/agent-engineering-studio/intrusion-sentinel.git
+cd intrusion-sentinel
+cp deploy/docker/server.env.example deploy/docker/server.env
+nano deploy/docker/server.env            # write your key in INTRUSION_MCP_API_KEY=
+docker compose -f deploy/docker/compose.yml up -d --build
+```
+
+The first start takes a few minutes. Then:
+
+```bash
+docker compose -f deploy/docker/compose.yml logs server | grep -A1 "Monitoring page"   # page user and password
+curl -s http://127.0.0.1:8470/healthz                                                    # "status":"ok"
+```
+
+After the first start, remove the key from `server.env`: the container has stored its fingerprint.
+
+## Useful settings
+
+You can pass them to the installer, for example `sudo PUBLIC_URL=… ./install.sh --with …`, or write them all in a
+file (copy `install.env.example`) and use `sudo ./install.sh --env-file /root/sentinel.env`.
+
+| Setting | What it does |
+|---|---|
+| `PUBLIC_URL` | The address the AI uses, for example `https://sentinel.example.com/intrusion-mcp`. Shown on the page and to the AI |
+| `TRUSTED_SOURCES` | Your own addresses (office, VPN): never counted as attackers |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Alerts on your phone when something serious happens |
+| `SITE_TITLE`, `SITE_LOGO` | The title and logo of the monitoring page |
+
+All the settings are in the [technical reference](reference.md#every-setting-explained).
+
+## Updating and removing
+
+- **Update:** download the new package and run `sudo ./install.sh` again with the same `--with`. Your key, your
+  settings and your approved fixes are kept.
+- **Change the key:** `sudo ./install.sh --new-key`.
+- **Something does not work:** see [When something does not work](reference.md#when-something-does-not-work).

@@ -147,7 +147,7 @@ cmd_whitelist() {
   if cscli allowlists list >/dev/null 2>&1; then
     # Rebuilt each time, so an address no longer trusted leaves it; the parser's whitelist covers the moment between.
     cscli allowlists delete "$ALLOWLIST" >/dev/null 2>&1 || true
-    if cscli allowlists create "$ALLOWLIST" -d "Trusted addresses of the XRCopilotLab toolkit (TRUSTED_SOURCES, VPN)" >/dev/null 2>&1; then
+    if cscli allowlists create "$ALLOWLIST" -d "Trusted addresses of Intrusion Sentinel (TRUSTED_SOURCES, VPN)" >/dev/null 2>&1; then
       while IFS= read -r entry; do
         [[ -n "$entry" ]] || continue
         cscli allowlists add "$ALLOWLIST" "$entry" >/dev/null 2>&1 || echo "crowdsec: $entry not added to the allowlist" >&2

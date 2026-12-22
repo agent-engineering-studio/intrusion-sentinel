@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # xrc-vpn: the customer's WireGuard VPN, installed by install.sh --with wireguard. The customer manages it: who gets in
 # is their decision, so every user (a person's device, or a router of another site) is added and revoked here, by
-# them. Hevolus never does it for them, and the toolkit only reads who is connected.
+# them. The toolkit never does it for them, and the toolkit only reads who is connected.
 #
 #   xrc-vpn add <name>                       a phone or a laptop: prints the QR code to scan with the WireGuard app
 #   xrc-vpn add <name> --conf > name.conf    the same, as a file to import (delete it once imported: it holds the key)
@@ -9,7 +9,7 @@
 #                                            a device that made its own key (a router, a managed PC): only its public
 #                                            key comes here; --lan for the network(s) behind a router (IPv4 or IPv6)
 #   xrc-vpn add <name> --lan 192.168.20.0/24 > name.conf
-#                                            a router that imports a file (a FRITZ!Box): the key is made here, once
+#                                            a router that imports a file: the key is made here, once
 #   xrc-vpn revoke <name>                    out at once: its key no longer opens anything
 #   xrc-vpn reissue <name> [--conf]          a new configuration for a user, after the address or the networks changed
 #                                            (a phone, a laptop or a router that imported a file gets a new key; a
@@ -339,7 +339,7 @@ deliver() {
   if [[ "$(peer_get "$name" KIND)" == router ]]; then
     # A router imports a file: no QR. The note goes to the terminal, the file to the redirection.
     echo "$verb $name ($(peer_get "$name" ADDRESS)), network behind it: $(peer_get "$name" LAN). Import this file in the router" >&2
-    echo "(FRITZ!Box: Internet > Permit Access > VPN (WireGuard) > Add connection > Connect networks), then delete it:" >&2
+    echo "(its WireGuard menu: add a connection that joins the two networks), then delete it:" >&2
     echo "it holds the router's key, which the server does not keep. Lost? xrc-vpn reissue $name gives a new one." >&2
     printf '%s\n' "$text"; return
   fi
@@ -543,7 +543,7 @@ cmd_egress() {
   apply
   if [[ "$v" == on ]]; then
     echo "Egress on: the sites and the users that send all their traffic into the VPN reach the internet from this server,"
-    echo "and its guardians see that traffic. On a FRITZ!Box: tick 'send all network traffic through the VPN' (no kill switch)."
+    echo "and its guardians see that traffic. On the router: send all traffic through the VPN."
   else
     echo "Egress off: only the VPN's own networks; the internet stays on each site's own line."
   fi

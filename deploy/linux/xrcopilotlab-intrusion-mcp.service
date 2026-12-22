@@ -1,6 +1,6 @@
 # systemd unit for a real host: the server reads /var/log and never writes outside its own state.
 [Unit]
-Description=XRCopilotLab intrusion MCP server (read-only view of fail2ban and sshd logs)
+Description=Intrusion Sentinel MCP server (read-only view of fail2ban and sshd logs)
 After=network-online.target fail2ban.service
 Wants=network-online.target
 

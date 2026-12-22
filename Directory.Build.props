@@ -15,10 +15,9 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <Authors>Hevolus</Authors>
-    <Company>Hevolus Srl</Company>
-    <Product>XrCopilotLab.Intrusion.Mcp</Product>
-    <Copyright>Copyright (c) Hevolus Srl</Copyright>
+    <Authors>Intrusion Sentinel contributors</Authors>
+    <Product>Intrusion Sentinel</Product>
+    <Copyright>Copyright (c) Hevolus Srl and the Intrusion Sentinel contributors</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
   </PropertyGroup>
 

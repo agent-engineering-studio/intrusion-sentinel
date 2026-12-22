@@ -2,7 +2,7 @@
 # Installs the intrusion MCP server on a Debian/Ubuntu host that already runs fail2ban.
 # Run from the unpacked tarball, as root:  sudo ./install.sh
 # The key is asked on the terminal (or read from INTRUSION_MCP_API_KEY, for an unattended install) and only its
-# SHA-256 is stored; the clear key is the one to register in XRCopilotLab.
+# SHA-256 is stored; the clear key is the one to give to the AI agent.
 #
 # Idempotent: running it again (the same version or a newer one) gives the same result as a first install. It keeps
 # the key, the customer's appsettings.Production.json and the geolocation file, replaces the program and restarts the
@@ -31,11 +31,11 @@
 #   --no-dashboard
 #                do not publish the monitoring page (dashboard.sh: nginx on port 8471, HTTPS, internal network only; the map
 #                is public, the other tabs ask for DASHBOARD_USER and DASHBOARD_PASSWORD)
-# The server's public address for XRCopilotLab, optional, from the environment (sudo -E or VAR=… sudo ./install.sh):
+# The server's public address for the AI agent, optional, from the environment (sudo -E or VAR=… sudo ./install.sh):
 # written to /etc/xrcopilotlab-intrusion-mcp/site.env, kept by later runs that give none (remove the file to forget it).
-#   PUBLIC_URL      the address XRCopilotLab uses, on the customer's domain, published by their nginx with TLS
-#                   (https://guardiano.cliente.it/intrusion-mcp); without it, a test tunnel or none.
-#   SITE_TITLE      the monitoring page's title (default: Hevolus Intrusion MCP), at most 60 characters
+#   PUBLIC_URL      the address the AI agent uses, on the customer's domain, published by their nginx with TLS
+#                   (https://sentinel.example.com/intrusion-mcp); without it, a test tunnel or none.
+#   SITE_TITLE      the monitoring page's title (default: Intrusion Sentinel), at most 60 characters
 #   SITE_LOGO       an image file (svg, png, webp, jpg) for the page's logo: copied to /etc/xrcopilotlab-intrusion-mcp/
 #   TRUSTED_SOURCES the addresses and networks the administrators work from, separated by spaces or commas: IPv4/IPv6
 #                   addresses or CIDR networks (TRUSTED_SOURCES="203.0.113.10 10.88.0.0/24 192.168.10.0/24"). Never
@@ -62,7 +62,7 @@
 #   INVESTIGATION_RDAP  on (default) or off: the internet registry (who owns the network, where abuse goes)
 #   INVESTIGATION_REVERSE_DNS on (default) or off: the address's name
 # What external agents may do after an investigation (intrusion_act, POST /api/actions; xrc-actions on the server):
-# always the highest protection, nothing to set. The main key (the one XRCopilotLab uses) may ask; alone an agent may
+# always the highest protection, nothing to set. The main key (the one the AI agent uses) may ask; alone an agent may
 # keep an attacker's original log lines and ban ONE attacker address (targeted or dangerous, seen in the last 24 hours,
 # never trusted) for at most 7 days, and remove such a ban; each is said on Telegram with its undo. Network bans, abuse
 # and AbuseIPDB reports always wait for sudo xrc-actions approve. Emergency stop: sudo xrc-actions off --undo-all.
@@ -264,7 +264,7 @@ set_key_lines() {
 if [[ -f "$ETC_DIR/env" && $NEW_KEY -eq 0 ]]; then
   echo "key: kept the one already stored (--new-key to replace it)"
 elif [[ $START -eq 1 || $NEW_KEY -eq 1 || -n "${INTRUSION_MCP_API_KEY:-}" ]]; then
-  if [[ -n "${INTRUSION_MCP_API_KEY:-}" ]]; then KEY="$INTRUSION_MCP_API_KEY"; else read -rsp "API key XRCopilotLab will send (X-API-Key): " KEY; echo; fi
+  if [[ -n "${INTRUSION_MCP_API_KEY:-}" ]]; then KEY="$INTRUSION_MCP_API_KEY"; else read -rsp "API key the AI agent will send (X-API-Key): " KEY; echo; fi
   [[ ${#KEY} -ge 24 ]] || { echo "the key must be at least 24 characters" >&2; exit 1; }
   HASH=$(printf '%s' "$KEY" | sha256sum | cut -d' ' -f1)
   set_key_lines 'ApiKeys__Hash=' "ApiKeys__Hash=$HASH"
@@ -290,7 +290,7 @@ if [[ -f "$ETC_DIR/env" ]] && grep -q '^ApiKeys__\(Keys__2__\|Roles__\)' "$ETC_D
   echo "act key: removed (the main key asks for the agents' actions)"
 fi
 
-# The public address for XRCopilotLab (Connection:PublicUrl), checked before the file is written. The server's place
+# The public address for the AI agent (Connection:PublicUrl), checked before the file is written. The server's place
 # on the map is found automatically from its public IP, so there is nothing to set for it.
 # Replaces the line of $ETC_DIR/site.env that starts with the prefix, keeping the others.
 set_site_line() {
@@ -410,11 +410,11 @@ fi
 cat <<'EOF'
 
 Installed. The server listens on 127.0.0.1:8470 only (not 8080: CrowdSec's local API is there): publish it through the nginx already on the host, with TLS,
-and allow only XRCopilotLab's outbound addresses (and, for Claude Desktop through mcp-remote, your computer's), for example:
+and allow only the AI agent's outbound addresses (and, for Claude Desktop through mcp-remote, your computer's), for example:
 
   location /intrusion-mcp/ {
       modsecurity off;                 # with --with modsecurity: don't inspect our own API
-      allow <XRCopilotLab address>;
+      allow <AI agent address>;
       deny  all;
       proxy_pass http://127.0.0.1:8470/;
       proxy_http_version 1.1;

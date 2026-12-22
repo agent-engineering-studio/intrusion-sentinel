@@ -47,8 +47,8 @@ public interface ISiteLocation
 }
 
 /// <summary>
-/// How XRCopilotLab reaches this server (<c>Connection:*</c>). <c>PublicUrl</c>: the address on the customer's own
-/// domain (<c>https://guardiano.cliente.it/intrusion-mcp</c>), published by their nginx with TLS: when it is set, it is
+/// How the AI agent reaches this server (<c>Connection:*</c>). <c>PublicUrl</c>: the address on the customer's own
+/// domain (<c>https://sentinel.example.com/intrusion-mcp</c>), published by their nginx with TLS: when it is set, it is
 /// the address. Without it, a test tunnel (Microsoft Dev Tunnels) may give a temporary one, which its agent writes to
 /// <c>TunnelUrlFile</c>; it changes when the tunnel is recreated.
 /// </summary>
@@ -61,7 +61,7 @@ public sealed class ConnectionOptions
 }
 
 /// <summary>
-/// The address XRCopilotLab should use. <c>Mode</c>: <c>domain</c> (the customer's own, stable), <c>tunnel</c> (a temporary
+/// The address the AI agent should use. <c>Mode</c>: <c>domain</c> (the customer's own, stable), <c>tunnel</c> (a temporary
 /// test address: fine for a trial, not for production), <c>local</c> (none: reachable only from this host's network).
 /// <c>Api</c> is the base for a connection's HTTP tools, <c>Mcp</c> the MCP endpoint. <c>TunnelUrl</c> is set when a
 /// test tunnel is open, also beside a domain (then it should be closed).
@@ -272,12 +272,12 @@ public sealed class GuardQueries(IHostInspector inspector, IntrusionQueries intr
         if (domain is not null)
             return new ConnectionInfo("domain", domain, domain + "/api", domain + "/mcp", false, tunnel,
                 tunnel is null ? "The customer's own domain: a stable address."
-                               : "The customer's own domain. A test tunnel is still open beside it: close it, XRCopilotLab must use the domain.");
+                               : "The customer's own domain. A test tunnel is still open beside it: close it, the AI agent must use the domain.");
         if (tunnel is not null)
             return new ConnectionInfo("tunnel", tunnel, tunnel + "/api", tunnel + "/mcp", true, tunnel,
                 "A temporary test address (Dev Tunnels): it changes if the tunnel is recreated. Set Connection:PublicUrl to the customer's domain for production.");
         return new ConnectionInfo("local", null, null, null, false, null,
-            "No public address: XRCopilotLab cannot reach this server yet. Set the server's public address with install.sh PUBLIC_URL=https://… (Connection:PublicUrl).");
+            "No public address: the AI agent cannot reach this server yet. Set the server's public address with install.sh PUBLIC_URL=https://… (Connection:PublicUrl).");
     }
 
     public static string StatusOf(GuardianFacts g) =>

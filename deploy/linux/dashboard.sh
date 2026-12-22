@@ -9,7 +9,7 @@
 #                       again on every run, so changing it there changes it. Not given: generated on the first install
 #                       and printed once.
 # The page reads the package's API through this site, which adds a key of its own (Id "dashboard"): the browser never
-# sees a key, and the key XRCopilotLab uses is not shared with the page.
+# sees a key, and the key the AI agent uses is not shared with the page.
 
 DASHBOARD_PORT="${DASHBOARD_PORT:-8471}"
 DASHBOARD_ALLOW="${DASHBOARD_ALLOW:-127.0.0.1 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7}"
@@ -82,7 +82,7 @@ server {
 
 $allow    deny all;
 
-    # The WAF watches the customer's sites, not the package's own page and API: otherwise its polling and XRCopilotLab's
+    # The WAF watches the customer's sites, not the package's own page and API: otherwise its polling and the AI agent's
     # calls would be inspected by the CRS and fill the audit log the package itself reads.
     modsecurity off;
 
@@ -92,7 +92,7 @@ $allow    deny all;
 
     location = / { proxy_pass http://127.0.0.1:8470; }
     location = /index.html { proxy_pass http://127.0.0.1:8470; }
-    location = /hevolus-logo.svg { proxy_pass http://127.0.0.1:8470; }
+    location = /sentinel-logo.svg { proxy_pass http://127.0.0.1:8470; }
     location = /logo { proxy_pass http://127.0.0.1:8470; }
     location = /brand { proxy_pass http://127.0.0.1:8470; }
     location /vendor/ { proxy_pass http://127.0.0.1:8470; }
@@ -109,7 +109,7 @@ $allow    deny all;
     # and never /mcp.
     location /api/ {
         limit_except GET { deny all; }
-        auth_basic "Hevolus Intrusion MCP";
+        auth_basic "Intrusion Sentinel";
         auth_basic_user_file $DASHBOARD_DIR/htpasswd;
         include $DASHBOARD_DIR/key.conf;
         proxy_pass http://127.0.0.1:8470;

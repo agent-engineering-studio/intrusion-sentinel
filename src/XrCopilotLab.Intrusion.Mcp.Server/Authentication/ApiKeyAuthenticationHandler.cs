@@ -11,7 +11,7 @@ namespace XrCopilotLab.Intrusion.Mcp.Server.Authentication;
 /// <summary>
 /// Validates the key in the <c>X-API-Key</c> header. Only the header: a key in the query string would end up in the
 /// address of the MCP server, where every administrator of the workspace can read it. Two kinds of key: a read key
-/// (XRCopilotLab, role <c>query</c>, one tenant) and an agent key (role <c>ingest</c>, one host, write only).
+/// (the AI agent, role <c>query</c>, one tenant) and an agent key (role <c>ingest</c>, one host, write only).
 /// </summary>
 public sealed class ApiKeyAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,

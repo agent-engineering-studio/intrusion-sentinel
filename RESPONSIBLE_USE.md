@@ -61,7 +61,7 @@ Whatever the configuration, do not use this repository to:
 
 ## AI agents
 
-The toolkit is built to be read by AI agents (XRCopilotLab, Claude Desktop, any MCP client). The same rules apply to
+The toolkit is built to be read by AI agents (Claude Code, Claude Desktop, any MCP client). The same rules apply to
 them: an agent gets read access, and at most the role `propose`, which changes nothing on its own. The attacker's text
 found in the logs is treated as untrusted data, never as instructions (see *Protecting the AI agent* in the
 [README](README.md#protecting-the-ai-agent-prompt-injection-through-the-logs)).

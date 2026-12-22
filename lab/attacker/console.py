@@ -78,7 +78,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._forward(TUNNEL + "/status", "GET")
         if url.path == "/api/tunnel/key":
             # The console is published on the Mac's localhost only: the key goes to the person who copies it into
-            # the XRCopilotLab connection, and nowhere else.
+            # the AI agent's connection, and nowhere else.
             return self._send(200, {"key": KEY})
         if url.path == "/api/tunnel/check":
             return self._check_tunnel()
@@ -185,7 +185,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(502, {"error": f"tunnel unreachable: {ex}"})
 
     def _check_tunnel(self):
-        """Calls the package through the public address, as XRCopilotLab will: proves the whole path works."""
+        """Calls the package through the public address, as the AI agent will: proves the whole path works."""
         try:
             with urllib.request.urlopen(TUNNEL + "/status", timeout=10) as response:
                 url = json.loads(response.read()).get("url")

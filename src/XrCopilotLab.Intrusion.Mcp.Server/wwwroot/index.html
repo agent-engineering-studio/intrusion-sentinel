@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hevolus Intrusion MCP</title>
+<title>Intrusion Sentinel</title>
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <style>
 :root {
@@ -175,7 +175,7 @@ body.map-only .view-mappa main { grid-template-rows: 1fr 300px; }
 <header class="top">
   <img src="logo" alt="logo" id="brand-logo">
   <span class="sep"></span>
-  <h1><span id="brand-title">Hevolus Intrusion MCP</span><span class="badge" id="simulated" hidden data-i18n="simulated">dati simulati</span><small id="host">…</small></h1>
+  <h1><span id="brand-title">Intrusion Sentinel</span><span class="badge" id="simulated" hidden data-i18n="simulated">dati simulati</span><small id="host">…</small></h1>
   <div class="langtog" id="langtog"><button data-lang="it">IT</button><button data-lang="en">EN</button></div>
 </header>
 <div class="lab-banner" id="lab-banner" hidden></div>
@@ -366,7 +366,7 @@ const FINDINGS = {
   "host-monitor-missing": ["Nessuno guarda cosa succede dentro il server", "Senza Falco, dopo un'intrusione chiavi lette, account aggiunti o un miner passerebbero inosservati (circa 230 MB di RAM)."],
   "firewall-off": ["Il firewall del server è spento", "Consenti prima SSH, poi accendilo (ufw allow OpenSSH; ufw enable). Questo pacchetto non lo accende mai da solo: un errore chiude fuori tutti."],
   "host-alerts-unlinked": ["Attività critica nel server senza un'origine nota", "Guardale una per una: un job di cron che conosci, o un intruso entrato da una strada che i log non mostrano."],
-  "connection-temporary": ["XRCopilotLab usa un indirizzo di test temporaneo", "Va bene per una prova. In produzione pubblica l'API sul dominio del cliente (nginx con TLS) e imposta Connection:PublicUrl."],
+  "connection-temporary": ["L'agente AI usa un indirizzo di test temporaneo", "Va bene per una prova. In produzione pubblica l'API sul dominio del cliente (nginx con TLS) e imposta Connection:PublicUrl."],
   "vpn-unexpected-country": ["Un utente della VPN si è collegato da un Paese inatteso", "Chiedi alla persona se è in viaggio. Se no, il dispositivo o la sua configurazione sono stati presi: revocalo subito (la chiave smette di funzionare all'istante) e dagliene una nuova."],
   "vpn-unused-users": ["Utenti della VPN che nessuno usa", "Una chiave inutilizzata da mesi è spesso un vecchio telefono o qualcuno che non c'è più, e apre ancora la rete: revocala."],
   "vpn-endpoint-missing": ["La VPN non ha ancora un indirizzo pubblico", "Imposta l'IP pubblico o il nome dell'ufficio; il router deve inoltrare la porta UDP della VPN a questo server."],
@@ -392,7 +392,7 @@ const FINDINGS = {
   "docker-group-root": ["Account che diventano root passando da Docker", "Chi può parlare con Docker avvia un container con dentro il disco del server, ed è root senza che nessuno chieda una password. Lascia nel gruppo docker solo chi avrebbe comunque sudo."],
   "tls-cert-expiring": ["Un certificato sta per scadere", "Quando scade, ogni browser mostra un avviso al posto del sito, e le persone imparano a ignorare gli avvisi. Let's Encrypt rinnova a 30 giorni dalla scadenza: così vicino, il rinnovo non sta funzionando (sudo certbot renew --dry-run dice perché)."],
   "tls-old-protocols": ["Il server web accetta ancora vecchie versioni di TLS", "SSLv3, TLS 1.0 e 1.1 hanno attacchi noti e nessun browser ne ha più bisogno. Accetta solo TLS 1.2 e 1.3 (ssl_protocols TLSv1.2 TLSv1.3;), poi ricarica nginx."],
-  "connection-tunnel-open": ["Un tunnel di test è ancora aperto accanto al dominio", "Chiudilo: XRCopilotLab deve usare il dominio del cliente, non l'indirizzo temporaneo del tunnel."],
+  "connection-tunnel-open": ["Un tunnel di test è ancora aperto accanto al dominio", "Chiudilo: l'agente AI deve usare il dominio del cliente, non l'indirizzo temporaneo del tunnel."],
 };
 const PREFIX = {
   "guardian-stopped-": ["è installato ma fermo", "Avvialo e controlla perché si è fermato."],
@@ -443,10 +443,10 @@ const UI = {
     hostLine: (h, place) => `Guardiano di rete · ${h}${place} · sola lettura`,
     lab: "<b>LABORATORIO</b> · server di prova fatto per essere attaccato: non usarlo per una rete, utenti o un sito veri",
     copy: "Copia", copied: "Copiato",
-    mcpUrl: "Indirizzo del server MCP (XRCopilotLab → MCP)", apiUrl: "Indirizzo API (tool HTTP / blueprint)",
+    mcpUrl: "Indirizzo del server MCP (agente AI → MCP)", apiUrl: "Indirizzo API (tool HTTP)",
     domain: "● Dominio del cliente", stable: "indirizzo stabile",
-    domainNote: "In produzione XRCopilotLab usa questo dominio, con la chiave X-API-Key impostata all'installazione del toolkit (segreta, non mostrata qui).",
-    noPublic: "Nessun indirizzo pubblico", noPublicNote: "Imposta l'indirizzo pubblico del server: install.sh con PUBLIC_URL=https://… (per esempio https://guardiano.cliente.it).",
+    domainNote: "In produzione l'agente AI usa questo dominio, con la chiave X-API-Key impostata all'installazione del toolkit (segreta, non mostrata qui).",
+    noPublic: "Nessun indirizzo pubblico", noPublicNote: "Imposta l'indirizzo pubblico del server: install.sh con PUBLIC_URL=https://… (per esempio https://sentinel.example.com).",
     signIn: "Accedi con", restartWith: "Ricomincia con", msAccount: "account Microsoft / Entra ID",
     tunnelOff: "Dev Tunnel non collegato",
     tunnelOffNote: "Per dare a questo server un indirizzo di test serve un account, qualsiasi: Entra ID (aziendale), Microsoft o GitHub. Microsoft Dev Tunnels, senza costi.",
@@ -602,10 +602,10 @@ const UI = {
     hostLine: (h, place) => `Network guardian · ${h}${place} · read only`,
     lab: "<b>LAB</b> · a test server built to be attacked: do not use it for a real network, real users or a real site",
     copy: "Copy", copied: "Copied",
-    mcpUrl: "MCP server address (XRCopilotLab → MCP)", apiUrl: "API address (HTTP tools / blueprint)",
+    mcpUrl: "MCP server address (AI agent → MCP)", apiUrl: "API address (HTTP tools)",
     domain: "● Customer's domain", stable: "stable address",
-    domainNote: "In production XRCopilotLab uses this domain, with the X-API-Key set when the toolkit was installed (secret, not shown here).",
-    noPublic: "No public address", noPublicNote: "Set the server's public address: install.sh with PUBLIC_URL=https://… (for example https://guardiano.cliente.it).",
+    domainNote: "In production the AI agent uses this domain, with the X-API-Key set when the toolkit was installed (secret, not shown here).",
+    noPublic: "No public address", noPublicNote: "Set the server's public address: install.sh with PUBLIC_URL=https://… (for example https://sentinel.example.com).",
     signIn: "Sign in with", restartWith: "Start again with", msAccount: "Microsoft / Entra ID account",
     tunnelOff: "Dev Tunnel not connected",
     tunnelOffNote: "To give this host a test address you need an account, any of them: Entra ID (work), Microsoft or GitHub. Microsoft Dev Tunnels, free of charge.",
@@ -1050,10 +1050,10 @@ window.connCopy = async (text, btn) => {
   try { await navigator.clipboard.writeText(text); const o = btn.textContent; btn.textContent = t("copied"); setTimeout(() => btn.textContent = o, 1500); } catch {}
 };
 
-// How XRCopilotLab reaches this server. Two modes:
+// How the AI agent reaches this server. Two modes:
 //  - Production (a domain is set, connection.mode === "domain"): the stable domain URLs, no key, no Dev Tunnel.
 //  - Test (no domain): the Dev Tunnel, driven here — Microsoft login, then the URLs and the visible test key to paste
-//    into XRCopilotLab and into the attacker. Driven through the lab's tunnel container (/api/tunnel/*); on a real
+//    into the AI agent's configuration and into the attacker. Driven through the lab's tunnel container (/api/tunnel/*); on a real
 //    server, which has no tunnel container, those paths do not answer and only the domain/local view is shown.
 let lastConn = null, tunnelKey = null, tunnelProposeKey = null;
 

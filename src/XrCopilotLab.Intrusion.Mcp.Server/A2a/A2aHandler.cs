@@ -38,7 +38,7 @@ public sealed class A2aHandler(QueryScope scope, TimeProvider clock, Investigati
     public static JsonObject Card(string baseUrl, string version) => new()
     {
         ["protocolVersion"] = ProtocolVersion,
-        ["name"] = "XRCopilotLab intrusion toolkit",
+        ["name"] = "Intrusion Sentinel",
         ["description"] = "The security logs of one server, read and acted on without AI on the server: investigate an attacker's address, " +
             "group the attackers by who is behind them, and ask for bounded actions (keep evidence and ban one real attacker alone; network " +
             "bans and abuse reports wait for a person on the server). Send a data part {\"skill\": ..., ...}: no free text is interpreted.",

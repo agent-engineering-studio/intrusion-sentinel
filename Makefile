@@ -1,13 +1,10 @@
 # =====================================================================
-# Makefile xrcopilotlab-intrusion-mcp
+# Makefile Intrusion Sentinel
 #
 #   make build                                 # dotnet build of the solution (Release)
 #   make test                                  # unit tests
 #   make run                                   # local server, simulated mode, on http://localhost:5290 (needs INTRUSION_MCP_API_KEY)
-#   make docker-build TAG=1.0.0                # local image
-#   make docker-push  TAG=1.0.0                # ACR push (after `az acr login -n crhevoluscoi`)
-#   make deploy       TAG=1.0.0                # demo Container App hev-intrusion-mcp, simulated mode (needs INTRUSION_MCP_API_KEY)
-#   make smoke                                 # /healthz on the deployed fqdn
+#   make docker-build TAG=1.0.0                # local image of the simulated demo
 #   make package      VERSION=1.0.0            # tarball for a real host (RID=linux-x64|linux-arm64): single binary + systemd unit + install script
 #   make up                                    # = lab-up
 #   make down                                  # = lab-down
@@ -25,17 +22,14 @@
 #   make lab-reset                             # stops the lab and deletes all its state, tunnel login included
 #   make key                                   # prints the SHA-256 of a key read from the terminal (never the key)
 #
-# INTRUSION_MCP_API_KEY is read from the environment (e.g. from Key Vault), never written in a file of the repo.
+# INTRUSION_MCP_API_KEY is read from the environment, never written in a file of the repo.
 # =====================================================================
 
 .DEFAULT_GOAL := help
 
 TAG     ?= dev
 VERSION ?= 0.8.0
-RG      ?= rg-xrcopilotlab-ai
-ACR     ?= crhevoluscoi.azurecr.io
-APP     ?= hev-intrusion-mcp
-IMAGE   := $(ACR)/xrcopilotlab-intrusion-mcp:$(TAG)
+IMAGE   := intrusion-sentinel-demo:$(TAG)
 SERVER  := src/XrCopilotLab.Intrusion.Mcp.Server/XrCopilotLab.Intrusion.Mcp.Server.csproj
 RID     ?= linux-x64
 SVC     ?= server
@@ -44,7 +38,7 @@ SVC     ?= server
 -include lab/.env
 LAB     := docker compose -f lab/docker-compose.yml $(if $(strip $(PUBLIC_DOMAIN)),-f lab/docker-compose.domain.yml) --env-file lab/.env
 
-.PHONY: help build test run docker-build docker-push deploy smoke package key up down \
+.PHONY: help build test run docker-build package key up down \
         lab-build lab-up lab-down lab-restart lab-rebuild lab-ps lab-logs lab-shell lab-open lab-reset \
         lab-up-msf lab-down-msf lab-env
 
@@ -65,21 +59,6 @@ run:
 
 docker-build:
 	docker build --platform linux/amd64 -t $(IMAGE) .
-
-docker-push: docker-build
-	docker push $(IMAGE)
-
-deploy:
-	@test -n "$$INTRUSION_MCP_API_KEY" || (echo "INTRUSION_MCP_API_KEY is not set" && exit 1)
-	az deployment group create --resource-group $(RG) \
-	  --template-file infra/main.bicep --parameters infra/parameters.bicepparam \
-	  --parameters containerImage=$(IMAGE) appName=$(APP) \
-	    apiKeyHash=$$(printf '%s' "$$INTRUSION_MCP_API_KEY" | shasum -a 256 | cut -d' ' -f1) \
-	  --query 'properties.outputs' -o json
-
-smoke:
-	@FQDN=$$(az containerapp show -n $(APP) -g $(RG) --query properties.configuration.ingress.fqdn -o tsv); \
-	curl -fsS https://$$FQDN/healthz && echo
 
 package:
 	deploy/package.sh $(VERSION) $(RID) out

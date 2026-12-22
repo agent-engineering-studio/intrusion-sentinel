@@ -11,7 +11,7 @@ user and password of `lab/.env` (`DASHBOARD_USER`, `DASHBOARD_PASSWORD`, printed
 
 ![The lab console](../docs/images/console.jpg)
 
-What each part of the console shows, and how to give the lab a public address for XRCopilotLab, in plain words:
+What each part of the console shows, and how to give the lab a public address for the AI agent, in plain words:
 [README › The test console](../README.md#the-test-console-docker-lab).
 
 ```bash
@@ -35,26 +35,26 @@ The `make` commands use the service names (`make lab-shell SVC=attacker`); plain
 UFW logs through the kernel LOG target, which a container cannot read: the lab's firewall uses NFLOG, ulogd2 and
 rsyslog to write **the same line** to `/var/log/ufw.log`, so the package's parser is the one a real host uses.
 
-## Public address for XRCopilotLab (Dev Tunnels)
+## Public address for the AI agent (Dev Tunnels)
 
-The `tunnel` container gives lab-01's API a public HTTPS address with Microsoft Dev Tunnels, so that a connection
-in XRCopilotLab can call the lab running on a laptop. Nothing is installed on the Mac.
+The `tunnel` container gives lab-01's API a public HTTPS address with Microsoft Dev Tunnels, so that an AI agent
+in the cloud can call the lab running on a laptop. Nothing is installed on the Mac.
 
-1. On lab-01's page, **Collegamento a XRCopilotLab › Accedi con account Microsoft / Entra ID** or **Accedi con
+1. On lab-01's page, **Indirizzo pubblico › Accedi con account Microsoft / Entra ID** or **Accedi con
    GitHub**: the page shows the link and a code; sign in there with **any** account (if the browser offers one already
    signed in, choose *Usa un altro account*, or open the link in a private window). Every login starts from a clean
    cache: the previous account is signed out first.
 2. The tunnel opens by itself (persistent, anonymous access, expires after 30 days unused) and the console shows its
    addresses: `…/api` for a connection with HTTP tools, `…/mcp` for an MCP client, and a button that copies the
    `X-API-Key`.
-3. **Verifica dall'indirizzo pubblico** calls the package through the public address, as XRCopilotLab will.
+3. **Verifica dall'indirizzo pubblico** calls the package through the public address, as the AI agent will.
 
 What the tunnel reaches, two ports of lab-01 (their own nginx logs; the firewall allows only the tunnel container):
-- **8091**, `/api/` and `/mcp` and nothing else, with **anonymous access**: XRCopilotLab cannot log in to Dev Tunnels,
+- **8091**, `/api/` and `/mcp` and nothing else, with **anonymous access**: the AI agent cannot log in to Dev Tunnels,
   and every call still needs the key.
-- **8093**, the **monitoring page** (Hevolus header, map and list of the attacks), read only, **without anonymous
+- **8093**, the **monitoring page** (header, map and list of the attacks), read only, **without anonymous
   access**: Dev Tunnels asks for the Microsoft login, and lets in only the account that opened the tunnel and the
-  users of its Entra tenant (Hevolus). Behind that login the page is as on a customer's server: the Mappa tab asks nothing more,
+  users of its Microsoft Entra tenant. Behind that login the page is as on a customer's server: the Mappa tab asks nothing more,
   the tabs *Da sistemare* and *Stato server* (with the Dev Tunnel controls and the test key) ask for the user and
   password of `lab/.env`; nginx adds the page's key. The console shows its address (*Pagina di monitoraggio*) and the button *Mappa e lista degli
   attacchi*. The access rules are rewritten at every start of the tunnel. The login and one tunnel id per account live in the

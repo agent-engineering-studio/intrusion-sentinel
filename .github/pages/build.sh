@@ -20,6 +20,7 @@ links() {
   sed -E \
     -e "s#\]\((\.\./)?(lab|deploy|src|tests|infra)/#](${REPO_URL}/blob/main/\2/#g" \
     -e "s#\]\((\.\./)?(LICENSE|NOTICE|SECURITY\.md|RESPONSIBLE_USE\.md|CONTRIBUTING\.md|CODE_OF_CONDUCT\.md|CHANGELOG\.md)([)\#])#](${REPO_URL}/blob/main/\2\3#g" \
+    -e "s#\]\((docs/)?reference\.md#](${REPO_URL}/blob/main/docs/reference.md#g" \
     -e "s#\]\(\.\./README\.md#](../index.html#g" \
     -e "s#\]\(((docs/)?[a-z0-9-]+)\.md#](\1.html#g" \
     "$1"
@@ -40,9 +41,10 @@ mkdir -p "$OUT/docs"
 cp -R docs/images "$OUT/docs/images"
 touch "$OUT/.nojekyll"
 
-page README.md              index.html               ""    en "XRCopilotLab Intrusion toolkit"
-page docs/security-tools.md docs/security-tools.html "../" en "Which security tools to read next"
-page docs/guida-vpn.md      docs/guida-vpn.html      "../" it "La VPN dell'azienda"
-page docs/vps-aruba.md      docs/vps-aruba.html      "../" it "Un VPS Aruba per casa e ufficio"
+page README.md                index.html                  ""    en "Intrusion Sentinel"
+page docs/install.md          docs/install.html           "../" en "Install · Intrusion Sentinel"
+page docs/connect-claude.md   docs/connect-claude.html    "../" en "Connect Claude · Intrusion Sentinel"
+page docs/lab.md              docs/lab.html               "../" en "The test lab · Intrusion Sentinel"
+page docs/vpn.md              docs/vpn.html               "../" en "The VPN · Intrusion Sentinel"
 
 echo "Built $OUT/: $(find "$OUT" -name '*.html' | wc -l | tr -d ' ') pages"

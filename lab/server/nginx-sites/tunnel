@@ -8,14 +8,14 @@ server {
 
     allow 10.77.0.0/24;
     deny  all;
-    # XRCopilotLab's own API/MCP calls are not web attacks: the WAF must not inspect them.
+    # the AI agent's own API/MCP calls are not web attacks: the WAF must not inspect them.
     modsecurity off;
 
     # The root says what is here, so a browser does not just get a 404: addresses only, no data, no key.
     location = / {
         default_type application/json;
         add_header Cache-Control no-store always;
-        return 200 '{"service":"Hevolus Intrusion MCP","api":"/api/","mcp":"/mcp","status":"/api/status","auth":"X-API-Key header on every call","note":"API del toolkit per XRCopilotLab: ogni chiamata vuole l\'intestazione X-API-Key. La mappa e la lista degli attacchi sono nella pagina di monitoraggio, dal Dev Tunnel con il login Microsoft."}\n';
+        return 200 '{"service":"Intrusion Sentinel","api":"/api/","mcp":"/mcp","status":"/api/status","auth":"X-API-Key header on every call","note":"API del toolkit per the AI agent: ogni chiamata vuole l\'intestazione X-API-Key. La mappa e la lista degli attacchi sono nella pagina di monitoraggio, dal Dev Tunnel con il login Microsoft."}\n';
     }
 
     location /api/ {
@@ -54,7 +54,7 @@ server {
 
     location = / { proxy_pass http://127.0.0.1:8470; }
     location = /index.html { proxy_pass http://127.0.0.1:8470; }
-    location = /hevolus-logo.svg { proxy_pass http://127.0.0.1:8470; }
+    location = /sentinel-logo.svg { proxy_pass http://127.0.0.1:8470; }
     location = /logo { proxy_pass http://127.0.0.1:8470; }
     location = /brand { proxy_pass http://127.0.0.1:8470; }
     location /vendor/ { proxy_pass http://127.0.0.1:8470; }
@@ -67,13 +67,13 @@ server {
     # The Dev Tunnel controls (Microsoft login, create, the test key) live on the Stato server tab: driven through the
     # lab's tunnel container. Lab only — a real server has no tunnel container, so these paths simply do not answer.
     location /api/tunnel/ {
-        auth_basic "Hevolus Intrusion MCP";
+        auth_basic "Intrusion Sentinel";
         auth_basic_user_file /etc/nginx/xrcopilotlab-dashboard/htpasswd;
         proxy_pass http://10.77.0.30:8092/;
     }
     location /api/ {
         limit_except GET { deny all; }
-        auth_basic "Hevolus Intrusion MCP";
+        auth_basic "Intrusion Sentinel";
         auth_basic_user_file /etc/nginx/xrcopilotlab-dashboard/htpasswd;
         include /etc/nginx/xrcopilotlab-dashboard/key.conf;
         proxy_pass http://127.0.0.1:8470;

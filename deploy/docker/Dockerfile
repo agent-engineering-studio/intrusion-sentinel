@@ -76,7 +76,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 # The lab's configuration: who can log in, what the firewall drops, what fail2ban watches, the sample site, the marker.
 COPY lab/server/files/ /
-RUN useradd -m -s /bin/bash -G sudo operatore && echo 'operatore:Alveo2026!' | chpasswd \
+RUN useradd -m -s /bin/bash -G sudo operatore && echo 'operatore:Sentinel2026!' | chpasswd \
  && printf 'admin:%s\n' "$(openssl passwd -apr1 'Ferri#2026')" > /etc/nginx/lab.htpasswd \
  && sed -i "s#@MULTIARCH@#$(uname -m)-linux-gnu#" /etc/ulogd.conf \
  && chmod +x /usr/local/sbin/lab-firewall /usr/local/sbin/lab-entrypoint /usr/local/sbin/lab-vpn-user \

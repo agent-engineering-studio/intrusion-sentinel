@@ -3,12 +3,12 @@
 # container (it keeps what is already there), then systemd as PID 1. systemd does not pass the container's environment
 # to the services: this is the bridge.
 #
-#   INTRUSION_MCP_API_KEY  the key XRCopilotLab sends (X-API-Key, 24+ characters); only its hash is stored. Given once
+#   INTRUSION_MCP_API_KEY  the key the AI agent sends (X-API-Key, 24+ characters); only its hash is stored. Given once
 #                          is enough: the hash stays in the volume. INTRUSION_MCP_API_KEY_HASH: the hash instead.
 #   INTRUSION_MCP_PROPOSE_KEY  optional, a second key (24+ characters) that may also propose fixes (role propose: a
 #                          client such as Claude Desktop); only its hash is stored, kept in the volume like the first.
 #                          Proposing changes nothing: a person decides with xrc-remediate inside the container.
-#   PUBLIC_URL             https://… the address XRCopilotLab uses, on the customer's domain
+#   PUBLIC_URL             https://… the address the AI agent uses, on the customer's domain
 #   DASHBOARD_USER, DASHBOARD_PASSWORD   the user (default admin) and password of the page's protected tabs; the map
 #                          is public. Given: the ones in use, applied at every start. No password: generated at the
 #                          first start and printed once in docker logs

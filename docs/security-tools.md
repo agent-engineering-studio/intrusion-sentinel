@@ -1,6 +1,6 @@
 # Which security tools to read next
 
-Research note for `xrcopilotlab-intrusion-mcp`, November 2026: which open-source security tools the toolkit could read next. Facts marked "not verified" in section 6 must be checked on a real host.
+Research note for Intrusion Sentinel, November 2026: which open-source security tools the toolkit could read next. Facts marked "not verified" in section 6 must be checked on a real host.
 
 **Today the toolkit reads** fail2ban, sshd `auth.log`, UFW, nginx `access.log` and the CrowdSec log. It runs as an
 unprivileged user in group `adm`, reads only, and never blocks. Its catalogue has 11 attack types (`SshBruteForce` …
@@ -337,7 +337,7 @@ format and new attack types (about 1–2 weeks), L = a new kind of data or a new
   `/run/xrcopilotlab-vpn/state.json`. The toolkit geolocates those addresses (`intrusion_vpn`) and the posture flags a
   key used from an unexpected country, keys unused for 60 days, a VPN with no public address, and points services open
   to the internet (RDP, SMB, Modbus…) to the VPN. IPv4 and IPv6, inside the tunnel and as the public address (useful
-  behind a carrier-grade NAT). See the README and [docs/guida-vpn.md](guida-vpn.md).
+  behind a carrier-grade NAT). See [The VPN](vpn.md).
 
 ### Other ideas worth one line each
 - **Sudo, su, useradd, passwd and new SSH keys in `auth.log`:** we already read this file. `sudo: … COMMAND=`,
