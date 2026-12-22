@@ -290,8 +290,8 @@ server alone uses about 2 GB), `make`, `git`, and some free disk (the Metasploit
 start downloads and builds everything, so it takes a while; later starts are quick.
 
 ```bash
-git clone https://github.com/agent-engineering-studio/xrcopilotlab-intrusion-mcp.git
-cd xrcopilotlab-intrusion-mcp
+git clone https://github.com/agent-engineering-studio/intrusion-sentinel.git
+cd intrusion-sentinel
 make up            # builds and starts the lab; creates lab/.env with a new key the first time
 ```
 

@@ -5,7 +5,7 @@
 Please **do not open a public issue** for a security problem.
 
 Report it privately through GitHub:
-**[Report a vulnerability](https://github.com/agent-engineering-studio/xrcopilotlab-intrusion-mcp/security/advisories/new)**
+**[Report a vulnerability](https://github.com/agent-engineering-studio/intrusion-sentinel/security/advisories/new)**
 (the *Security* tab of this repository → *Report a vulnerability*).
 
 Please include:
