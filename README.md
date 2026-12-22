@@ -1,5 +1,10 @@
 # xrcopilotlab-intrusion-mcp
 
+> **A defensive toolkit.** It reads the logs of a server's own security programs and explains them to an AI agent;
+> it changes nothing on its own. The attack lab exists only to test those defences on a server we own: see
+> [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md) for the scope and the rules, and [SECURITY.md](SECURITY.md) to report a
+> vulnerability.
+
 **In plain words:** a small program that runs on a company's Linux server and tells an
 XRCopilotLab AI agent who is trying to break into that server. The agent can then answer
 questions like *"Is anyone attacking us tonight?"*, *"Where do the attacks come from?"*, *"Did anybody actually get
@@ -1327,7 +1332,9 @@ To see the toolkit at work without a customer's server, `make up` starts a small
   the `tunnel` container (the Dev Tunnel, or the customer's domain): its own networks never leave the lab;
 - **`metasploit`** (container `intrusion-lab-metasploit`), a real attack engine the console drives for three of the attacks;
 - **`attacker`** (container `intrusion-lab-attacker`), which attacks `lab-01` when you press a button, and serves the console on
-  **http://localhost:8090**: the attacks, and a field to point them at another server under test;
+  **http://localhost:8090**: the attacks, and a field to point the web attacks at another server under test — off
+  unless that host is in `EXTERNAL_TARGETS` and you confirm its owner's written authorisation (see
+  [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md));
 - **`tunnel`** (container `intrusion-lab-tunnel`), which gives `lab-01` a public HTTPS address, so XRCopilotLab can call it (see
   [below](#a-public-test-address-for-xrcopilotlab-dynamic-url)), and forwards `lab-01`'s monitoring page to
   **http://localhost:8089** on your laptop.
@@ -1496,8 +1503,8 @@ What the customer gets is **one file**, a `.tar.gz` package with everything insi
 
 ### 1. Get the package
 
-Download it from the release page, **https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp/releases/latest**
-(the repository is private: you need a Hevolus GitHub account). There are two packages; pick the one for the server's
+Download it from the release page, **https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp/releases/latest**,
+or build it from this repository with `make package`. There are two packages; pick the one for the server's
 processor (`uname -m` on the server: `x86_64` → x64, `aarch64` → arm64):
 
 | File | Server |
@@ -2415,7 +2422,8 @@ committed (it holds the keys). Change it, then `make lab-restart`.
 | `PUBLIC_PAGE_PORT` | `8443` | With `PUBLIC_DOMAIN`: the public port of the monitoring page (`https://<domain>:8443/`) | If 8443 is taken on your proxy |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ALERTS_LANGUAGE`, `ALERTS_PAGE_URL` | empty | `lab-01`'s [alerts on the phone](#6-alerts-on-the-phone-telegram-optional): a bot of your own and your chat (together). Empty: no alerts | To see the alerts of a lab attack on your phone |
 | `INVESTIGATION_CROWDSEC_CTI_KEY`, `INVESTIGATION_ABUSEIPDB_KEY`, `INVESTIGATION_GREYNOISE_KEY` | empty | `lab-01`'s reputation services for an [investigation](#who-is-behind-an-attack-investigating-an-address); the lab's attackers are documentation addresses, so they matter only for real addresses | To see a real address's reputation in the lab |
-| `MSF_RPC_PASSWORD` | `labmsf` (default, not in the file) | The password between the attack console and the Metasploit container. Both are on the lab's internal networks only | Optional; add it to `lab/.env` if you want another one |
+| `MSF_RPC_PASSWORD` | `3f9a…` (made by `make up`, also added to a `lab/.env` made before it existed) | The password between the attack console and the Metasploit container. Both are on the lab's internal networks only | To choose your own |
+| `EXTERNAL_TARGETS` | empty | The host names, comma-separated, the attack console may target **besides** `lab-01`. Empty: `lab-01` only. Even when listed, only the web scenarios run (never the flood, SSH, port scans or Metasploit), the operator must confirm the owner's written authorisation, and every test is logged in `docker logs intrusion-lab-attacker` | Only for a server whose owner authorised the test in writing: see [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md) |
 
 The lab's containers also get fixed settings from `lab/docker-compose.yml` (nothing to change): the attacker's
 targets (`TARGET_IT` 198.51.100.20, `TARGET_INTERNET` 203.0.113.250, `TARGET_HOMES` 192.0.2.250: the server's three
