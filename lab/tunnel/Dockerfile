@@ -1,6 +1,6 @@
 # The public address of the lab: Microsoft Dev Tunnels, run here so that nothing is installed on the Mac.
 # devtunnel hosts a port of this container; socat forwards it to lab-01's API port. Login with a device code, from the console.
-FROM ubuntu:26.04
+FROM ubuntu:24.04
 ARG TARGETARCH
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \

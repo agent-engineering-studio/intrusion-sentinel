@@ -8,13 +8,11 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+  # A new major Ubuntu is a change to test by hand, not an automatic bump: the server image installs CrowdSec, Suricata
+  # and Falco from their own repositories, which support a new release only some time after it ships, and the lab's
+  # images name packages of their release (libicu74).
   - package-ecosystem: docker
-    directories: [/lab/attacker, /lab/tunnel]
-    schedule: { interval: weekly }
-  # The server image installs CrowdSec, Suricata and Falco from their own repositories, which support a new Ubuntu
-  # release only some time after it ships: a new major Ubuntu is a change to test by hand, not an automatic bump.
-  - package-ecosystem: docker
-    directory: /deploy/docker
+    directories: [/deploy/docker, /lab/attacker, /lab/tunnel]
     schedule: { interval: weekly }
     ignore:
       - dependency-name: ubuntu
