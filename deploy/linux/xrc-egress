@@ -726,7 +726,7 @@ set_vpn_dns() {
   elif [[ ",$WG_DNS," != *",$BLOCK4,"* ]]; then
     echo "The VPN's users get DNS $WG_DNS (VPN_DNS), not this filter: those who should be filtered need DNS $BLOCK4." >&2
   fi
-  echo "Routers (a FRITZ!Box) keep their own DNS: give their network DNS server $BLOCK4 by hand."
+  echo "Routers keep their own DNS: give their network DNS server $BLOCK4 by hand."
   echo "There is no fallback resolver: devices that use $BLOCK4 have no DNS while this server or its Unbound is down."
 }
 open_ufw() {

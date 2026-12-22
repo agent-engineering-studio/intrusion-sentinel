@@ -21,7 +21,7 @@ public sealed class SiteBrandTests : IDisposable
     }
 
     [Fact]
-    public void Without_settings_it_is_hevolus()
+    public void Without_settings_it_is_the_default_brand()
     {
         var brand = SiteBrand.Resolve(new SiteOptions(), WebRoot());
 

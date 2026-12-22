@@ -83,7 +83,7 @@ builder.Services.AddHttpContextAccessor();
 var connection = builder.Configuration.GetSection(ConnectionOptions.SectionName).Get<ConnectionOptions>() ?? new ConnectionOptions();
 builder.Services.AddSingleton(connection);
 
-// Two kinds of key: XRCopilotLab reads (role query, one tenant), an agent writes (role ingest, one host).
+// Two kinds of key: the AI agent reads (role query, one tenant), an agent writes (role ingest, one host).
 builder.Services.AddOptions<ApiKeyOptions>().Bind(builder.Configuration.GetSection(ApiKeyOptions.SectionName));
 (builder.Configuration.GetSection(ApiKeyOptions.SectionName).Get<ApiKeyOptions>() ?? new ApiKeyOptions()).Validate();
 builder.Services.AddOptions<CollectorOptions>().Bind(builder.Configuration.GetSection(CollectorOptions.SectionName));

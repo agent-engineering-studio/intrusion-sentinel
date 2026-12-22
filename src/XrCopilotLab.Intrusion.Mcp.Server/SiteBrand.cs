@@ -9,8 +9,8 @@ namespace XrCopilotLab.Intrusion.Mcp.Server;
 /// </summary>
 public sealed record SiteBrand(string Title, string LogoPath, string LogoContentType)
 {
-    public const string DefaultTitle = "Hevolus Intrusion MCP";
-    public const string DefaultLogo = "hevolus-logo.svg";
+    public const string DefaultTitle = "Intrusion Sentinel";
+    public const string DefaultLogo = "sentinel-logo.svg";
     public const int MaxTitle = 60;
 
     private static readonly Dictionary<string, string> Images = new(StringComparer.OrdinalIgnoreCase)

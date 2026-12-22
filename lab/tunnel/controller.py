@@ -4,7 +4,7 @@
   the code. Every login starts from a clean cache, and "Cambia account" signs out and in again: the saved login is
   only reused until someone chooses another account.
 - Once logged in: a persistent tunnel with two ports, hosted here; socat forwards each to lab-01.
-  - 8091, lab-01's API-only port, with anonymous access: XRCopilotLab cannot log in to Dev Tunnels; the package's
+  - 8091, lab-01's API-only port, with anonymous access: the AI agent cannot log in to Dev Tunnels; the package's
     X-API-Key still guards every call.
   - 8093, the monitoring page (map and attacks), with no anonymous access: the browser asks for the Microsoft login,
     and only the tunnel's owner and the users of the owner's Entra tenant get in. No password of its own: this
@@ -18,7 +18,7 @@ reverse proxy the domain points to, and the console shows the domain's addresses
 Listens on :8092, on the console network only; the console proxies it.
 
 While the tunnel is open its address is written to URL_FILE (a volume lab-01 mounts read-only), where the package
-reads it: the monitoring page then shows it as XRCopilotLab's temporary test address. Removed when the tunnel closes.
+reads it: the monitoring page then shows it as the AI agent's temporary test address. Removed when the tunnel closes.
 """
 import json
 import os
@@ -135,7 +135,7 @@ def ensure_tunnel(user):
     if tunnel_id and devtunnel("show", tunnel_id)[0] != 0:
         tunnel_id = None  # expired or deleted: a new one, with a new address
     if not tunnel_id:
-        code, out = devtunnel("create", "-a", "-e", "30d", "-d", "XRCopilotLab intrusion lab", "-j")
+        code, out = devtunnel("create", "-a", "-e", "30d", "-d", "Intrusion Sentinel lab", "-j")
         if code != 0:
             raise RuntimeError(out.strip().splitlines()[-1] if out.strip() else "devtunnel create failed")
         m = re.search(r'"tunnelId"\s*:\s*"([^"]+)"', out)
@@ -263,7 +263,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _check(self):
-        """Calls the package through the public address, as XRCopilotLab will: proves the whole path works."""
+        """Calls the package through the public address, as the AI agent will: proves the whole path works."""
         with lock:
             url = state["url"] if state["phase"] == "online" else None
         if not url:

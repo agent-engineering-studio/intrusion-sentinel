@@ -44,7 +44,7 @@ public sealed class A2aTests : IDisposable
     }
 
     private static ClaimsPrincipal Key(params string[] roles) => new(new ClaimsIdentity(
-        [new Claim(KeyClaims.AgentId, "alveo"), new Claim(KeyClaims.Tenant, "default"), .. roles.Select(r => new Claim(KeyClaims.Role, r))], "ApiKey"));
+        [new Claim(KeyClaims.AgentId, "soc-agent"), new Claim(KeyClaims.Tenant, "default"), .. roles.Select(r => new Claim(KeyClaims.Role, r))], "ApiKey"));
 
     private static readonly ClaimsPrincipal MainKey = Key(KeyRoles.Query, KeyRoles.Act);
 
@@ -72,8 +72,8 @@ public sealed class A2aTests : IDisposable
     [Fact]
     public void The_card_names_the_skills_the_endpoint_and_the_key_header()
     {
-        var card = A2aHandler.Card("https://guardiano.example.com/intrusion-mcp/", "0.12.0");
-        Assert.Equal("https://guardiano.example.com/intrusion-mcp/a2a", card["url"]!.GetValue<string>());
+        var card = A2aHandler.Card("https://sentinel.example.com/intrusion-mcp/", "0.12.0");
+        Assert.Equal("https://sentinel.example.com/intrusion-mcp/a2a", card["url"]!.GetValue<string>());
         Assert.Equal("JSONRPC", card["preferredTransport"]!.GetValue<string>());
         Assert.Equal(A2aHandler.Skills, card["skills"]!.AsArray().Select(s => s!["id"]!.GetValue<string>()));
         Assert.Equal("X-API-Key", card["securitySchemes"]!["apiKey"]!["name"]!.GetValue<string>());
@@ -121,7 +121,7 @@ public sealed class A2aTests : IDisposable
 
         var now = TimeProvider.System.GetUtcNow();
         File.WriteAllText(Path.Combine(_dir, "state", "decisions.jsonl"),
-            JsonSerializer.Serialize(new ActionEvent(id, ActionStatuses.Applied, "agent alveo", now, $"{ip} blocked for 168h", now.AddHours(168)), Json) + "\n");
+            JsonSerializer.Serialize(new ActionEvent(id, ActionStatuses.Applied, "agent soc-agent", now, $"{ip} blocked for 168h", now.AddHours(168)), Json) + "\n");
         var get = await _handler.HandleAsync(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 4, ["method"] = "tasks/get", ["params"] = new JsonObject { ["id"] = id } }, MainKey, default);
         Assert.Equal("completed", State(get));
 

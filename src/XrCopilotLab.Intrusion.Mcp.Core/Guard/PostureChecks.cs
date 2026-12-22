@@ -324,15 +324,15 @@ public static class PostureChecks
                     "sudo xrc-vpn endpoint <the office's public IP or name>"));
         }
 
-        // ---- How XRCopilotLab reaches the server ----
+        // ---- How the AI agent reaches the server ----
         if (connection?.Mode == "tunnel")
-            findings.Add(new("connection-temporary", nameof(Severity.Low), "connection", "XRCopilotLab uses a temporary test address",
+            findings.Add(new("connection-temporary", nameof(Severity.Low), "connection", "The AI agent uses a temporary test address",
                 $"{connection.Url}: a Dev Tunnels address, which changes if the tunnel is recreated.",
                 "Fine for a trial. For production publish the API on the customer's domain (nginx with TLS) and set Connection:PublicUrl.", null));
         else if (connection is { Mode: "domain", TunnelUrl: not null })
             findings.Add(new("connection-tunnel-open", nameof(Severity.Medium), "connection", "A test tunnel is still open beside the domain",
                 $"Domain {connection.Url}; tunnel {connection.TunnelUrl}: a second way in to the API that nobody needs any more.",
-                "Close the test tunnel: XRCopilotLab must use the domain only.", null));
+                "Close the test tunnel: the AI agent must use the domain only.", null));
 
         // The lab's own finding leads: whatever else is wrong, this host must not carry a real network.
         return findings

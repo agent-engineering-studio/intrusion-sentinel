@@ -46,7 +46,7 @@ services:
       # The user and password of the page's protected tabs (Da sistemare, Stato server); the Mappa tab is public.
       DASHBOARD_USER: ${DASHBOARD_USER:-admin}
       DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:?set DASHBOARD_PASSWORD in lab/.env (make lab-up adds it)}
-      # Set: the package says https://<domain> is XRCopilotLab's address (Connection:PublicUrl).
+      # Set: the package says https://<domain> is the AI agent's address (Connection:PublicUrl).
       PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:-}
       # Alerts on the phone (Telegram), from lab/.env: empty = off.
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}

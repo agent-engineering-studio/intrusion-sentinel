@@ -187,7 +187,7 @@ guardian_crowdsec() {
   # CrowdSec's whitelist and, with cscli, its allowlist and decisions.
   cat > /etc/systemd/system/xrcopilotlab-crowdsec-bouncer-apply.service <<UNIT
 [Unit]
-Description=XRCopilotLab: apply CrowdSec's firewall bouncer mode (off or on) and check its firewall rules
+Description=Intrusion Sentinel: apply CrowdSec's firewall bouncer mode (off or on) and check its firewall rules
 After=crowdsec.service
 [Service]
 Type=oneshot
@@ -1009,7 +1009,7 @@ CONF
   # Never PrivateNetwork: ipset and iptables must change the host's own firewall, and the update downloads.
   cat > /etc/systemd/system/xrcopilotlab-egress-sets.service <<UNIT
 [Unit]
-Description=XRCopilotLab egress filter: the saved IP lists, loaded before the VPN comes up (offline)
+Description=Intrusion Sentinel egress filter: the saved IP lists, loaded before the VPN comes up (offline)
 Before=wg-quick@$VPN_IFACE.service
 ConditionPathExists=/usr/local/sbin/xrc-egress
 [Service]
@@ -1027,7 +1027,7 @@ UNIT
   # Oneshot: xrc-remediate restarts it and reads state.json once it has finished; it fails when a mode cannot be applied.
   cat > /etc/systemd/system/xrcopilotlab-egress-apply.service <<UNIT
 [Unit]
-Description=XRCopilotLab egress filter: apply the modes (observe or block) and the lists, then test them live
+Description=Intrusion Sentinel egress filter: apply the modes (observe or block) and the lists, then test them live
 After=network-online.target unbound.service wg-quick@$VPN_IFACE.service
 Wants=network-online.target
 [Service]
@@ -1042,7 +1042,7 @@ PrivateTmp=true
 UNIT
   cat > /etc/systemd/system/xrcopilotlab-egress-update.service <<UNIT
 [Unit]
-Description=XRCopilotLab egress filter: download, check and load the threat lists (the previous ones stay if a check fails)
+Description=Intrusion Sentinel egress filter: download, check and load the threat lists (the previous ones stay if a check fails)
 After=network-online.target unbound.service
 Wants=network-online.target
 [Service]
@@ -1088,7 +1088,7 @@ guardian_audit() {
   install -d -m 2750 -o root -g "$user" /var/lib/xrcopilotlab-audit
   cat > /etc/systemd/system/xrcopilotlab-audit.service <<'UNIT'
 [Unit]
-Description=XRCopilotLab host audit: accounts, SSH keys, what starts by itself, odd processes (read-only)
+Description=Intrusion Sentinel host audit: accounts, SSH keys, what starts by itself, odd processes (read-only)
 [Service]
 Type=oneshot
 ExecStart=/opt/xrcopilotlab-intrusion-mcp/XrCopilotLab.Intrusion.Mcp.Server audit
@@ -1144,7 +1144,7 @@ guardian_remediation() {
   # After ssh and nginx: a rollback reloads them. Local only, no network needed.
   cat > "$REMEDIATION_BOOT" <<'UNIT'
 [Unit]
-Description=XRCopilotLab approved fixes: put back the fixes a reboot left on trial
+Description=Intrusion Sentinel approved fixes: put back the fixes a reboot left on trial
 After=local-fs.target ssh.service sshd.service nginx.service
 ConditionPathExists=/var/lib/xrcopilotlab-remediation
 
@@ -1186,7 +1186,7 @@ actions_setup() {
   install -d -m 2750 -o root -g "$user" /var/lib/xrcopilotlab-actions
   cat > "$ACTIONS_UNIT" <<'UNIT'
 [Unit]
-Description=XRCopilotLab agents' actions: apply what agents may do alone
+Description=Intrusion Sentinel agents' actions: apply what agents may do alone
 ConditionPathExists=/var/lib/xrcopilotlab-actions
 
 [Service]
@@ -1205,7 +1205,7 @@ Environment=PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 UNIT
   cat > "$ACTIONS_PATH" <<'UNIT'
 [Unit]
-Description=XRCopilotLab agents' actions: start the executor when an agent asks
+Description=Intrusion Sentinel agents' actions: start the executor when an agent asks
 
 [Path]
 PathChanged=/var/lib/xrcopilotlab-intrusion-mcp/actions.json
@@ -1216,7 +1216,7 @@ WantedBy=paths.target
 UNIT
   cat > "$ACTIONS_TIMER" <<'UNIT'
 [Unit]
-Description=XRCopilotLab agents' actions: expire stale requests, catch a missed start
+Description=Intrusion Sentinel agents' actions: expire stale requests, catch a missed start
 
 [Timer]
 OnBootSec=2min

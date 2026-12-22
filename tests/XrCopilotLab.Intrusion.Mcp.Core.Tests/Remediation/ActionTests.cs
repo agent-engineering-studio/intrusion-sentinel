@@ -612,7 +612,7 @@ public class ActionTests
         Assert.False(r.Ok);
         Assert.Contains("modsecurity_rules_file /etc/modsecurity/xrcopilotlab/main.conf", r.Detail);
 
-        // The toolkit's API is not excluded: blocking would cut XRCopilotLab and the page off.
+        // The toolkit's API is not excluded: blocking would cut the AI agent and the page off.
         NginxDump(RulesLoaded + "server {\n listen 80;\n location /api/ { proxy_pass http://127.0.0.1:8470; }\n}\n");
         r = action.Precheck(_h);
         Assert.False(r.Ok);

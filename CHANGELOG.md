@@ -8,6 +8,16 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ### Changed
 - Intrusion Sentinel is a standalone project, no longer a GitHub fork; NOTICE keeps the attribution to Hevolus Srl.
+- A short README and a simpler website, with four guides: Install, Connect Claude (Claude Code and Claude Desktop, with
+  an example configuration), The test lab, The VPN. The full technical reference moved to `docs/reference.md`.
+- The monitoring page, the services and the messages say *Intrusion Sentinel* and *the AI agent*; new default logo.
+- The lab's test account uses a new password.
+
+### Removed
+- Deployment files and guides tied to one specific setup (cloud deployment, a hosting provider's VPS, design notes).
+
+### Fixed
+- The server image builds with the .NET 11 SDK (`global.json` allows the latest major SDK).
 
 ## [0.8.0] - 2026-12-22
 

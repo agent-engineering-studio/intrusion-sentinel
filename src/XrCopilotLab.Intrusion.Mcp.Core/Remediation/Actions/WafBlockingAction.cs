@@ -7,7 +7,7 @@ namespace XrCopilotLab.Intrusion.Mcp.Core.Remediation.Actions;
 /// <c>install.sh --with modsecurity</c> writes. Only that line changes; the sites' files, and the <c>modsecurity off;</c>
 /// that keeps the toolkit's own API out of the WAF, are not touched. The precheck reads the configuration nginx really
 /// uses (<c>nginx -T</c>): that file must be loaded, and every server or location proxying to the toolkit's API must
-/// have the WAF off, or blocking would cut XRCopilotLab and the monitoring page off.
+/// have the WAF off, or blocking would cut the AI agent and the monitoring page off.
 /// </summary>
 public sealed class WafBlockingAction : IRemediationAction
 {
@@ -82,7 +82,7 @@ public sealed class WafBlockingAction : IRemediationAction
         if (toApi.Count == 0)
             return $"nessun blocco di nginx inoltra a {Api} (l'API del toolkit): non si può verificare che il WAF la escluda. Se l'API passa da nginx, {How}";
         if (toApi.Any(b => b.Effective() != "off"))
-            return $"un blocco di nginx inoltra a {Api} (l'API del toolkit) senza «modsecurity off;»: con il blocco attivo il WAF fermerebbe anche XRCopilotLab e la pagina. Per rimediare {How}";
+            return $"un blocco di nginx inoltra a {Api} (l'API del toolkit) senza «modsecurity off;»: con il blocco attivo il WAF fermerebbe anche l'agente AI e la pagina. Per rimediare {How}";
         return null;
     }
 

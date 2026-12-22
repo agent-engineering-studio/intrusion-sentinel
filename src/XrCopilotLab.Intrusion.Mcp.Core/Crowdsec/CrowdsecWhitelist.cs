@@ -125,7 +125,7 @@ public static class CrowdsecWhitelist
         sb.Append("# and loopback. CrowdSec drops their events here, so neither it nor its firewall bouncer decides against them.\n");
         sb.Append("# Rewritten at every install: change TRUSTED_SOURCES, not this file.\n");
         sb.Append($"name: {Name}\n");
-        sb.Append("description: \"Trusted sources of the XRCopilotLab toolkit\"\n");
+        sb.Append("description: \"Trusted sources of Intrusion Sentinel\"\n");
         sb.Append("whitelist:\n");
         sb.Append("  reason: \"trusted source (TRUSTED_SOURCES, VPN, loopback)\"\n");
         var ips = networks.Where(IsSingle).ToList();
