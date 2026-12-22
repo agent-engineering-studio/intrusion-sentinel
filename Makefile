@@ -92,7 +92,8 @@ key:
 lab/.env:
 	@sed -e "s/^LAB_API_KEY=.*/LAB_API_KEY=lab-key-$$(openssl rand -hex 24)/" -e "s/^PROD_API_KEY=.*/PROD_API_KEY=$$(openssl rand -hex 32)/" \
 	  -e "s/^LAB_PROPOSE_KEY=.*/LAB_PROPOSE_KEY=lab-propose-$$(openssl rand -hex 24)/" \
-	  -e "s/^DASHBOARD_PASSWORD=.*/DASHBOARD_PASSWORD=$$(openssl rand -hex 10)/" lab/.env.example > $@
+	  -e "s/^DASHBOARD_PASSWORD=.*/DASHBOARD_PASSWORD=$$(openssl rand -hex 10)/" \
+	  -e "s/^MSF_RPC_PASSWORD=.*/MSF_RPC_PASSWORD=$$(openssl rand -hex 16)/" lab/.env.example > $@
 	@echo "created lab/.env with new keys (PUBLIC_DOMAIN empty: Dev Tunnel, test key shown on the page)"
 
 # A lab/.env made before the propose key or the page's login existed gets them, once; everything else in it is kept.
@@ -103,6 +104,8 @@ lab-env: lab/.env
 	@grep -q '^DASHBOARD_USER=' lab/.env || printf '\nDASHBOARD_USER=admin\n' >> lab/.env
 	@grep -q '^DASHBOARD_PASSWORD=.' lab/.env || { sed -i.bak '/^DASHBOARD_PASSWORD=$$/d' lab/.env && rm -f lab/.env.bak \
 	  && printf 'DASHBOARD_PASSWORD=%s\n' "$$(openssl rand -hex 10)" >> lab/.env; echo "added DASHBOARD_PASSWORD to lab/.env"; }
+	@grep -q '^MSF_RPC_PASSWORD=.' lab/.env || { sed -i.bak '/^MSF_RPC_PASSWORD=$$/d' lab/.env && rm -f lab/.env.bak \
+	  && printf 'MSF_RPC_PASSWORD=%s\n' "$$(openssl rand -hex 16)" >> lab/.env; echo "added MSF_RPC_PASSWORD to lab/.env"; }
 
 up: lab-up
 down: lab-down

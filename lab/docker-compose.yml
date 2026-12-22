@@ -84,7 +84,10 @@ services:
       # is not running the three "Metasploit · …" scenarios stay disabled.
       MSF_RPC_HOST: metasploit
       MSF_RPC_PORT: "55553"
-      MSF_RPC_PASSWORD: ${MSF_RPC_PASSWORD:-labmsf}
+      MSF_RPC_PASSWORD: ${MSF_RPC_PASSWORD:?run make lab-up, which adds it to lab/.env}
+      # External servers the console may arm besides lab-01 (exact host names, comma-separated). Empty: none.
+      # Only hosts whose owner gave written authorisation to test them: see RESPONSIBLE_USE.md.
+      EXTERNAL_TARGETS: ${EXTERNAL_TARGETS:-}
     volumes:
       # The employee's VPN configuration written by lab-01: the lost laptop of the VPN scenarios (read-only here).
       - lab-vpn:/lab/vpn:ro
@@ -140,7 +143,7 @@ services:
     platform: linux/amd64
     hostname: metasploit
     entrypoint: ["./msfrpcd"]
-    command: ["-U", "msf", "-P", "${MSF_RPC_PASSWORD:-labmsf}", "-a", "0.0.0.0", "-p", "55553", "-S", "-f"]
+    command: ["-U", "msf", "-P", "${MSF_RPC_PASSWORD:?run make lab-up, which adds it to lab/.env}", "-a", "0.0.0.0", "-p", "55553", "-S", "-f"]
     networks:
       it:       {}
       # Fixed: Metasploit does not spoof, so its attacks come from this address (Ashburn, US, on the lab's map).
@@ -174,5 +177,6 @@ networks:
   tunnel:
     internal: true
     ipam: { config: [ { subnet: 10.77.0.0/24 } ] }
-  # The only network with a way out: it publishes the console on the Mac's localhost. The attacks never use it.
+  # The only network with a way out: it publishes the console on the Mac's localhost. Lab attacks never use it; only
+  # the web scenarios against an external server armed in the console (allow-listed, authorised, audited) go out here.
   console: {}
