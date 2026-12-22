@@ -1,0 +1,47 @@
+name: Bug report
+description: Something does not work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. **Security problems go in a private report, not here:** see SECURITY.md.
+        Remove keys, passwords and real addresses from logs before you paste them.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: Ideally with the Docker lab (`make lab-up`) and one of its scenarios.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where it runs
+      options:
+        - Installed on a Linux server (install.sh)
+        - Docker image
+        - Docker lab
+        - Development (dotnet run)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release, or the commit (`cat /opt/xrcopilotlab-intrusion-mcp/VERSION` on a server).
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines
+      description: Anonymised. They are shown as code.
+      render: text

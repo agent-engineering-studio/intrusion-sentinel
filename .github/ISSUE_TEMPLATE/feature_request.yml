@@ -1,0 +1,25 @@
+name: Feature request
+description: A new detection, a guardian, an improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you want to see or stop, and why it matters on a real server.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Your proposal
+      description: How it could work. For a new detection, an example log line (anonymised) helps a lot.
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - label: It keeps the toolkit read-only (any change to the host stays a proposal a person decides)
+          required: true

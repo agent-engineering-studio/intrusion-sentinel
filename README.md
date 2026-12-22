@@ -1,9 +1,14 @@
 # xrcopilotlab-intrusion-mcp
 
+[![CI](https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/hevolusinnovation/xrcopilotlab-intrusion-mcp)](https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp/releases/latest)
+[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp/badge)](https://scorecard.dev/viewer/?uri=github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp)
+
 > **A defensive toolkit.** It reads the logs of a server's own security programs and explains them to an AI agent;
 > it changes nothing on its own. The attack lab exists only to test those defences on a server we own: see
 > [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md) for the scope and the rules, and [SECURITY.md](SECURITY.md) to report a
-> vulnerability.
+> vulnerability. To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 **In plain words:** a small program that runs on a company's Linux server and tells an
 XRCopilotLab AI agent who is trying to break into that server. The agent can then answer

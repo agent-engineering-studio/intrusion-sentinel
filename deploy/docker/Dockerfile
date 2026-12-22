@@ -11,7 +11,7 @@
 #   docker build -f deploy/docker/Dockerfile --target server -t xrcopilotlab-intrusion-server .
 #   GUARDIANS: the guardians install.sh --with sets up at build (fail2ban and nginx are always there).
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS package
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS package
 ARG TARGETARCH
 ARG VERSION=0.0.0-docker
 WORKDIR /src

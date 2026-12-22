@@ -5,7 +5,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-REPO_URL=https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp
+REPO_URL=https://github.com/${GITHUB_REPOSITORY:-hevolusinnovation/xrcopilotlab-intrusion-mcp}
 PANDOC_IMAGE=pandoc/core:3.5
 OUT=_site
 TEMPLATE=.github/pages/template.html
