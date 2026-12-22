@@ -124,6 +124,7 @@ input:focus { outline: none; border-color: var(--cyan-dim); box-shadow: 0 0 0 2p
 .btn.ghost:hover { color: var(--text); border-color: var(--cyan-dim); box-shadow: none; }
 .btn:disabled { opacity: .45; cursor: default; box-shadow: none; }
 #target-msg { font-size: 11.5px; }
+.authz { font-size: 11.5px; display: flex; gap: 6px; align-items: flex-start; }
 #target-msg .ok { color: var(--green); } #target-msg .err { color: var(--red); }
 .sidenote { color: var(--muted); font-size: 11.5px; line-height: 1.55; }
 .sidenote a, .brief a { color: var(--cyan); }
@@ -232,6 +233,8 @@ input:focus { outline: none; border-color: var(--cyan-dim); box-shadow: 0 0 0 2p
         <div class="config-inputs">
           <input id="target-url">
           <input id="target-key" type="password">
+          <input id="target-authby">
+          <label class="authz"><input type="checkbox" id="target-authz"> <span id="t-authz"></span></label>
           <button class="btn" id="target-set"></button>
           <button class="btn ghost" id="target-clear"></button>
         </div>
@@ -289,10 +292,12 @@ const T = {
       "<b>Eccezione Metasploit.</b> Metasploit non falsifica l'indirizzo: parte dall'indirizzo del suo container (sulla mappa, Ashburn), come lo vedrebbero le difese di un vero server.",
     ],
     targetTitle: "Bersaglio",
-    targetLabel: "Per colpire un altro server con il toolkit installato: il suo indirizzo API e la sua chiave. La chiave prova che amministri quel server.",
-    phUrl: "indirizzo MCP o API (…/mcp o …/api)", phKey: "chiave API del server",
+    targetLabel: "Per colpire un altro server con il toolkit installato: deve essere in EXTERNAL_TARGETS (lab/.env), servono il suo indirizzo API, la sua chiave e l'autorizzazione scritta del proprietario. Ogni test resta nel log di audit.",
+    phUrl: "indirizzo MCP o API (…/mcp o …/api)", phKey: "chiave API del server", phAuthBy: "chi ha autorizzato il test (nome, riferimento)",
+    authz: "Ho l'autorizzazione scritta del proprietario di questo server a testarlo",
+    needAuthz: "conferma l'autorizzazione e indica chi l'ha data",
     btnSet: "Aggancia", btnClear: "Torna a lab-01",
-    sidenote: "Senza un bersaglio esterno gli attacchi partono solo verso lab-01, dentro la rete del laboratorio, da indirizzi di documentazione (RFC 5737) con città inventate. Verso un server esterno partono dal nostro indirizzo, solo gli attacchi web, e solo dopo che la chiave ha provato che puoi già leggere quel server.",
+    sidenote: "Senza un bersaglio esterno gli attacchi partono solo verso lab-01, dentro la rete del laboratorio, da indirizzi di documentazione (RFC 5737) con città inventate. Verso un server esterno partono dal nostro indirizzo, solo gli attacchi web (mai il flood), solo verso un host in EXTERNAL_TARGETS, con l'autorizzazione scritta del proprietario e dopo che la chiave ha provato che puoi già leggere quel server.",
     chainTitle: "Catena d'attacco",
     btnAll: "Lancia tutti", feedRunning: "in corso",
     legHit: "l'attaccante è entrato", legBlock: "la difesa ha retto",
@@ -303,7 +308,7 @@ const T = {
     notStarted: "non avviato", needBoth: "servono l'indirizzo e la chiave", verifying: "verifica in corso…",
     notVerified: "non verificato", lockedOn: "agganciato", noAnswer: "nessuna risposta",
     tipMsf: "Avvia il container Metasploit: make lab-up-msf",
-    tipWeb: "Non disponibile contro un server esterno (solo attacchi web)",
+    tipWeb: "Non disponibile contro un server esterno (solo attacchi web, mai il flood)",
     subLab: "laboratorio · agganciato", extServer: "server esterno", subExt: "esterno · solo attacchi web, dal nostro indirizzo",
   },
   en: {
@@ -322,10 +327,12 @@ const T = {
       "<b>Metasploit exception.</b> Metasploit does not spoof its address: it starts from its container's address (on the map, Ashburn), exactly as a real server's defences would see it.",
     ],
     targetTitle: "Target",
-    targetLabel: "To hit another server with the toolkit installed: its API address and its key. The key proves you administer that server.",
-    phUrl: "MCP or API address (…/mcp or …/api)", phKey: "server API key",
+    targetLabel: "To hit another server with the toolkit installed: it must be in EXTERNAL_TARGETS (lab/.env), and you need its API address, its key and the owner's written authorisation. Every test is kept in the audit log.",
+    phUrl: "MCP or API address (…/mcp or …/api)", phKey: "server API key", phAuthBy: "who authorised the test (name, reference)",
+    authz: "I hold the written authorisation of this server's owner to test it",
+    needAuthz: "confirm the authorisation and say who gave it",
     btnSet: "Lock on", btnClear: "Back to lab-01",
-    sidenote: "Without an external target the attacks go only to lab-01, inside the lab network, from documentation addresses (RFC 5737) with invented cities. To an external server they go from our address, web attacks only, and only after the key has proved you can already read that server.",
+    sidenote: "Without an external target the attacks go only to lab-01, inside the lab network, from documentation addresses (RFC 5737) with invented cities. To an external server they go from our address, web attacks only (never the flood), only to a host in EXTERNAL_TARGETS, with the owner's written authorisation and after the key has proved you can already read that server.",
     chainTitle: "Attack chain",
     btnAll: "Launch all", feedRunning: "running",
     legHit: "the attacker got in", legBlock: "the defence held",
@@ -336,7 +343,7 @@ const T = {
     notStarted: "not started", needBoth: "address and key required", verifying: "verifying…",
     notVerified: "not verified", lockedOn: "locked on", noAnswer: "no answer",
     tipMsf: "Start the Metasploit container: make lab-up-msf",
-    tipWeb: "Not available against an external server (web attacks only)",
+    tipWeb: "Not available against an external server (web attacks only, never the flood)",
     subLab: "lab · locked on", extServer: "external server", subExt: "external · web attacks only, from our address",
   },
 };
@@ -414,6 +421,8 @@ function applyLang() {
   $("t-targetlabel").textContent = d.targetLabel;
   $("target-url").placeholder = d.phUrl;
   $("target-key").placeholder = d.phKey;
+  $("target-authby").placeholder = d.phAuthBy;
+  $("t-authz").textContent = d.authz;
   $("target-set").textContent = d.btnSet;
   $("target-clear").textContent = d.btnClear;
   $("t-sidenote").textContent = d.sidenote;
@@ -453,10 +462,12 @@ async function runAll() {
 // Verify and arm an external server; or go back to lab-01. The attacks against it start only after this succeeds.
 async function setTarget() {
   const url = $("target-url").value.trim(), key = $("target-key").value.trim();
+  const authorized = $("target-authz").checked, authorised_by = $("target-authby").value.trim();
   if (!url || !key) { $("target-msg").innerHTML = `<span class="err">${esc(T[lang].needBoth)}</span>`; return; }
+  if (!authorized || !authorised_by) { $("target-msg").innerHTML = `<span class="err">${esc(T[lang].needAuthz)}</span>`; return; }
   $("target-set").disabled = true; $("target-msg").textContent = T[lang].verifying;
   try {
-    const r = await fetch("/api/target", { method: "POST", body: JSON.stringify({ url, key }) });
+    const r = await fetch("/api/target", { method: "POST", body: JSON.stringify({ url, key, authorized, authorised_by }) });
     const d = await r.json();
     if (!r.ok) { $("target-msg").innerHTML = `<span class="err">${esc(d.error || T[lang].notVerified)}</span>`; }
     else {

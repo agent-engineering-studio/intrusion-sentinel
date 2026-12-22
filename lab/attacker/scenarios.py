@@ -1,8 +1,13 @@
-"""The attacks of the lab: fixed, against lab-01 only, each from the address of a persona.
+"""The attacks of the lab: fixed scenarios, each from the address of a persona, aimed at lab-01 by default.
 
 Every address is a documentation address (RFC 5737). The intrusion package gives each one an invented city (the
-same table as the simulated mode), so the map shows where "the attackers" are. Nothing here takes a target or a
-command from outside: the console can only pick one of these scenarios.
+same table as the simulated mode), so the map shows where "the attackers" are. Nothing here takes a command from
+outside: the console can only pick one of these scenarios.
+
+The only target other than lab-01 is an external server armed in the console (see console.py): its host must be in
+EXTERNAL_TARGETS, its own API key must prove read access, and the operator must confirm written authorisation from
+the server's owner. Against it only the web-layer scenarios marked "web" run, never the ones marked "lab_only"
+(the request flood), and never SSH, port scans or Metasploit. See RESPONSIBLE_USE.md.
 """
 import http.client
 import http.server
@@ -204,7 +209,7 @@ def nmap(source, args, log):
 
 MSF_HOST = os.environ.get("MSF_RPC_HOST", "metasploit")
 MSF_PORT = int(os.environ.get("MSF_RPC_PORT", "55553"))
-MSF_PASSWORD = os.environ.get("MSF_RPC_PASSWORD", "labmsf")
+MSF_PASSWORD = os.environ.get("MSF_RPC_PASSWORD", "")
 
 
 def _msf_client():
@@ -665,7 +670,7 @@ SCENARIOS = [
                "ModSecurity li vede: WebExploitAttempt, gravità alta. Il primo messaggio è legittimo e non va segnalato."},
     {"web": True, "id": "web-login", "phase": "Accesso", "real": False, "title": "Forza bruta sull'area riservata", "source": "203.0.113.18", "run": web_login,
      "expect": "Password sbagliate su /admin/: WebLoginBruteForce, ban di nginx-http-auth."},
-    {"web": True, "id": "flood", "phase": "Accesso", "real": False, "title": "Flood di richieste", "source": "203.0.113.15", "run": flood,
+    {"web": True, "lab_only": True, "id": "flood", "phase": "Accesso", "real": False, "title": "Flood di richieste", "source": "203.0.113.15", "run": flood,
      "expect": "nginx limita le richieste (429): RequestFlood, ban di nginx-limit-req."},
     {"id": "campaign", "phase": "Accesso", "real": False, "title": "Campagna distribuita su un account", "source": "192.0.2.11–22", "run": campaign,
      "expect": "12 indirizzi, 2 tentativi ciascuno sull'account scada: nessun ban, una campagna DistributedSshBruteForce."},
@@ -772,7 +777,7 @@ def describe():
         title_en, expect_en = SCENARIOS_EN.get(s["id"], (s["title"], s["expect"]))
         out.append({"id": s["id"], "title": s["title"], "title_en": title_en,
                     "source": s["source"], "source_en": _SOURCE_EN.get(s["source"], s["source"]),
-                    "web": s.get("web", False), "msf": s.get("msf", False),
+                    "web": s.get("web", False) and not s.get("lab_only", False), "msf": s.get("msf", False),
                     "available": msf_ok or not s.get("msf", False),
                     "phase": s.get("phase", "Tutto"), "real": s.get("real", False),
                     "place": place, "place_en": _place_en(place),
@@ -805,7 +810,10 @@ class Runner:
         # Against an external server only the web-layer scenarios run: SSH brute force, port scans and the Metasploit
         # modules use spoofed source addresses or a heavy real engine aimed at lab-01, never at an arbitrary host.
         if external and not scenario.get("web"):
-            return None, "contro un server esterno sono disponibili solo gli attacchi web (scansione, exploit, modulo, login, flood)"
+            return None, "contro un server esterno sono disponibili solo gli attacchi web (scansione, exploit, modulo, login)"
+        # A burst of requests is a load test: it runs only against lab-01, never against a server outside the lab.
+        if external and scenario.get("lab_only"):
+            return None, "questo scenario gira solo contro lab-01, mai contro un server esterno"
         if scenario.get("msf") and not metasploit_available():
             return None, "il container Metasploit non è in esecuzione: avvialo con  make lab-up-msf"
         with self._lock:
