@@ -9,5 +9,13 @@ updates:
     directory: /
     schedule: { interval: weekly }
   - package-ecosystem: docker
-    directories: [/deploy/docker, /lab/attacker, /lab/tunnel]
+    directories: [/lab/attacker, /lab/tunnel]
     schedule: { interval: weekly }
+  # The server image installs CrowdSec, Suricata and Falco from their own repositories, which support a new Ubuntu
+  # release only some time after it ships: a new major Ubuntu is a change to test by hand, not an automatic bump.
+  - package-ecosystem: docker
+    directory: /deploy/docker
+    schedule: { interval: weekly }
+    ignore:
+      - dependency-name: ubuntu
+        update-types: ["version-update:semver-major"]
