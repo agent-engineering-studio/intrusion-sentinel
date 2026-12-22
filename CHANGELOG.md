@@ -11,8 +11,7 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [0.8.0] - 2026-12-22
 
-The first release of **Intrusion Sentinel**, built on the Apache-2.0 code of
-[hevolusinnovation/xrcopilotlab-intrusion-mcp](https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp) (see NOTICE).
+The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus Srl (see NOTICE).
 
 ### Changed
 - **Licence: Apache-2.0.** The code is now open source under the Apache License 2.0 (it was PolyForm Noncommercial
@@ -53,8 +52,7 @@ The first release of **Intrusion Sentinel**, built on the Apache-2.0 code of
 
 ## [0.7.2] and earlier
 
-Released by the upstream project: see its
-[releases](https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp/releases).
+Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
 [Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.8.0...HEAD
 [0.8.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.7.2...v0.8.0

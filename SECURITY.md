@@ -23,10 +23,6 @@ What happens next:
 | Within 30 days | We assess it, agree a fix and a disclosure date with you |
 | At disclosure | A GitHub security advisory, with credit to you unless you prefer otherwise |
 
-If the problem is in code that comes unchanged from the upstream project
-([hevolusinnovation/xrcopilotlab-intrusion-mcp](https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp)),
-we forward it to the upstream maintainers in confidence, with your permission.
-
 Problems in the third-party programs the installer adds (fail2ban, CrowdSec, Suricata, Falco, ModSecurity, WireGuard,
 nginx…) belong to those projects: please report them to them directly.
 
