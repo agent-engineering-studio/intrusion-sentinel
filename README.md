@@ -2,8 +2,8 @@
 
 > **About this repository.** This is the [Agent Engineering Studio](https://www.agentengineering.it) fork of
 > [hevolusinnovation/xrcopilotlab-intrusion-mcp](https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp),
-> the toolkit Hevolus wrote for its XRCopilotLab platform, renamed **Intrusion Sentinel** and maintained for
-> noncommercial research under the original [licence](#licence). It is a **defensive** toolkit: it reads the logs of
+> the toolkit Hevolus wrote for its XRCopilotLab platform, renamed **Intrusion Sentinel**. Open source under the
+> [Apache License 2.0](LICENSE). It is a **defensive** toolkit: it reads the logs of
 > a server's own security programs and explains them to an AI agent. The attack lab exists only to test those
 > defences on a server we own: see [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md) for the scope and the rules,
 > and [SECURITY.md](SECURITY.md) to report a vulnerability.
@@ -2581,21 +2581,21 @@ Twenty-one tools, the same on MCP (`/mcp`) and REST (`/api`), all read-only but 
 
 | Program | What it is for, in plain words | Installed by | Licence |
 |---|---|---|---|
-| **This toolkit** | Reads the guardians' logs and answers the agent and the page | `install.sh` | PolyForm Noncommercial 1.0.0 |
+| **This toolkit** | Reads the guardians' logs and answers the agent and the page | `install.sh` | Apache-2.0 |
 | **nginx** | The web server; publishes the toolkit's API with TLS and the monitoring page | the customer, or `install.sh` for the page | BSD-2 |
 | **fail2ban** | Bans for a while an address that gets the password wrong too many times | `--with fail2ban` | GPL-2 |
 | **UFW** | The firewall: closed ports stay closed. The toolkit reads it, **never** switches it on | the customer | GPL-3 |
 | **CrowdSec** | Recognises attack patterns fail2ban misses (very slow brute force, scans); detection only | `--with crowdsec` | MIT |
-| **CrowdSec firewall bouncer** + **xrc-crowdsec** | Drops the addresses CrowdSec bans for an attack; installed off, switched on only by an approved fix | `--with crowdsec` | MIT; xrc-crowdsec: PolyForm Noncommercial 1.0.0 |
-| **xrc-alerts** | Sets up the Telegram alerts (token asked hidden, chat found by itself, or `from-env` with the `.env` settings), sends a test, switches them off | always | PolyForm Noncommercial 1.0.0 |
+| **CrowdSec firewall bouncer** + **xrc-crowdsec** | Drops the addresses CrowdSec bans for an attack; installed off, switched on only by an approved fix | `--with crowdsec` | MIT; xrc-crowdsec: Apache-2.0 |
+| **xrc-alerts** | Sets up the Telegram alerts (token asked hidden, chat found by itself, or `from-env` with the `.env` settings), sends a test, switches them off | always | Apache-2.0 |
 | **Suricata** + ET Open rules | Checks all network traffic against known attacks; sees the server calling a malware controller | `--with suricata` | GPL-2; rules: ET Open (free) |
 | **Falco** | Watches what programs do inside the server (eBPF), after a break-in | `--with falco` | Apache-2.0 |
 | **ModSecurity** + **OWASP CRS** | Web firewall inside nginx: reads whole requests, bodies included; detection only | `--with modsecurity` | Apache-2.0 |
 | **WireGuard** + `qrencode` | The VPN for the customer's people and branches; QR codes for the phone app | `--with wireguard` | GPL-2 / LGPL-2.1 |
-| **xrc-vpn** | The command the customer uses to add, revoke and reissue VPN users | `--with wireguard` | PolyForm Noncommercial 1.0.0 |
-| **xrc-audit** | The host audit (the toolkit's own program, as root, read-only) and the command the customer uses to see what changed and accept it; it also reads how the host is kept (updates, firewall rules, certificates, containers) | `--with audit` | PolyForm Noncommercial 1.0.0 |
-| **xrc-remediate** | Reads the proposed fixes and lets a person on the server approve, reject, confirm or undo them; only catalogue fixes, applied by the toolkit's own program as root in a sandbox with no network, with a 10-minute rollback for the risky ones | `--with remediation` | PolyForm Noncommercial 1.0.0 |
-| **xrc-actions** | Shows what external agents asked for after an investigation, lets a person approve, reject or undo it, and switches the agents off; its root executor (started by a systemd path unit) applies what agents may do alone (evidence, a ban of one attacker) | always | PolyForm Noncommercial 1.0.0 |
+| **xrc-vpn** | The command the customer uses to add, revoke and reissue VPN users | `--with wireguard` | Apache-2.0 |
+| **xrc-audit** | The host audit (the toolkit's own program, as root, read-only) and the command the customer uses to see what changed and accept it; it also reads how the host is kept (updates, firewall rules, certificates, containers) | `--with audit` | Apache-2.0 |
+| **xrc-remediate** | Reads the proposed fixes and lets a person on the server approve, reject, confirm or undo them; only catalogue fixes, applied by the toolkit's own program as root in a sandbox with no network, with a 10-minute rollback for the risky ones | `--with remediation` | Apache-2.0 |
+| **xrc-actions** | Shows what external agents asked for after an investigation, lets a person approve, reject or undo it, and switches the agents off; its root executor (started by a systemd path unit) applies what agents may do alone (evidence, a ban of one attacker) | always | Apache-2.0 |
 | **DB-IP Lite** (optional) | Puts each address on a city, offline | downloaded by the customer | CC BY 4.0 |
 | **systemd**, **iptables/ip6tables** | Run the services; route the VPN to the internal network | the distribution | — |
 
@@ -2775,19 +2775,13 @@ infra/                                   Container App of the demo
 
 ## Licence
 
-The toolkit's own code is under the [PolyForm Noncommercial License 1.0.0](LICENSE.md): you may use it, change it
-and pass it on for any **noncommercial** purpose (study, research, testing, a hobby server, a school, a public body),
-keeping the licence and the notice below with every copy.
+Intrusion Sentinel is open source under the [Apache License 2.0](LICENSE): you may use it, change it and pass it on
+for any purpose, commercial included, keeping the licence and the [NOTICE](NOTICE) with every copy and stating what
+you changed. It comes with no warranty.
 
-**Commercial use is reserved to Hevolus.** Running the toolkit for a business, offering it as part of a paid service
-or selling it needs a commercial licence from Hevolus: write to Hevolus before you do.
+Copyright 2026 Hevolus Srl (https://www.hevolus.it), the original authors. The changes made in this fork are by its
+contributors, under the same licence: see [NOTICE](NOTICE) and the history of the repository.
 
-> Required Notice: Copyright (c) Hevolus Srl (https://www.hevolus.it)
-
-This fork is maintained by Agent Engineering Studio for noncommercial research, under the same licence and with the
-notice above. The changes made in the fork (the scope rules of the attack lab, [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md),
-[SECURITY.md](SECURITY.md)) are offered under the same terms.
-
-The licence covers only what Hevolus wrote. The programs the installer adds (fail2ban, CrowdSec, Suricata, Falco,
+The licence covers only the toolkit's own code. The programs the installer adds (fail2ban, CrowdSec, Suricata, Falco,
 ModSecurity, WireGuard…) and the parts bundled in the page (Leaflet, Natural Earth) keep their own licences, listed in
 [Every tool explained](#every-tool-explained): the toolkit reads their logs, it does not include or change them.

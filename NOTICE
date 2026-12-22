@@ -1,0 +1,14 @@
+Intrusion Sentinel
+Copyright 2026 Hevolus Srl (https://www.hevolus.it)
+
+This product includes software developed at Hevolus Srl
+(https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp).
+
+Intrusion Sentinel is a fork maintained by Agent Engineering Studio
+(https://github.com/agent-engineering-studio/intrusion-sentinel); its changes are
+by the fork's contributors, as recorded in the repository history.
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The programs the installer adds (fail2ban, CrowdSec, Suricata, Falco, ModSecurity,
+WireGuard, nginx...) and the parts bundled in the monitoring page (Leaflet, Natural
+Earth) are not part of this product and keep their own licences.
