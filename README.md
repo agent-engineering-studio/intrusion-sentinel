@@ -5,12 +5,11 @@
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/agent-engineering-studio/intrusion-sentinel/badge)](https://scorecard.dev/viewer/?uri=github.com/agent-engineering-studio/intrusion-sentinel)
 
-> **About this repository.** This is the [Agent Engineering Studio](https://www.agentengineering.it) fork of
-> [hevolusinnovation/xrcopilotlab-intrusion-mcp](https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp),
-> the toolkit Hevolus wrote for its XRCopilotLab platform, renamed **Intrusion Sentinel**. Open source under the
-> [Apache License 2.0](LICENSE). It is a **defensive** toolkit: it reads the logs of
-> a server's own security programs and explains them to an AI agent. The attack lab exists only to test those
-> defences on a server we own: see [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md) for the scope and the rules,
+> **About this project.** Intrusion Sentinel is maintained by [Agent Engineering Studio](https://www.agentengineering.it)
+> and is open source under the [Apache License 2.0](LICENSE). It builds on code originally written by Hevolus Srl
+> (see [NOTICE](NOTICE)). It is a **defensive** toolkit: it reads the logs of a server's own security programs and
+> explains them to an AI agent. The attack lab exists only to test those defences on a server we own: see
+> [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md) for the scope and the rules,
 > and [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 **In plain words:** Intrusion Sentinel is a small program that runs on a company's Linux server and tells an
@@ -2784,8 +2783,8 @@ Intrusion Sentinel is open source under the [Apache License 2.0](LICENSE): you m
 for any purpose, commercial included, keeping the licence and the [NOTICE](NOTICE) with every copy and stating what
 you changed. It comes with no warranty.
 
-Copyright 2026 Hevolus Srl (https://www.hevolus.it), the original authors. The changes made in this fork are by its
-contributors, under the same licence: see [NOTICE](NOTICE) and the history of the repository.
+The code builds on work copyright 2026 Hevolus Srl (https://www.hevolus.it), released under the same licence. The
+changes since are by Intrusion Sentinel's contributors: see [NOTICE](NOTICE) and the history of the repository.
 
 The licence covers only the toolkit's own code. The programs the installer adds (fail2ban, CrowdSec, Suricata, Falco,
 ModSecurity, WireGuard…) and the parts bundled in the page (Leaflet, Natural Earth) keep their own licences, listed in

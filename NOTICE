@@ -1,12 +1,10 @@
 Intrusion Sentinel
-Copyright 2026 Hevolus Srl (https://www.hevolus.it)
+Maintained by Agent Engineering Studio (https://github.com/agent-engineering-studio/intrusion-sentinel).
+Changes copyright 2026 the Intrusion Sentinel contributors, as recorded in the repository history.
 
-This product includes software developed at Hevolus Srl
+This product includes software developed at Hevolus Srl (https://www.hevolus.it),
+Copyright 2026 Hevolus Srl, released under the Apache License, Version 2.0
 (https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp).
-
-Intrusion Sentinel is a fork maintained by Agent Engineering Studio
-(https://github.com/agent-engineering-studio/intrusion-sentinel); its changes are
-by the fork's contributors, as recorded in the repository history.
 
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 

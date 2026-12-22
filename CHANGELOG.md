@@ -6,10 +6,13 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Intrusion Sentinel is a standalone project, no longer a GitHub fork; NOTICE keeps the attribution to Hevolus Srl.
+
 ## [0.8.0] - 2026-12-22
 
-The first release of **Intrusion Sentinel**, the open-source fork of
-[hevolusinnovation/xrcopilotlab-intrusion-mcp](https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp).
+The first release of **Intrusion Sentinel**, built on the Apache-2.0 code of
+[hevolusinnovation/xrcopilotlab-intrusion-mcp](https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp) (see NOTICE).
 
 ### Changed
 - **Licence: Apache-2.0.** The code is now open source under the Apache License 2.0 (it was PolyForm Noncommercial
