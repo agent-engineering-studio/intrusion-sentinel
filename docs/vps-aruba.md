@@ -166,12 +166,12 @@ Il pacchetto non accende e non modifica mai UFW: le regole sono vostre.
 Sul **vostro computer**, scaricate il pacchetto per processori Intel/AMD e copiatelo sul VPS:
 
 ```bash
-gh release download -R hevolusinnovation/xrcopilotlab-intrusion-mcp -p '*linux-x64.tar.gz' -p SHA256SUMS
+gh release download -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
 scp xrcopilotlab-intrusion-mcp-*-linux-x64.tar.gz SHA256SUMS admin@IP_VPS:/tmp/
 ```
 
 Senza `gh`, scaricate gli stessi due file dalla pagina
-[delle release](https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp/releases/latest).
+[delle release](https://github.com/agent-engineering-studio/intrusion-sentinel/releases/latest).
 
 Sul **VPS**:
 

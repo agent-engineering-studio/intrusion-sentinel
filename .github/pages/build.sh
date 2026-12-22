@@ -5,7 +5,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-REPO_URL=https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp
+REPO_URL=https://github.com/${GITHUB_REPOSITORY:-agent-engineering-studio/intrusion-sentinel}
 PANDOC_IMAGE=pandoc/core:3.5
 OUT=_site
 TEMPLATE=.github/pages/template.html
@@ -19,7 +19,7 @@ run_pandoc() {
 links() {
   sed -E \
     -e "s#\]\((\.\./)?(lab|deploy|src|tests|infra)/#](${REPO_URL}/blob/main/\2/#g" \
-    -e "s#\]\((\.\./)?LICENSE\.md#](${REPO_URL}/blob/main/LICENSE.md#g" \
+    -e "s#\]\((\.\./)?(LICENSE|NOTICE|SECURITY\.md|RESPONSIBLE_USE\.md|CONTRIBUTING\.md|CODE_OF_CONDUCT\.md|CHANGELOG\.md)([)\#])#](${REPO_URL}/blob/main/\2\3#g" \
     -e "s#\]\(\.\./README\.md#](../index.html#g" \
     -e "s#\]\(((docs/)?[a-z0-9-]+)\.md#](\1.html#g" \
     "$1"
