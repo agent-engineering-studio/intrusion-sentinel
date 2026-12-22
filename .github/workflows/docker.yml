@@ -40,7 +40,7 @@ jobs:
           labels: |
             org.opencontainers.image.title=Intrusion Sentinel
             org.opencontainers.image.licenses=Apache-2.0
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: .
           file: deploy/docker/Dockerfile
