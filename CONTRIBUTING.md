@@ -1,0 +1,77 @@
+# Contributing to Intrusion Sentinel
+
+Thank you for helping. Intrusion Sentinel is a **defensive** toolkit: it reads the logs of a server's own security
+programs and explains them to an AI agent. Contributions that make detection more accurate, the server safer or the
+documentation clearer are welcome.
+
+By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md) and to [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md).
+
+## Before you start
+
+- **Security problems are not issues.** Report them privately: see [SECURITY.md](SECURITY.md).
+- For a bug or an idea, open an [issue](https://github.com/agent-engineering-studio/intrusion-sentinel/issues/new/choose)
+  first, so we can agree on the approach before you write code.
+- Small fixes (typos, a clearer sentence, an obvious bug) can go straight to a pull request.
+
+## What you need
+
+- [.NET SDK](https://dotnet.microsoft.com/download) as pinned in [`global.json`](global.json)
+- Docker Desktop with at least 8 GB of memory, `make`, `git`: only for the attack lab
+- Python 3: only for the lab's attack console (`lab/attacker`)
+
+## Build and test
+
+```bash
+dotnet build XrCopilotLab.Intrusion.Mcp.slnx
+dotnet test  XrCopilotLab.Intrusion.Mcp.slnx      # every pull request must keep the tests green
+```
+
+To see a change against real attacks, use the Docker lab:
+
+```bash
+make lab-up      # builds and starts lab-01, the attack console (http://localhost:8090) and the tunnel
+make lab-down    # stops it; make lab-reset deletes its state
+```
+
+The lab attacks **only** `lab-01`, on internal Docker networks. Never point it at a system you are not authorised to
+test (see [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md)).
+
+## How the code is organised
+
+| Folder | What is in it |
+|---|---|
+| `src/XrCopilotLab.Intrusion.Mcp.Core` | Pure logic, no I/O: log parsers, attack catalogue, threat analysis, posture checks, fixes |
+| `src/XrCopilotLab.Intrusion.Mcp.Server` | The server: REST API, MCP endpoint, authentication, log sources, the monitoring page |
+| `tests/` | xUnit tests for the core and the scripts |
+| `deploy/` | The install script, systemd unit, `xrc-*` commands, Docker image |
+| `lab/` | The Docker lab: `lab-01`, the attack console, Metasploit, the tunnel |
+| `docs/` | Guides |
+
+## Guidelines
+
+- **Read-only by default.** The server never changes the host on its own: any change is a proposal that a person
+  decides on the server (`xrc-remediate`). Keep it that way.
+- **Logs are untrusted input.** Attackers write them. Never let text from a log become an instruction to the agent;
+  see *Protecting the AI agent* in the [README](README.md).
+- **A test for every detection.** A new parser, rule or attack type comes with tests that use real log lines
+  (anonymised, with documentation addresses from RFC 5737).
+- **No secrets in the repository.** Keys and passwords belong in `lab/.env` or the server's own files, which git ignores.
+- **Lab scenarios stay harmless and lab-only.** A new attack scenario targets `lab-01`, uses documentation
+  addresses and harmless payloads, and must not run against an external server unless it is a web-layer scenario
+  that respects `EXTERNAL_TARGETS`.
+- Keep the style of the code around you; the build treats warnings as errors.
+
+## Pull requests
+
+1. Fork the repository and create a branch from `main`.
+2. Make your change, with tests.
+3. Run `dotnet test`.
+4. Open the pull request and fill in the template: what changes, why, and how you checked it.
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`,
+`chore:`…). They may be in English or Italian.
+
+## Licence
+
+Intrusion Sentinel is under the [Apache License 2.0](LICENSE). By submitting a contribution you agree that it is
+licensed under the same terms (Apache-2.0, section 5), and you confirm that you have the right to submit it.

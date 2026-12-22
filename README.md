@@ -1,5 +1,10 @@
 # Intrusion Sentinel
 
+[![CI](https://github.com/agent-engineering-studio/intrusion-sentinel/actions/workflows/ci.yml/badge.svg)](https://github.com/agent-engineering-studio/intrusion-sentinel/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/agent-engineering-studio/intrusion-sentinel)](https://github.com/agent-engineering-studio/intrusion-sentinel/releases/latest)
+[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/agent-engineering-studio/intrusion-sentinel/badge)](https://scorecard.dev/viewer/?uri=github.com/agent-engineering-studio/intrusion-sentinel)
+
 > **About this repository.** This is the [Agent Engineering Studio](https://www.agentengineering.it) fork of
 > [hevolusinnovation/xrcopilotlab-intrusion-mcp](https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp),
 > the toolkit Hevolus wrote for its XRCopilotLab platform, renamed **Intrusion Sentinel**. Open source under the
@@ -40,8 +45,8 @@ flowchart LR
 
 ## How this page is organised
 
-The same page is also a website, easier to read on a phone, published by the upstream project:
-**<https://hevolusinnovation.github.io/xrcopilotlab-intrusion-mcp/>**.
+The same page is also a website, easier to read on a phone, published from this repository:
+**<https://agent-engineering-studio.github.io/intrusion-sentinel/>**.
 
 | Part | For whom | What is in it |
 |---|---|---|
@@ -320,7 +325,7 @@ Suricata wants about 1.5 GB more.
 
 ```bash
 # 1. on your computer: download the package for the server's processor and copy it there
-gh release download -R hevolusinnovation/xrcopilotlab-intrusion-mcp -p '*linux-x64.tar.gz' -p SHA256SUMS
+gh release download -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
 scp xrcopilotlab-intrusion-mcp-*-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
 
 # 2. on the server: check, unpack, install (add the guardians the server does not have yet)
@@ -1506,7 +1511,7 @@ What the customer gets is **one file**, a `.tar.gz` package with everything insi
 
 ### 1. Get the package
 
-Download it from the upstream release page, **https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp/releases/latest**
+Download it from the release page, **https://github.com/agent-engineering-studio/intrusion-sentinel/releases/latest**
 (public), or build it from this repository with `make package`. There are two packages; pick the one for the server's
 processor (`uname -m` on the server: `x86_64` → x64, `aarch64` → arm64):
 
@@ -1519,11 +1524,11 @@ processor (`uname -m` on the server: `x86_64` → x64, `aarch64` → arm64):
 From the command line, and straight to the server:
 
 ```bash
-gh release download v0.7.2 -R hevolusinnovation/xrcopilotlab-intrusion-mcp -p '*linux-x64.tar.gz' -p SHA256SUMS
-scp xrcopilotlab-intrusion-mcp-0.7.2-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
+gh release download v0.8.0 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
+scp xrcopilotlab-intrusion-mcp-0.8.0-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
 ```
 
-Or build it from this repository: `make package VERSION=0.7.2` (add `RID=linux-arm64` for ARM); the file lands in
+Or build it from this repository: `make package VERSION=0.8.0` (add `RID=linux-arm64` for ARM); the file lands in
 `out/`.
 
 ### 2. Install it
@@ -1533,8 +1538,8 @@ On the server (Debian or Ubuntu, with fail2ban already running):
 ```bash
 cd /tmp
 sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf xrcopilotlab-intrusion-mcp-0.7.2-linux-x64.tar.gz
-cd xrcopilotlab-intrusion-mcp-0.7.2-linux-x64
+tar -xzf xrcopilotlab-intrusion-mcp-0.8.0-linux-x64.tar.gz
+cd xrcopilotlab-intrusion-mcp-0.8.0-linux-x64
 sudo ./install.sh
 ```
 
@@ -2539,7 +2544,7 @@ service, with `__` for each level: `Policy__AllowedCountries__0=IT`, `Logs__Time
 | Variable | Used by | What it is |
 |---|---|---|
 | `INTRUSION_MCP_API_KEY` | `make run`, `make deploy` | A key of your choice for the local server, or the demo's key from Key Vault. Read from the environment, never written in a file of the repository |
-| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.7.2`) |
+| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.8.0`) |
 | `RID` | `make package` | `linux-x64` (default) or `linux-arm64` |
 | `TAG` | `make docker-build`, `docker-push`, `deploy` | The demo image's tag (default `dev`) |
 | `SVC` | `make lab-logs`, `make lab-shell` | The lab container: `server` (default for the shell), `attacker`, `tunnel`, `metasploit` |
