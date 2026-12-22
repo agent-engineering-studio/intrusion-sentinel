@@ -3,15 +3,19 @@ lab-01's own monitoring page, opened through the Dev Tunnel (Microsoft login).
 
 By default the target is lab-01.
 
-A different server running the package can be tested instead ("Server da testare"): you give its API address and its
-API key, and the console attacks it only after GET {url}/status answers 200 with that key. The key is proof that you
-administer that server (only its owner has it): the console refuses to attack a server you cannot already read. Against
-an external server only the web-layer scenarios run, from this container's own address.
+A different server running the package can be tested instead ("Server da testare"), only when all of these hold:
+- its host name is listed in EXTERNAL_TARGETS (lab/.env; empty, the default: external testing is off);
+- the operator confirms they hold written authorisation from the server's owner to test it;
+- GET {url}/status answers 200 with the server's own API key, proving the operator can already read it.
+Against an external server only the web-layer scenarios run (never the request flood, SSH, port scans or Metasploit),
+from this container's own address. Every arming and every run is written to the audit log (stdout, as JSON lines).
+See RESPONSIBLE_USE.md.
 """
 import json
 import os
 import re
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -24,7 +28,14 @@ LAB_API = f"http://{os.environ.get('TARGET_IT', '198.51.100.20')}/intrusion-mcp/
 KEY = os.environ["LAB_API_KEY"]
 STATIC = Path(__file__).parent / "static"
 TUNNEL = os.environ.get("TUNNEL_CONTROLLER", "http://tunnel:8092")
+# The external hosts an operator may arm, besides lab-01: exact host names, comma-separated. Empty: none.
+ALLOWED_EXTERNAL = {h.strip().lower() for h in os.environ.get("EXTERNAL_TARGETS", "").split(",") if h.strip()}
 runner = scenarios.Runner()
+
+
+def audit(event, **fields):
+    """One JSON line per security-relevant action, on stdout (docker logs intrusion-lab-attacker). Never the key."""
+    print(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "audit": event, **fields}, ensure_ascii=False), flush=True)
 scenarios.start_c2()
 
 # The server under test. None = lab-01 (the default). Otherwise {"api": base, "key": key, "host": hostname, "web": host}
@@ -73,13 +84,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._check_tunnel()
         if url.path == "/api/target":
             t = current_target()
-            return self._send(200, {"mode": t["mode"], "host": t.get("host"), "api": None if t["mode"] == "lab" else t["api"]})
+            return self._send(200, {"mode": t["mode"], "host": t.get("host"), "api": None if t["mode"] == "lab" else t["api"],
+                                    "external_enabled": bool(ALLOWED_EXTERNAL)})
         return self._send(404, {"error": "not found"})
 
     def do_POST(self):
         parts = urllib.parse.urlsplit(self.path).path.strip("/").split("/")
         if len(parts) == 4 and parts[:2] == ["api", "scenarios"] and parts[3] == "run":
-            run, error = runner.start(parts[2], current_target())
+            target = current_target()
+            run, error = runner.start(parts[2], target)
+            if target["mode"] == "external":
+                audit("external-run", scenario=parts[2], host=target.get("web"), accepted=run is not None,
+                      authorised_by=target.get("authorised_by"), error=error)
             return self._send(202, run) if run else self._send(409, {"error": error})
         if len(parts) == 3 and parts[:2] == ["api", "tunnel"] and parts[2] in ("login", "logout", "restart"):
             query = urllib.parse.urlsplit(self.path).query  # login?provider=microsoft|github
@@ -89,7 +105,9 @@ class Handler(BaseHTTPRequestHandler):
         if url_path(self.path) == "/api/target/clear":
             global external
             with _target_lock:
-                external = None
+                was, external = external, None
+            if was:
+                audit("external-cleared", host=was.get("web"))
             return self._send(200, {"mode": "lab"})
         return self._send(404, {"error": "not found"})
 
@@ -102,6 +120,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, json.JSONDecodeError):
             return self._send(400, {"error": "richiesta non valida"})
         raw, key = str(body.get("url", "")).strip(), str(body.get("key", "")).strip()
+        authorised_by = str(body.get("authorised_by", "")).strip()[:120]
         if not raw or not key:
             return self._send(400, {"error": "servono l'indirizzo e la chiave del server"})
         # Any of the addresses the page shows works: the server's base, its …/api or its …/mcp (listed first).
@@ -109,6 +128,17 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlsplit(base)
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             return self._send(400, {"error": "l'indirizzo deve essere http(s)://…"})
+        host = parsed.hostname.lower()
+        # Outside the lab: only an allow-listed host, only with the owner's written authorisation, and always on record.
+        # Checked before anything is sent to that host. lab-01's own public address (its Dev Tunnel) is the lab.
+        if host not in ALLOWED_EXTERNAL and host != lab_tunnel_host():
+            audit("external-refused", host=host, reason="not in EXTERNAL_TARGETS")
+            return self._send(403, {"error": f"{host} non è in EXTERNAL_TARGETS (lab/.env): aggiungilo solo se hai "
+                                             "l'autorizzazione scritta del proprietario a testarlo"})
+        if host in ALLOWED_EXTERNAL and (body.get("authorized") is not True or not authorised_by):
+            audit("external-refused", host=host, reason="authorisation not confirmed")
+            return self._send(400, {"error": "conferma di avere l'autorizzazione scritta del proprietario del server e "
+                                             "indica chi l'ha data"})
         try:
             request = urllib.request.Request(base + "/status", headers={"X-API-Key": key})
             with urllib.request.urlopen(request, timeout=15) as response:
@@ -130,12 +160,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"mode": "lab", "host": status["host"], "detectors": detectors,
                                     "note": "è l'indirizzo pubblico di lab-01, che porta solo all'API: gli attacchi "
                                             "vanno al sito del laboratorio, con tutti gli scenari"})
+        if host not in ALLOWED_EXTERNAL:  # never arm a host outside the allow-list, whatever it answered
+            audit("external-refused", host=host, reason="not in EXTERNAL_TARGETS")
+            return self._send(403, {"error": f"{host} non è in EXTERNAL_TARGETS (lab/.env)"})
         warning = None
         if parsed.hostname.endswith(".devtunnels.ms"):
             warning = ("un Dev Tunnel porta solo all'API del toolkit, non al sito: gli attacchi web avranno 404 e il "
                        "toolkit non li vedrà. Per attaccare il sito usa il suo indirizzo (https://sito/intrusion-mcp/)")
         with _target_lock:
-            external = {"api": base + "/", "key": key, "host": status.get("host", parsed.hostname), "web": parsed.hostname}
+            external = {"api": base + "/", "key": key, "host": status.get("host", parsed.hostname), "web": parsed.hostname,
+                        "authorised_by": authorised_by}
+        audit("external-armed", host=host, toolkit_host=status.get("host"), authorised_by=authorised_by)
         return self._send(200, {"mode": "external", "host": status.get("host"), "detectors": detectors,
                                 "warning": warning})
 
@@ -173,6 +208,16 @@ def lab_host():
         with urllib.request.urlopen(request, timeout=10) as response:
             return json.loads(response.read()).get("host")
     except (OSError, json.JSONDecodeError):
+        return None
+
+
+def lab_tunnel_host():
+    """The host name of lab-01's own Dev Tunnel, if one is open; None otherwise."""
+    try:
+        with urllib.request.urlopen(TUNNEL + "/status", timeout=5) as response:
+            url = json.loads(response.read()).get("url")
+        return urllib.parse.urlsplit(url).hostname.lower() if url else None
+    except (OSError, json.JSONDecodeError, AttributeError):
         return None
 
 
