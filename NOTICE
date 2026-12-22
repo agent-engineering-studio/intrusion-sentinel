@@ -1,0 +1,9 @@
+Intrusion toolkit for XRCopilotLab (xrcopilotlab-intrusion-mcp)
+Copyright 2026 Hevolus Srl (https://www.hevolus.it)
+
+This product includes software developed at Hevolus Srl.
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The programs the installer adds (fail2ban, CrowdSec, Suricata, Falco, ModSecurity,
+WireGuard, nginx...) and the parts bundled in the monitoring page (Leaflet, Natural
+Earth) are not part of this product and keep their own licences.

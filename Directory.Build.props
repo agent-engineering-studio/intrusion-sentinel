@@ -19,6 +19,7 @@
     <Company>Hevolus Srl</Company>
     <Product>XrCopilotLab.Intrusion.Mcp</Product>
     <Copyright>Copyright (c) Hevolus Srl</Copyright>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
   </PropertyGroup>
 
 </Project>
