@@ -17,18 +17,18 @@
 #                              the service
 #
 # The token is never shown, never put on a command line (curl reads it from a private file) and is kept in
-# /etc/xrcopilotlab-intrusion-mcp/alerts.env, readable by root and the toolkit's service only. Run as root.
+# /etc/intrusion-sentinel/alerts.env, readable by root and the toolkit's service only. Run as root.
 set -euo pipefail
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export LC_ALL=C.UTF-8
 
 if [[ $EUID -ne 0 ]]; then exec sudo -- "$0" "$@"; fi
 
-ETC_DIR=/etc/xrcopilotlab-intrusion-mcp
+ETC_DIR=/etc/intrusion-sentinel
 ENV_FILE=$ETC_DIR/alerts.env
-SERVICE=xrcopilotlab-intrusion-mcp
-USER_NAME=xrcopilot-intrusion
-BIN=/opt/xrcopilotlab-intrusion-mcp/XrCopilotLab.Intrusion.Mcp.Server
+SERVICE=intrusion-sentinel
+USER_NAME=intrusion-sentinel
+BIN=/opt/intrusion-sentinel/IntrusionSentinel.Server
 API=https://api.telegram.org
 TOKEN_RE='^[0-9]{5,}:[A-Za-z0-9_-]{30,}$'
 PAGE_RE='^https?://[A-Za-z0-9.:/_~%+-]+$'

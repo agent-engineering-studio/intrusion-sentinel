@@ -12,7 +12,7 @@
 #   xrc-actions off [--undo-all]  switch the agents off now (a file here, read before every action); --undo-all also
 #                                 removes every ban they put
 #   xrc-actions on                the agents act again
-#   xrc-actions run               apply what agents may do alone (xrcopilotlab-actions.service does it by itself)
+#   xrc-actions run               apply what agents may do alone (sentinel-actions.service does it by itself)
 #
 # Run as root. Every change runs in a sandboxed transient systemd unit: read-only system, only this tool's state and
 # CrowdSec's block log writable, network limited to this host (CrowdSec's local API).
@@ -22,12 +22,12 @@ umask 027
 
 if [[ $EUID -ne 0 ]]; then exec sudo -- "$0" "$@"; fi
 
-BIN=/opt/xrcopilotlab-intrusion-mcp/XrCopilotLab.Intrusion.Mcp.Server
-# The same sandbox as xrcopilotlab-actions.service (install.sh writes both from this list).
+BIN=/opt/intrusion-sentinel/IntrusionSentinel.Server
+# The same sandbox as sentinel-actions.service (install.sh writes both from this list).
 SANDBOX=(
   -p ProtectSystem=strict -p ProtectHome=read-only -p NoNewPrivileges=yes -p PrivateTmp=yes
   -p IPAddressDeny=any -p IPAddressAllow=localhost
-  -p "ReadWritePaths=/var/lib/xrcopilotlab-actions -/var/lib/xrcopilotlab-crowdsec"
+  -p "ReadWritePaths=/var/lib/sentinel-actions -/var/lib/sentinel-crowdsec"
   -p Environment=PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 )
 

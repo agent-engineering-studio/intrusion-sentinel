@@ -28,9 +28,9 @@
 .DEFAULT_GOAL := help
 
 TAG     ?= dev
-VERSION ?= 0.8.0
+VERSION ?= 0.9.0
 IMAGE   := intrusion-sentinel-demo:$(TAG)
-SERVER  := src/XrCopilotLab.Intrusion.Mcp.Server/XrCopilotLab.Intrusion.Mcp.Server.csproj
+SERVER  := src/IntrusionSentinel.Server/IntrusionSentinel.Server.csproj
 RID     ?= linux-x64
 SVC     ?= server
 # lab/.env (see lab/.env.example): with PUBLIC_DOMAIN set, the lab publishes its API and page for that domain instead
@@ -46,10 +46,10 @@ help:
 	@grep -E '^#   make' Makefile | sed 's/^#   //'
 
 build:
-	dotnet build XrCopilotLab.Intrusion.Mcp.slnx -c Release
+	dotnet build IntrusionSentinel.slnx -c Release
 
 test:
-	dotnet test XrCopilotLab.Intrusion.Mcp.slnx -c Release --verbosity minimal
+	dotnet test IntrusionSentinel.slnx -c Release --verbosity minimal
 
 run:
 	@test -n "$$INTRUSION_MCP_API_KEY" || (echo "INTRUSION_MCP_API_KEY is not set" && exit 1)

@@ -23,9 +23,9 @@
 #
 #   --prepare   do everything but start systemd (lab-01's own entrypoint goes on from here)
 set -euo pipefail
-PKG=/opt/xrcopilotlab-intrusion-mcp/package
-ETC=/etc/xrcopilotlab-intrusion-mcp
-GROUP=xrcopilot-intrusion
+PKG=/opt/intrusion-sentinel/package
+ETC=/etc/intrusion-sentinel
+GROUP=intrusion-sentinel
 
 # install.sh again: the page's password, certificate and key are made if missing, the key's hash and the public address
 # written if given. --no-start: systemd is not running yet.

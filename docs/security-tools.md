@@ -334,7 +334,7 @@ format and new attack types (about 1–2 weeks), L = a new kind of data or a new
   (`install.sh --with wireguard`), whose users the customer manages with `xrc-vpn`. What it knows about *who is
   inside* is useful: every minute `xrc-vpn state` writes the users, their last handshake and the public address they
   came from (from `wg show dump`, with the server's private key and the preshared keys left out) to
-  `/run/xrcopilotlab-vpn/state.json`. The toolkit geolocates those addresses (`intrusion_vpn`) and the posture flags a
+  `/run/sentinel-vpn/state.json`. The toolkit geolocates those addresses (`intrusion_vpn`) and the posture flags a
   key used from an unexpected country, keys unused for 60 days, a VPN with no public address, and points services open
   to the internet (RDP, SMB, Modbus…) to the VPN. IPv4 and IPv6, inside the tunnel and as the public address (useful
   behind a carrier-grade NAT). See [The VPN](vpn.md).

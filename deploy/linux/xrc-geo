@@ -4,7 +4,7 @@
 # attacker's address ever leaves the server to be geolocated. A new edition comes out each month.
 #
 #   xrc-geo update   downloads this month's editions (last month's if this one is not out yet), checks them, puts them
-#                    in /opt/xrcopilotlab-intrusion-mcp/geo/ and restarts the service. The old files stay on failure.
+#                    in /opt/intrusion-sentinel/geo/ and restarts the service. The old files stay on failure.
 #   xrc-geo status   which files are there and how old they are
 #
 # Run as root.
@@ -15,9 +15,9 @@ umask 022
 
 if [[ $EUID -ne 0 ]]; then exec sudo -- "$0" "$@"; fi
 
-GEO_DIR=/opt/xrcopilotlab-intrusion-mcp/geo
+GEO_DIR=/opt/intrusion-sentinel/geo
 BASE=https://download.db-ip.com/free
-SERVICE=xrcopilotlab-intrusion-mcp
+SERVICE=intrusion-sentinel
 
 die() { echo "xrc-geo: $*" >&2; exit 1; }
 

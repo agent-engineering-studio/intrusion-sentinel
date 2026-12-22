@@ -36,7 +36,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: The release, or the commit (`cat /opt/xrcopilotlab-intrusion-mcp/VERSION` on a server).
+      description: The release, or the commit (`cat /opt/intrusion-sentinel/VERSION` on a server).
     validations:
       required: true
   - type: textarea

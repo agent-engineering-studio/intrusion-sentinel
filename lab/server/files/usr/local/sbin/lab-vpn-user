@@ -5,7 +5,7 @@
 set -euo pipefail
 umask 077
 OUT=/var/lib/lab-vpn/anna-portatile.conf
-PEER=/etc/xrcopilotlab-vpn/peers/anna-portatile
+PEER=/etc/sentinel-vpn/peers/anna-portatile
 install -d -m 0700 /var/lib/lab-vpn
 if [[ -f "$PEER" && -s "$OUT" ]]; then exit 0; fi
 [[ -f "$PEER" ]] && xrc-vpn revoke anna-portatile >/dev/null

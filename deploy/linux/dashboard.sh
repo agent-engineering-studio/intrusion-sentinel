@@ -14,10 +14,10 @@
 DASHBOARD_PORT="${DASHBOARD_PORT:-8471}"
 DASHBOARD_ALLOW="${DASHBOARD_ALLOW:-127.0.0.1 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7}"
 DASHBOARD_USER="${DASHBOARD_USER:-admin}"
-DASHBOARD_DIR=/etc/nginx/xrcopilotlab-dashboard
-DASHBOARD_ENV=/etc/xrcopilotlab-intrusion-mcp/dashboard.env
-DASHBOARD_SITE=xrcopilotlab-dashboard
-NGINX_MARKER=/etc/nginx/.xrcopilotlab-installed
+DASHBOARD_DIR=/etc/nginx/sentinel-dashboard
+DASHBOARD_ENV=/etc/intrusion-sentinel/dashboard.env
+DASHBOARD_SITE=sentinel-dashboard
+NGINX_MARKER=/etc/nginx/.sentinel-installed
 
 dashboard_nginx() {
   if command -v nginx >/dev/null; then return 0; fi
@@ -68,7 +68,7 @@ dashboard_setup() {
   local site=/etc/nginx/sites-available/$DASHBOARD_SITE
   [[ -d /etc/nginx/sites-available ]] || site=/etc/nginx/conf.d/$DASHBOARD_SITE.conf
   cat > "$site" <<SITE
-# Written by xrcopilotlab-intrusion-mcp (install.sh): the monitoring page, read-only, internal network only. The map
+# Written by intrusion-sentinel (install.sh): the monitoring page, read-only, internal network only. The map
 # tab is public; the SOC advice and the host status ask for the user and password of htpasswd.
 server {
     listen $DASHBOARD_PORT ssl;
@@ -78,7 +78,7 @@ server {
     ssl_certificate_key $DASHBOARD_DIR/tls.key;
     ssl_protocols TLSv1.2 TLSv1.3;
     # The page's own log: its requests every few seconds are not the sites' traffic the package reads.
-    access_log /var/log/nginx/xrcopilotlab-dashboard.log;
+    access_log /var/log/nginx/sentinel-dashboard.log;
 
 $allow    deny all;
 

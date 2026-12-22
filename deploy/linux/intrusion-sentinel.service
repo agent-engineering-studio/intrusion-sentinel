@@ -1,0 +1,52 @@
+# systemd unit for a real host: the server reads /var/log and never writes outside its own state.
+[Unit]
+Description=Intrusion Sentinel MCP server (read-only view of fail2ban and sshd logs)
+After=network-online.target fail2ban.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=intrusion-sentinel
+Group=intrusion-sentinel
+# adm: the group that can read /var/log/auth.log and /var/log/fail2ban.log on Debian and Ubuntu.
+SupplementaryGroups=adm
+WorkingDirectory=/opt/intrusion-sentinel
+ExecStart=/opt/intrusion-sentinel/IntrusionSentinel.Server
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=DOTNET_gcServer=0
+# ApiKeys__Hash=<sha256 of the key>: written by install.sh, readable by root and the service only.
+EnvironmentFile=/etc/intrusion-sentinel/env
+# The monitoring page's own key (ApiKeys__Keys__0__*): written by install.sh, absent with --no-dashboard.
+EnvironmentFile=-/etc/intrusion-sentinel/dashboard.env
+# The site's name, place on the map and public address (SITE_*, PUBLIC_URL at install): optional.
+EnvironmentFile=-/etc/intrusion-sentinel/site.env
+# The alerts on the phone (Alerts__Telegram__BotToken, Alerts__Telegram__ChatId, Alerts__Language, Alerts__PageUrl):
+# written by xrc-alerts telegram, root and the service's group only (0640); optional, no file = no alerts.
+EnvironmentFile=-/etc/intrusion-sentinel/alerts.env
+Restart=on-failure
+RestartSec=5
+
+# The server's own state, the only thing it writes: the advice a person approved in the SOC process and sent back
+# (/api/advice) and what the alerts already said (alerts-state.json), kept so they survive a restart. systemd makes /var/lib/intrusion-sentinel and sets $STATE_DIRECTORY,
+# writable even with ProtectSystem=strict.
+StateDirectory=intrusion-sentinel
+StateDirectoryMode=0750
+
+# Hardening: read-only system, no privilege escalation, only the network it needs.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+# AF_NETLINK: to list the host's own addresses (a Suricata alert from the host itself is a connection going out).
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadOnlyPaths=/var/log
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

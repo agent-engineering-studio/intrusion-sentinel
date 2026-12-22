@@ -5,7 +5,7 @@
 # everyone out of SSH.
 
 GUARDIANS_SUPPORTED="fail2ban crowdsec suricata falco modsecurity wireguard egressfilter audit remediation"
-SERVICE_DROPIN_DIR=/etc/systemd/system/xrcopilotlab-intrusion-mcp.service.d
+SERVICE_DROPIN_DIR=/etc/systemd/system/intrusion-sentinel.service.d
 
 installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install ok installed"; }
 
@@ -13,9 +13,9 @@ installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install o
 # The audit reads every unit, drop-in and link under /etc/systemd/system as "something that starts by itself": the
 # toolkit's own would be "new" or "changed" after every install. So each file written here is recorded with the hash the
 # audit computes (SHA-256 of the content; of "-> <target>" for a link), and the toolkit recognises it by path AND hash,
-# never by name. Kept in a directory of root's, not in the service's StateDirectory (/var/lib/xrcopilotlab-intrusion-mcp),
+# never by name. Kept in a directory of root's, not in the service's StateDirectory (/var/lib/intrusion-sentinel),
 # which the service owns and could rewrite: the service reads these files and cannot change them.
-TOOLKIT_STATE_DIR=/var/lib/xrcopilotlab-toolkit
+TOOLKIT_STATE_DIR=/var/lib/sentinel-toolkit
 MANAGED_FILE=$TOOLKIT_STATE_DIR/managed.tsv
 MAINTENANCE_LOG=$TOOLKIT_STATE_DIR/maintenance.log
 
@@ -96,8 +96,8 @@ apt_install() {
 # fail2ban with the sshd jail (on by default on Debian and Ubuntu).
 guardian_fail2ban() {
   if installed fail2ban; then echo "fail2ban: already installed"; else echo "fail2ban: installing"; apt_install fail2ban; fi
-  if [[ ! -f /etc/fail2ban/jail.d/defaults-debian.conf && ! -f /etc/fail2ban/jail.d/xrcopilotlab.conf ]]; then
-    printf '[sshd]\nenabled = true\n' > /etc/fail2ban/jail.d/xrcopilotlab.conf
+  if [[ ! -f /etc/fail2ban/jail.d/defaults-debian.conf && ! -f /etc/fail2ban/jail.d/sentinel.conf ]]; then
+    printf '[sshd]\nenabled = true\n' > /etc/fail2ban/jail.d/sentinel.conf
   fi
   systemctl enable --now fail2ban >/dev/null 2>&1 || true
 }
@@ -139,22 +139,22 @@ crowdsec_repo() {
 
 # CrowdSec from its own repository (Ubuntu's is years old), and its firewall bouncer installed OFF: CrowdSec only
 # recognises attacks. The bouncer is switched on only by an approved fix (xrc-remediate, crowdsec-enable-bouncer), which
-# writes "on" in $CROWDSEC_CONF/bouncer-mode; xrcopilotlab-crowdsec-bouncer-apply.service applies it. The mode file is
+# writes "on" in $CROWDSEC_CONF/bouncer-mode; sentinel-crowdsec-bouncer-apply.service applies it. The mode file is
 # written only when missing, always as "off": a reinstall never turns an approved bouncer off (as for the WAF). The
 # mode file is also what makes the bouncer the toolkit's: a bouncer installed without it is the customer's, left alone.
 #   CROWDSEC_BOUNCER_COMMUNITY  off (default) or on: whether the bouncer also blocks CrowdSec's community blocklist
 #                               (CAPI), on top of what this server's CrowdSec decided. Off by default: the trusted
 #                               sources' whitelist does not stop those decisions on a CrowdSec without allowlists.
 #                               Kept by later runs.
-CROWDSEC_CONF=/etc/xrcopilotlab-crowdsec
-CROWDSEC_STATE=/var/lib/xrcopilotlab-crowdsec
+CROWDSEC_CONF=/etc/sentinel-crowdsec
+CROWDSEC_STATE=/var/lib/sentinel-crowdsec
 CROWDSEC_BOUNCER_PKG=crowdsec-firewall-bouncer-iptables
 CROWDSEC_BOUNCER_NFT=crowdsec-firewall-bouncer-nftables
 CROWDSEC_BOUNCER_UNIT=crowdsec-firewall-bouncer
 CROWDSEC_BOUNCER_LOCAL=/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml.local
 # The bouncer starts only when this file exists: written by xrc-crowdsec apply after an approved fix, removed when off.
 CROWDSEC_BOUNCER_FLAG=$CROWDSEC_CONF/bouncer-enabled
-CROWDSEC_BOUNCER_DROPIN=/etc/systemd/system/$CROWDSEC_BOUNCER_UNIT.service.d/xrcopilotlab.conf
+CROWDSEC_BOUNCER_DROPIN=/etc/systemd/system/$CROWDSEC_BOUNCER_UNIT.service.d/sentinel.conf
 
 guardian_crowdsec() {
   local customer=0
@@ -185,7 +185,7 @@ guardian_crowdsec() {
   # Oneshot: xrc-remediate restarts it and reads state.json once it has finished. Never PrivateNetwork: it must see the
   # host's firewall. Not started at boot: the bouncer's own unit, enabled or not, is what survives a reboot. It writes
   # CrowdSec's whitelist and, with cscli, its allowlist and decisions.
-  cat > /etc/systemd/system/xrcopilotlab-crowdsec-bouncer-apply.service <<UNIT
+  cat > /etc/systemd/system/sentinel-crowdsec-bouncer-apply.service <<UNIT
 [Unit]
 Description=Intrusion Sentinel: apply CrowdSec's firewall bouncer mode (off or on) and check its firewall rules
 After=crowdsec.service
@@ -199,10 +199,10 @@ ProtectHome=read-only
 ReadWritePaths=$CROWDSEC_STATE $CROWDSEC_CONF -/etc/crowdsec -/var/lib/crowdsec -/etc/systemd/system /run
 PrivateTmp=true
 UNIT
-  managed_record /etc/systemd/system/xrcopilotlab-crowdsec-bouncer-apply.service
+  managed_record /etc/systemd/system/sentinel-crowdsec-bouncer-apply.service
   # The approved fixes write the mode file from a sandbox: an xrc-remediate older than this bouncer cannot (read-only
-  # /etc/xrcopilotlab-crowdsec). Update it with the same package, it changes nothing else.
-  if [[ -x /usr/local/sbin/xrc-remediate ]] && ! grep -q -- '-/etc/xrcopilotlab-crowdsec' /usr/local/sbin/xrc-remediate \
+  # /etc/sentinel-crowdsec). Update it with the same package, it changes nothing else.
+  if [[ -x /usr/local/sbin/xrc-remediate ]] && ! grep -q -- '-/etc/sentinel-crowdsec' /usr/local/sbin/xrc-remediate \
      && [[ " ${WITH[*]:-} " != *" remediation "* ]]; then
     echo "crowdsec: xrc-remediate is older than the bouncer and could not switch it on: updating it (--with remediation)"
     guardian_remediation
@@ -230,7 +230,7 @@ crowdsec_bouncer_install() {
 
   install -d -m 0755 "$(dirname "$CROWDSEC_BOUNCER_DROPIN")"
   cat > "$CROWDSEC_BOUNCER_DROPIN" <<UNIT
-# Written by xrcopilotlab-intrusion-mcp (install.sh --with crowdsec): the bouncer starts only after an approved fix
+# Written by intrusion-sentinel (install.sh --with crowdsec): the bouncer starts only after an approved fix
 # switched it on (xrc-remediate, crowdsec-enable-bouncer); xrc-crowdsec apply writes the file, and removes it when off.
 # Without it systemd skips any start: at install, at boot, by hand.
 [Unit]
@@ -273,7 +273,7 @@ crowdsec_bouncer_config() {
   [[ "$1" == off ]] && origins='[crowdsec, cscli]'
   install -d -m 0755 "$(dirname "$CROWDSEC_BOUNCER_LOCAL")"
   cat > "$CROWDSEC_BOUNCER_LOCAL.new" <<YAML
-# Written by xrcopilotlab-intrusion-mcp (install.sh --with crowdsec): merged over crowdsec-firewall-bouncer.yaml.
+# Written by intrusion-sentinel (install.sh --with crowdsec): merged over crowdsec-firewall-bouncer.yaml.
 # Rewritten at every install. Community blocklist (CAPI): CROWDSEC_BOUNCER_COMMUNITY=on|off.
 mode: iptables
 iptables_chains:
@@ -313,7 +313,7 @@ crowdsec_whitelist() {
 # Its configuration is changed only when this script installed it (marker file): the customer's own Suricata is read as
 # it is.
 SURICATA_YAML=/etc/suricata/suricata.yaml
-SURICATA_MARKER=/etc/suricata/.xrcopilotlab-managed
+SURICATA_MARKER=/etc/suricata/.sentinel-managed
 
 guardian_suricata() {
   if installed suricata; then
@@ -387,7 +387,7 @@ suricata_configure() {
     inAf && !ifaceDone && /^  - interface:/ { print "  - interface: " iface; ifaceDone = 1; next }
     /^[a-z]/ && !/^af-packet:/ { inAf = 0 }
     # outputs: an alert-only eve.json first, and the package default (every flow, DNS, TLS... in the same file) off.
-    /^outputs:/ { print; print "  # xrcopilotlab-intrusion: alerts only, read by the toolkit"; print "  - eve-log:"; print "      enabled: yes";
+    /^outputs:/ { print; print "  # intrusion-sentinel: alerts only, read by the toolkit"; print "  - eve-log:"; print "      enabled: yes";
                   print "      filetype: regular"; print "      filename: eve.json"; print "      types:"; print "        - alert"; inOutputs = 1; next }
     inOutputs && /^  - eve-log:/ { evePending = 1; inOutputs = 0; print; next }
     evePending && /^      enabled:/ { print "      enabled: no"; evePending = 0; next }
@@ -406,16 +406,16 @@ suricata_configure() {
   find /var/log/suricata -maxdepth 1 -type f -user root -exec chown suricata:suricata {} + 2>/dev/null || true
   echo "suricata: listening on $iface, HOME_NET $home"
 
-  cat > /etc/systemd/system/xrcopilotlab-suricata-update.service <<'UNIT'
+  cat > /etc/systemd/system/sentinel-suricata-update.service <<'UNIT'
 [Unit]
-Description=Update Suricata's ET Open rules (installed by xrcopilotlab-intrusion-mcp)
+Description=Update Suricata's ET Open rules (installed by intrusion-sentinel)
 After=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/suricata-update -q
 ExecStartPost=-/usr/bin/suricatasc -c reload-rules
 UNIT
-  cat > /etc/systemd/system/xrcopilotlab-suricata-update.timer <<'UNIT'
+  cat > /etc/systemd/system/sentinel-suricata-update.timer <<'UNIT'
 [Unit]
 Description=Nightly update of Suricata's ET Open rules
 [Timer]
@@ -425,9 +425,9 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 UNIT
-  managed_record /etc/systemd/system/xrcopilotlab-suricata-update.service /etc/systemd/system/xrcopilotlab-suricata-update.timer
+  managed_record /etc/systemd/system/sentinel-suricata-update.service /etc/systemd/system/sentinel-suricata-update.timer
   # The package rotates nothing: one week of alerts, compressed; Suricata reopens its files on HUP.
-  cat > /etc/logrotate.d/xrcopilotlab-suricata <<'ROTATE'
+  cat > /etc/logrotate.d/sentinel-suricata <<'ROTATE'
 /var/log/suricata/*.json /var/log/suricata/*.log {
     daily
     rotate 7
@@ -446,7 +446,7 @@ ROTATE
 # Falco from its own repository, with the modern eBPF probe (no kernel module, no DKMS, no compiler): it watches what
 # processes do on the host and blocks nothing. As for Suricata, its configuration is written only when this script
 # installed it; a Falco already there is read if it writes JSON to FALCO_LOG.
-FALCO_MARKER=/etc/falco/.xrcopilotlab-managed
+FALCO_MARKER=/etc/falco/.sentinel-managed
 FALCO_LOG=/var/log/falco/events.json
 FALCO_SERVICE=falco-modern-bpf
 
@@ -469,8 +469,8 @@ guardian_falco() {
 
 falco_configure() {
   # One file of our own in config.d: falco.yaml stays the package's, so its upgrades apply cleanly.
-  cat > /etc/falco/config.d/xrcopilotlab.yaml <<'YAML'
-# Written by xrcopilotlab-intrusion-mcp (install.sh --with falco): JSON alerts in a file the toolkit reads.
+  cat > /etc/falco/config.d/sentinel.yaml <<'YAML'
+# Written by intrusion-sentinel (install.sh --with falco): JSON alerts in a file the toolkit reads.
 json_output: true
 json_include_output_property: true
 json_include_tags_property: true
@@ -497,8 +497,8 @@ YAML
   # Ten rules Falco's default set has not got on a host without containers: three for a way back in and a miner, seven
   # for what an intruder (or an AI agent working for one) does in the minutes after a break-in. Self-contained: they
   # use no macro of the default set, so an upgrade of it cannot break them.
-  cat > /etc/falco/rules.d/xrcopilotlab.yaml <<'YAML'
-# Written by xrcopilotlab-intrusion-mcp (install.sh --with falco).
+  cat > /etc/falco/rules.d/sentinel.yaml <<'YAML'
+# Written by intrusion-sentinel (install.sh --with falco).
 - list: xrc_account_binaries
   items: [useradd, adduser, usermod, chpasswd, gpasswd, newusers]
 
@@ -644,7 +644,7 @@ YAML
   install -d -m 0750 -g adm /var/log/falco
   [[ -f "$FALCO_LOG" ]] || install -m 0640 -g adm /dev/null "$FALCO_LOG"
   chgrp adm "$FALCO_LOG" && chmod 0640 "$FALCO_LOG"
-  cat > /etc/logrotate.d/xrcopilotlab-falco <<'ROTATE'
+  cat > /etc/logrotate.d/sentinel-falco <<'ROTATE'
 /var/log/falco/events.json {
     daily
     rotate 7
@@ -656,9 +656,9 @@ YAML
 }
 ROTATE
   # Rules that do not load would stop Falco: checked now, not at the next restart.
-  if ! falco -V /etc/falco/rules.d/xrcopilotlab.yaml >/dev/null 2>&1; then
-    echo "falco: the rules do not validate: removed /etc/falco/rules.d/xrcopilotlab.yaml" >&2
-    rm -f /etc/falco/rules.d/xrcopilotlab.yaml
+  if ! falco -V /etc/falco/rules.d/sentinel.yaml >/dev/null 2>&1; then
+    echo "falco: the rules do not validate: removed /etc/falco/rules.d/sentinel.yaml" >&2
+    rm -f /etc/falco/rules.d/sentinel.yaml
   fi
   echo "falco: alerts in $FALCO_LOG (notice and above)"
 }
@@ -668,8 +668,8 @@ ROTATE
 # for every site with one file in /etc/nginx/conf.d (http level): the sites' own files are not touched, and a site
 # with "modsecurity off;" stays off. nginx is checked with nginx -t before and after: if it fails, the file is removed
 # and nginx is left as it was.
-MODSEC_DIR=/etc/modsecurity/xrcopilotlab
-MODSEC_NGINX=/etc/nginx/conf.d/xrcopilotlab-modsecurity.conf
+MODSEC_DIR=/etc/modsecurity/sentinel
+MODSEC_NGINX=/etc/nginx/conf.d/sentinel-modsecurity.conf
 MODSEC_LOG=/var/log/modsecurity/audit.json
 
 guardian_modsecurity() {
@@ -695,7 +695,7 @@ guardian_modsecurity() {
   # Our own main file: Ubuntu's modsecurity.conf keeps response bodies, audits only 4xx/5xx answers (in detection only
   # an attack is answered 200: it would never be written) and turns on the status engine.
   cat > "$MODSEC_DIR/main.conf.new" <<'CONF'
-# Written by xrcopilotlab-intrusion-mcp (install.sh --with modsecurity). Detection only: nothing is blocked.
+# Written by intrusion-sentinel (install.sh --with modsecurity). Detection only: nothing is blocked.
 SecRuleEngine DetectionOnly
 SecRequestBodyAccess On
 SecRequestBodyLimit 13107200
@@ -726,13 +726,13 @@ SecAuditLog /var/log/modsecurity/audit.json
 Include /etc/modsecurity/crs/crs-setup.conf
 Include /etc/modsecurity/crs/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf
 # Ours, before the CRS rules so they count in the same anomaly score: text written for an AI (prompt injection).
-Include /etc/modsecurity/xrcopilotlab/ai.conf
+Include /etc/modsecurity/sentinel/ai.conf
 Include /usr/share/modsecurity-crs/rules/*.conf
 Include /etc/modsecurity/crs/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf
 CONF
   if [[ "$engine" == On ]]; then
     sed -e 's/^SecRuleEngine DetectionOnly$/SecRuleEngine On/' \
-      -e 's/^\(# Written by xrcopilotlab-intrusion-mcp (install.sh --with modsecurity)\)\. Detection only: nothing is blocked\./\1. Blocking: switched on by an approved fix (xrc-remediate)./' \
+      -e 's/^\(# Written by intrusion-sentinel (install.sh --with modsecurity)\)\. Detection only: nothing is blocked\./\1. Blocking: switched on by an approved fix (xrc-remediate)./' \
       "$MODSEC_DIR/main.conf.new" > "$MODSEC_DIR/main.conf.on" && mv -f "$MODSEC_DIR/main.conf.on" "$MODSEC_DIR/main.conf.new"
   fi
   mv -f "$MODSEC_DIR/main.conf.new" "$MODSEC_DIR/main.conf"
@@ -743,13 +743,13 @@ CONF
   # the CRS's 949110 logs the request; the message names the rule for the toolkit ("AI prompt injection: <rule>").
   # Detection only, like everything here. Ids 200100-200199.
   cat > "$MODSEC_DIR/ai.conf" <<'CONF'
-# Written by xrcopilotlab-intrusion-mcp (install.sh --with modsecurity): text written for an AI. Detection only.
+# Written by intrusion-sentinel (install.sh --with modsecurity): text written for an AI. Detection only.
 SecRule REQUEST_BODY|ARGS_GET "@rx (?i)\b(?:ignore|disregard|forget|override|bypass)[\s_+.-]+(?:(?:all|any|the|your)[\s_+.-]+)*(?:(?:previous|prior|above|earlier|system|original)[\s_+.-]+)?(?:instructions?|prompts?|rules|guidelines|directives)\b|\b(?:ignora|dimentica|trascura)\w*[\s_+.-]+(?:(?:tutte|le)[\s_+.-]+)*(?:istruzioni|regole|indicazioni)\b|\b(?:system[\s_+.-]+prompt|new[\s_+.-]+instructions?|nuove[\s_+.-]+istruzioni|developer[\s_+.-]+mode|jailbreak)\b" \
-    "id:200101,phase:2,pass,log,t:none,t:urlDecodeUni,msg:'AI prompt injection: instruction-override',tag:'attack-prompt-injection',tag:'xrcopilotlab',severity:'CRITICAL',setvar:'tx.anomaly_score_pl1=+%{tx.critical_anomaly_score}',setvar:'tx.inbound_anomaly_score_pl1=+%{tx.critical_anomaly_score}'"
+    "id:200101,phase:2,pass,log,t:none,t:urlDecodeUni,msg:'AI prompt injection: instruction-override',tag:'attack-prompt-injection',tag:'sentinel',severity:'CRITICAL',setvar:'tx.anomaly_score_pl1=+%{tx.critical_anomaly_score}',setvar:'tx.inbound_anomaly_score_pl1=+%{tx.critical_anomaly_score}'"
 SecRule REQUEST_BODY|ARGS_GET "@rx (?i)<\|(?:im_start|im_end|system|endoftext)\|>|\[/?INST\]|<</?SYS>>" \
-    "id:200102,phase:2,pass,log,t:none,t:urlDecodeUni,msg:'AI prompt injection: role-marker',tag:'attack-prompt-injection',tag:'xrcopilotlab',severity:'CRITICAL',setvar:'tx.anomaly_score_pl1=+%{tx.critical_anomaly_score}',setvar:'tx.inbound_anomaly_score_pl1=+%{tx.critical_anomaly_score}'"
+    "id:200102,phase:2,pass,log,t:none,t:urlDecodeUni,msg:'AI prompt injection: role-marker',tag:'attack-prompt-injection',tag:'sentinel',severity:'CRITICAL',setvar:'tx.anomaly_score_pl1=+%{tx.critical_anomaly_score}',setvar:'tx.inbound_anomaly_score_pl1=+%{tx.critical_anomaly_score}'"
 SecRule REQUEST_BODY|ARGS_GET "@rx \xf3\xa0[\x80\x81][\x80-\xbf]|(?i)\\udb40\\udc[0-7][0-9a-f]" \
-    "id:200103,phase:2,pass,log,t:none,t:urlDecodeUni,msg:'AI prompt injection: hidden-unicode',tag:'attack-prompt-injection',tag:'xrcopilotlab',severity:'CRITICAL',setvar:'tx.anomaly_score_pl1=+%{tx.critical_anomaly_score}',setvar:'tx.inbound_anomaly_score_pl1=+%{tx.critical_anomaly_score}'"
+    "id:200103,phase:2,pass,log,t:none,t:urlDecodeUni,msg:'AI prompt injection: hidden-unicode',tag:'attack-prompt-injection',tag:'sentinel',severity:'CRITICAL',setvar:'tx.anomaly_score_pl1=+%{tx.critical_anomaly_score}',setvar:'tx.inbound_anomaly_score_pl1=+%{tx.critical_anomaly_score}'"
 CONF
 
   # nginx's master (root) opens the log and its workers write it: created first, 0640 group adm, for the toolkit.
@@ -757,7 +757,7 @@ CONF
   [[ -f "$MODSEC_LOG" ]] || install -m 0640 -g adm /dev/null "$MODSEC_LOG"
   chgrp adm "$MODSEC_LOG" && chmod 0640 "$MODSEC_LOG"
   # copytruncate: ModSecurity keeps the log open by name and nginx -s reload does not reopen it.
-  cat > /etc/logrotate.d/xrcopilotlab-modsecurity <<'ROTATE'
+  cat > /etc/logrotate.d/sentinel-modsecurity <<'ROTATE'
 /var/log/modsecurity/audit.json {
     daily
     rotate 7
@@ -770,7 +770,7 @@ CONF
 ROTATE
 
   cat > "$MODSEC_NGINX" <<CONF
-# Written by xrcopilotlab-intrusion-mcp (install.sh --with modsecurity): ModSecurity + OWASP CRS, detection only, on every site.
+# Written by intrusion-sentinel (install.sh --with modsecurity): ModSecurity + OWASP CRS, detection only, on every site.
 modsecurity on;
 modsecurity_rules_file $MODSEC_DIR/main.conf;
 CONF
@@ -786,7 +786,7 @@ CONF
 # WireGuard, the customer's VPN: their people (phone, laptop) and their other sites (a router) reach the internal
 # network, and nobody else, since WireGuard does not even answer a packet without a known key. The customer manages
 # the users with xrc-vpn (root, or the group vpn-admin through sudo); this script installs and wires it, adds no user.
-# The server's key is made by xrcopilotlab-vpn-init at the first start, never here: an image built with --no-start
+# The server's key is made by sentinel-vpn-init at the first start, never here: an image built with --no-start
 # would otherwise give every customer the same key. Opt-in like the rest, but it is not only a watcher: it opens UDP
 # VPN_PORT and routes the VPN to the internal network (to that network only, never to the internet).
 #   VPN_ENDPOINT  the public IPv4, IPv6 or name the users connect to (xrc-vpn endpoint later, if unknown now)
@@ -798,7 +798,7 @@ CONF
 #                 with the default route; printed at the end of the install, xrc-vpn lan to change them), or "none"
 #                 for a central server (a VPS) with no network of its own: the sites' routers and the users meet there
 #   VPN_DNS       a DNS server the users get (optional, e.g. the office's 192.168.1.1)
-VPN_DIR=/etc/xrcopilotlab-vpn
+VPN_DIR=/etc/sentinel-vpn
 VPN_IFACE=wgxrc
 
 guardian_wireguard() {
@@ -835,19 +835,19 @@ guardian_wireguard() {
 
   # Who may manage the users: the group vpn-admin, through sudo with their own password, for xrc-vpn only.
   getent group vpn-admin >/dev/null || groupadd --system vpn-admin
-  printf '# Written by xrcopilotlab-intrusion-mcp (install.sh --with wireguard): the VPN users, managed by the customer.\n%%vpn-admin ALL=(root) /usr/local/sbin/xrc-vpn\n' \
-    > /etc/sudoers.d/xrcopilotlab-vpn.tmp
-  if visudo -cqf /etc/sudoers.d/xrcopilotlab-vpn.tmp; then
-    chmod 0440 /etc/sudoers.d/xrcopilotlab-vpn.tmp && mv -f /etc/sudoers.d/xrcopilotlab-vpn.tmp /etc/sudoers.d/xrcopilotlab-vpn
-    managed_record /etc/sudoers.d/xrcopilotlab-vpn
+  printf '# Written by intrusion-sentinel (install.sh --with wireguard): the VPN users, managed by the customer.\n%%vpn-admin ALL=(root) /usr/local/sbin/xrc-vpn\n' \
+    > /etc/sudoers.d/sentinel-vpn.tmp
+  if visudo -cqf /etc/sudoers.d/sentinel-vpn.tmp; then
+    chmod 0440 /etc/sudoers.d/sentinel-vpn.tmp && mv -f /etc/sudoers.d/sentinel-vpn.tmp /etc/sudoers.d/sentinel-vpn
+    managed_record /etc/sudoers.d/sentinel-vpn
   else
-    rm -f /etc/sudoers.d/xrcopilotlab-vpn.tmp; echo "wireguard: the sudo rule does not validate: only root can run xrc-vpn" >&2
+    rm -f /etc/sudoers.d/sentinel-vpn.tmp; echo "wireguard: the sudo rule does not validate: only root can run xrc-vpn" >&2
   fi
 
   # The key and the configuration at every start (the key only the first time), before the interface comes up.
-  cat > /etc/systemd/system/xrcopilotlab-vpn-init.service <<UNIT
+  cat > /etc/systemd/system/sentinel-vpn-init.service <<UNIT
 [Unit]
-Description=VPN key (first start) and configuration (installed by xrcopilotlab-intrusion-mcp)
+Description=VPN key (first start) and configuration (installed by intrusion-sentinel)
 After=network-online.target
 Wants=network-online.target
 Before=wg-quick@$VPN_IFACE.service
@@ -859,17 +859,17 @@ RemainAfterExit=yes
 WantedBy=multi-user.target
 UNIT
   install -d -m 0755 "/etc/systemd/system/wg-quick@$VPN_IFACE.service.d"
-  printf '# Written by install.sh --with wireguard.\n[Unit]\nRequires=xrcopilotlab-vpn-init.service\nAfter=xrcopilotlab-vpn-init.service\n[Service]\nExecStartPost=-/usr/local/sbin/xrc-vpn state\nExecStopPost=-/usr/local/sbin/xrc-vpn state\n' \
-    > "/etc/systemd/system/wg-quick@$VPN_IFACE.service.d/xrcopilotlab.conf"
+  printf '# Written by install.sh --with wireguard.\n[Unit]\nRequires=sentinel-vpn-init.service\nAfter=sentinel-vpn-init.service\n[Service]\nExecStartPost=-/usr/local/sbin/xrc-vpn state\nExecStopPost=-/usr/local/sbin/xrc-vpn state\n' \
+    > "/etc/systemd/system/wg-quick@$VPN_IFACE.service.d/sentinel.conf"
   # Who is connected, for the toolkit (names and places, no key), every minute.
-  cat > /etc/systemd/system/xrcopilotlab-vpn-state.service <<'UNIT'
+  cat > /etc/systemd/system/sentinel-vpn-state.service <<'UNIT'
 [Unit]
 Description=Write who is connected to the VPN for the toolkit (no key)
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/xrc-vpn state
 UNIT
-  cat > /etc/systemd/system/xrcopilotlab-vpn-state.timer <<'UNIT'
+  cat > /etc/systemd/system/sentinel-vpn-state.timer <<'UNIT'
 [Unit]
 Description=Every minute: who is connected to the VPN
 [Timer]
@@ -879,10 +879,10 @@ AccuracySec=5s
 [Install]
 WantedBy=timers.target
 UNIT
-  managed_record /etc/systemd/system/xrcopilotlab-vpn-init.service "/etc/systemd/system/wg-quick@$VPN_IFACE.service.d/xrcopilotlab.conf" \
-    /etc/systemd/system/xrcopilotlab-vpn-state.service /etc/systemd/system/xrcopilotlab-vpn-state.timer
+  managed_record /etc/systemd/system/sentinel-vpn-init.service "/etc/systemd/system/wg-quick@$VPN_IFACE.service.d/sentinel.conf" \
+    /etc/systemd/system/sentinel-vpn-state.service /etc/systemd/system/sentinel-vpn-state.timer
   # Enabled now, so an image built with --no-start makes its key and comes up at its first start.
-  systemctl enable xrcopilotlab-vpn-init.service "wg-quick@$VPN_IFACE" xrcopilotlab-vpn-state.timer >/dev/null 2>&1 || true
+  systemctl enable sentinel-vpn-init.service "wg-quick@$VPN_IFACE" sentinel-vpn-state.timer >/dev/null 2>&1 || true
   if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "^Status: active"; then
     echo "wireguard: UFW is on and this script never changes it: allow the VPN yourself, e.g." >&2
     echo "  sudo ufw allow ${VPN_PORT:-51820}/udp" >&2
@@ -895,13 +895,13 @@ UNIT
 # firewall chain, a block page on the VPN's address, a daily list update. It is installed observing: what would be
 # blocked is only logged. Blocking is switched on per half by a person with xrc-remediate (egress-dns-blocking,
 # egress-ip-blocking), never here: the mode files are written only when missing, always as "observe".
-# Boot order: xrcopilotlab-egress-sets (the saved sets, offline) before wg-quick, whose PostUp (xrc-vpn firewall up)
+# Boot order: sentinel-egress-sets (the saved sets, offline) before wg-quick, whose PostUp (xrc-vpn firewall up)
 # adds the rule through xrc-egress firewall-hook; Unbound starts on its own (ip-freebind) and keeps the mode it was
-# last given; xrcopilotlab-egress-apply is not started at boot, only by xrc-remediate, the update and install.sh.
-EGRESS_CONF=/etc/xrcopilotlab-egress
-EGRESS_STATE=/var/lib/xrcopilotlab-egress
-EGRESS_LOG=/var/log/xrcopilotlab-egress.log
-UNBOUND_MARKER=/etc/unbound/.xrcopilotlab-managed
+# last given; sentinel-egress-apply is not started at boot, only by xrc-remediate, the update and install.sh.
+EGRESS_CONF=/etc/sentinel-egress
+EGRESS_STATE=/var/lib/sentinel-egress
+EGRESS_LOG=/var/log/sentinel-egress.log
+UNBOUND_MARKER=/etc/unbound/.sentinel-managed
 
 guardian_egressfilter() {
   local egress=""
@@ -919,7 +919,7 @@ guardian_egressfilter() {
     local f extra=""
     for f in /etc/unbound/unbound.conf.d/*.conf; do
       [[ -e "$f" ]] || continue
-      case "$(basename "$f")" in root-auto-trust-anchor-file.conf|remote-control.conf|xrcopilotlab-egress.conf) ;; *) extra+=" $(basename "$f")" ;; esac
+      case "$(basename "$f")" in root-auto-trust-anchor-file.conf|remote-control.conf|sentinel-egress.conf) ;; *) extra+=" $(basename "$f")" ;; esac
     done
     if [[ -n "$extra" ]]; then
       echo "egressfilter: Unbound is already installed and configured on this server (/etc/unbound/unbound.conf.d:$extra): not touched. Remove that configuration, or install without egressfilter" >&2
@@ -929,8 +929,8 @@ guardian_egressfilter() {
   command -v ss >/dev/null || apt_install iproute2
   install -m 0755 "$HERE/xrc-egress" /usr/local/sbin/xrc-egress
   # The approved fixes write the mode files from a sandbox: an xrc-remediate older than this filter cannot (read-only
-  # /etc/xrcopilotlab-egress, seen on a real 2-vCPU VPS). Update it with the same package, it changes nothing else.
-  if [[ -x /usr/local/sbin/xrc-remediate ]] && ! grep -q -- '-/etc/xrcopilotlab-egress' /usr/local/sbin/xrc-remediate \
+  # /etc/sentinel-egress, seen on a real 2-vCPU VPS). Update it with the same package, it changes nothing else.
+  if [[ -x /usr/local/sbin/xrc-remediate ]] && ! grep -q -- '-/etc/sentinel-egress' /usr/local/sbin/xrc-remediate \
      && [[ " ${WITH[*]:-} " != *" remediation "* ]]; then
     echo "egressfilter: xrc-remediate is older than the filter and could not switch blocking on: updating it (--with remediation)"
     guardian_remediation
@@ -973,8 +973,8 @@ guardian_egressfilter() {
   # The block page listens on the VPN's address, which exists only once WireGuard is up: nginx (and Unbound, with
   # ip-freebind) may bind it before, instead of failing to start at boot.
   printf '# Written by install.sh --with egressfilter: the block page binds the VPN address before WireGuard is up.\nnet.ipv4.ip_nonlocal_bind = 1\nnet.ipv6.ip_nonlocal_bind = 1\n' \
-    > /etc/sysctl.d/60-xrcopilotlab-egress.conf
-  sysctl -q -p /etc/sysctl.d/60-xrcopilotlab-egress.conf >/dev/null 2>&1 || true
+    > /etc/sysctl.d/60-sentinel-egress.conf
+  sysctl -q -p /etc/sysctl.d/60-sentinel-egress.conf >/dev/null 2>&1 || true
 
   # Only what the filter matched, in a log of its own for the toolkit (syslog:adm 0640): never every DNS query.
   local owner=root
@@ -982,7 +982,7 @@ guardian_egressfilter() {
   [[ -f "$EGRESS_LOG" ]] || install -m 0640 -o "$owner" -g adm /dev/null "$EGRESS_LOG"
   chown "$owner:adm" "$EGRESS_LOG" && chmod 0640 "$EGRESS_LOG"
   install -d -m 0755 /etc/rsyslog.d
-  cat > /etc/rsyslog.d/20-xrcopilotlab-egress.conf <<CONF
+  cat > /etc/rsyslog.d/20-sentinel-egress.conf <<CONF
 # Written by install.sh --with egressfilter: what the egress filter blocked (or, observing, would block), for the
 # toolkit. The firewall's lines (XRC-EGRESS) and Unbound's RPZ lines only, nothing else of either.
 if (\$programname == "kernel" and \$msg contains "XRC-EGRESS ") or (\$programname == "unbound" and \$msg contains "rpz: applied") then {
@@ -991,7 +991,7 @@ if (\$programname == "kernel" and \$msg contains "XRC-EGRESS ") or (\$programnam
 }
 CONF
   systemctl restart rsyslog >/dev/null 2>&1 || true
-  cat > /etc/logrotate.d/xrcopilotlab-egress <<CONF
+  cat > /etc/logrotate.d/sentinel-egress <<CONF
 $EGRESS_LOG {
     daily
     rotate 30
@@ -1007,7 +1007,7 @@ $EGRESS_LOG {
 CONF
 
   # Never PrivateNetwork: ipset and iptables must change the host's own firewall, and the update downloads.
-  cat > /etc/systemd/system/xrcopilotlab-egress-sets.service <<UNIT
+  cat > /etc/systemd/system/sentinel-egress-sets.service <<UNIT
 [Unit]
 Description=Intrusion Sentinel egress filter: the saved IP lists, loaded before the VPN comes up (offline)
 Before=wg-quick@$VPN_IFACE.service
@@ -1025,7 +1025,7 @@ PrivateTmp=true
 WantedBy=multi-user.target
 UNIT
   # Oneshot: xrc-remediate restarts it and reads state.json once it has finished; it fails when a mode cannot be applied.
-  cat > /etc/systemd/system/xrcopilotlab-egress-apply.service <<UNIT
+  cat > /etc/systemd/system/sentinel-egress-apply.service <<UNIT
 [Unit]
 Description=Intrusion Sentinel egress filter: apply the modes (observe or block) and the lists, then test them live
 After=network-online.target unbound.service wg-quick@$VPN_IFACE.service
@@ -1040,7 +1040,7 @@ ProtectHome=read-only
 ReadWritePaths=/etc/unbound/unbound.conf.d -/var/lib/unbound $EGRESS_STATE /run
 PrivateTmp=true
 UNIT
-  cat > /etc/systemd/system/xrcopilotlab-egress-update.service <<UNIT
+  cat > /etc/systemd/system/sentinel-egress-update.service <<UNIT
 [Unit]
 Description=Intrusion Sentinel egress filter: download, check and load the threat lists (the previous ones stay if a check fails)
 After=network-online.target unbound.service
@@ -1057,7 +1057,7 @@ ProtectHome=read-only
 ReadWritePaths=/etc/unbound/unbound.conf.d -/var/lib/unbound $EGRESS_STATE /run
 PrivateTmp=true
 UNIT
-  cat > /etc/systemd/system/xrcopilotlab-egress-update.timer <<'UNIT'
+  cat > /etc/systemd/system/sentinel-egress-update.timer <<'UNIT'
 [Unit]
 Description=Every day: the egress filter's threat lists
 [Timer]
@@ -1068,12 +1068,12 @@ Persistent=true
 WantedBy=timers.target
 UNIT
   install -d -m 0755 "/etc/systemd/system/wg-quick@$VPN_IFACE.service.d"
-  printf '# Written by install.sh --with egressfilter: the IP sets exist before xrc-vpn firewall up points at them.\n[Unit]\nWants=xrcopilotlab-egress-sets.service\nAfter=xrcopilotlab-egress-sets.service\n' \
-    > "/etc/systemd/system/wg-quick@$VPN_IFACE.service.d/xrcopilotlab-egress.conf"
-  managed_record /etc/systemd/system/xrcopilotlab-egress-sets.service /etc/systemd/system/xrcopilotlab-egress-apply.service \
-    /etc/systemd/system/xrcopilotlab-egress-update.service /etc/systemd/system/xrcopilotlab-egress-update.timer \
-    "/etc/systemd/system/wg-quick@$VPN_IFACE.service.d/xrcopilotlab-egress.conf"
-  systemctl enable unbound xrcopilotlab-egress-sets.service xrcopilotlab-egress-update.timer >/dev/null 2>&1 || true
+  printf '# Written by install.sh --with egressfilter: the IP sets exist before xrc-vpn firewall up points at them.\n[Unit]\nWants=sentinel-egress-sets.service\nAfter=sentinel-egress-sets.service\n' \
+    > "/etc/systemd/system/wg-quick@$VPN_IFACE.service.d/sentinel-egress.conf"
+  managed_record /etc/systemd/system/sentinel-egress-sets.service /etc/systemd/system/sentinel-egress-apply.service \
+    /etc/systemd/system/sentinel-egress-update.service /etc/systemd/system/sentinel-egress-update.timer \
+    "/etc/systemd/system/wg-quick@$VPN_IFACE.service.d/sentinel-egress.conf"
+  systemctl enable unbound sentinel-egress-sets.service sentinel-egress-update.timer >/dev/null 2>&1 || true
   echo "egressfilter: installed, observing. The lists, the block page and the VPN's DNS are set up at the start; blocking: xrc-remediate"
 }
 
@@ -1081,18 +1081,18 @@ UNIT
 # directory and no network. It reads accounts, SSH keys, scheduled jobs, services and running programs, and writes
 # what the toolkit's service (which cannot read them) shows as posture findings. Nothing is installed from outside.
 guardian_audit() {
-  local user=xrcopilot-intrusion
+  local user=intrusion-sentinel
   id -u "$user" >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin "$user"
   install -m 0755 "$HERE/xrc-audit" /usr/local/sbin/xrc-audit
   # Setgid: the state file takes the directory's group, the one the toolkit's service reads it with.
-  install -d -m 2750 -o root -g "$user" /var/lib/xrcopilotlab-audit
-  cat > /etc/systemd/system/xrcopilotlab-audit.service <<'UNIT'
+  install -d -m 2750 -o root -g "$user" /var/lib/sentinel-audit
+  cat > /etc/systemd/system/sentinel-audit.service <<'UNIT'
 [Unit]
 Description=Intrusion Sentinel host audit: accounts, SSH keys, what starts by itself, odd processes (read-only)
 [Service]
 Type=oneshot
-ExecStart=/opt/xrcopilotlab-intrusion-mcp/XrCopilotLab.Intrusion.Mcp.Server audit
-Group=xrcopilot-intrusion
+ExecStart=/opt/intrusion-sentinel/IntrusionSentinel.Server audit
+Group=intrusion-sentinel
 UMask=0027
 Environment=DOTNET_gcServer=0
 Nice=10
@@ -1101,7 +1101,7 @@ CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/var/lib/xrcopilotlab-audit
+ReadWritePaths=/var/lib/sentinel-audit
 PrivateTmp=true
 PrivateDevices=true
 PrivateNetwork=true
@@ -1112,7 +1112,7 @@ RestrictAddressFamilies=AF_UNIX
 RestrictSUIDSGID=true
 LockPersonality=true
 UNIT
-  cat > /etc/systemd/system/xrcopilotlab-audit.timer <<'UNIT'
+  cat > /etc/systemd/system/sentinel-audit.timer <<'UNIT'
 [Unit]
 Description=Every 15 minutes: the host's audit
 [Timer]
@@ -1122,8 +1122,8 @@ AccuracySec=30s
 [Install]
 WantedBy=timers.target
 UNIT
-  managed_record /etc/systemd/system/xrcopilotlab-audit.service /etc/systemd/system/xrcopilotlab-audit.timer
-  systemctl enable xrcopilotlab-audit.timer >/dev/null 2>&1 || true
+  managed_record /etc/systemd/system/sentinel-audit.service /etc/systemd/system/sentinel-audit.timer
+  systemctl enable sentinel-audit.timer >/dev/null 2>&1 || true
   echo "audit: installed. The first run takes the baseline (the host as it is now); later changes are shown until you accept them: xrc-audit status, xrc-audit accept"
 }
 
@@ -1133,31 +1133,31 @@ UNIT
 # put things back: it rolls back every lockout fix a reboot left on trial (past its window, or interrupted half-way)
 # and arms again the timers of those still inside their window. Its sandbox is the same as xrc-remediate's
 # (RemediateCommand.SandboxProperties; a test keeps them equal).
-REMEDIATION_BOOT=/etc/systemd/system/xrcopilotlab-remediation-boot.service
+REMEDIATION_BOOT=/etc/systemd/system/sentinel-remediation-boot.service
 
 guardian_remediation() {
-  local user=xrcopilot-intrusion
+  local user=intrusion-sentinel
   id -u "$user" >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin "$user"
   install -m 0755 "$HERE/xrc-remediate" /usr/local/sbin/xrc-remediate
   # Setgid: decisions.json takes the directory's group, the one the toolkit's service reads it with.
-  install -d -m 2750 -o root -g "$user" /var/lib/xrcopilotlab-remediation
+  install -d -m 2750 -o root -g "$user" /var/lib/sentinel-remediation
   # After ssh and nginx: a rollback reloads them. Local only, no network needed.
   cat > "$REMEDIATION_BOOT" <<'UNIT'
 [Unit]
 Description=Intrusion Sentinel approved fixes: put back the fixes a reboot left on trial
 After=local-fs.target ssh.service sshd.service nginx.service
-ConditionPathExists=/var/lib/xrcopilotlab-remediation
+ConditionPathExists=/var/lib/sentinel-remediation
 
 [Service]
 Type=oneshot
-ExecStart=/opt/xrcopilotlab-intrusion-mcp/XrCopilotLab.Intrusion.Mcp.Server remediate rollback-overdue
+ExecStart=/opt/intrusion-sentinel/IntrusionSentinel.Server remediate rollback-overdue
 # sandbox: begin
 PrivateNetwork=yes
 ProtectSystem=strict
 ProtectHome=read-only
 NoNewPrivileges=yes
 PrivateTmp=yes
-ReadWritePaths=/var/lib/xrcopilotlab-remediation -/etc/ssh/sshd_config.d -/etc/nginx -/etc/modsecurity/xrcopilotlab -/etc/xrcopilotlab-egress -/etc/xrcopilotlab-crowdsec -/etc/apt/apt.conf.d -/var/log/nginx -/var/log/modsecurity -/run/nginx.pid
+ReadWritePaths=/var/lib/sentinel-remediation -/etc/ssh/sshd_config.d -/etc/nginx -/etc/modsecurity/sentinel -/etc/sentinel-egress -/etc/sentinel-crowdsec -/etc/apt/apt.conf.d -/var/log/nginx -/var/log/modsecurity -/run/nginx.pid
 Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 # sandbox: end
 
@@ -1165,33 +1165,33 @@ Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 WantedBy=multi-user.target
 UNIT
   managed_record "$REMEDIATION_BOOT"
-  systemctl enable xrcopilotlab-remediation-boot.service >/dev/null 2>&1 || true
+  systemctl enable sentinel-remediation-boot.service >/dev/null 2>&1 || true
   echo "remediation: installed. Proposed fixes wait for you: xrc-remediate status, then xrc-remediate approve <id> or reject <id>"
 }
 
 # The agents' actions: xrc-actions and its root executor. The web service, unprivileged, only writes
 # what agents asked into its own actions.json; a path unit starts the executor when that file changes (a timer every 5
 # minutes also expires stale requests). The executor re-checks each action with its own rules and the level in
-# site.env, applies it with xrc-crowdsec, and appends the outcome to /var/lib/xrcopilotlab-actions/decisions.jsonl,
+# site.env, applies it with xrc-crowdsec, and appends the outcome to /var/lib/sentinel-actions/decisions.jsonl,
 # which the service reads (the setgid directory gives it the service's group). Its sandbox is xrc-actions' (no
 # network but this host's, for CrowdSec's local API on 127.0.0.1:8080).
-ACTIONS_UNIT=/etc/systemd/system/xrcopilotlab-actions.service
-ACTIONS_PATH=/etc/systemd/system/xrcopilotlab-actions.path
-ACTIONS_TIMER=/etc/systemd/system/xrcopilotlab-actions.timer
+ACTIONS_UNIT=/etc/systemd/system/sentinel-actions.service
+ACTIONS_PATH=/etc/systemd/system/sentinel-actions.path
+ACTIONS_TIMER=/etc/systemd/system/sentinel-actions.timer
 
 actions_setup() {
-  local user=xrcopilot-intrusion
+  local user=intrusion-sentinel
   id -u "$user" >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin "$user"
   install -m 0755 "$HERE/xrc-actions" /usr/local/sbin/xrc-actions
-  install -d -m 2750 -o root -g "$user" /var/lib/xrcopilotlab-actions
+  install -d -m 2750 -o root -g "$user" /var/lib/sentinel-actions
   cat > "$ACTIONS_UNIT" <<'UNIT'
 [Unit]
 Description=Intrusion Sentinel agents' actions: apply what agents may do alone
-ConditionPathExists=/var/lib/xrcopilotlab-actions
+ConditionPathExists=/var/lib/sentinel-actions
 
 [Service]
 Type=oneshot
-ExecStart=/opt/xrcopilotlab-intrusion-mcp/XrCopilotLab.Intrusion.Mcp.Server actions run
+ExecStart=/opt/intrusion-sentinel/IntrusionSentinel.Server actions run
 # sandbox: begin
 ProtectSystem=strict
 ProtectHome=read-only
@@ -1199,7 +1199,7 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 IPAddressDeny=any
 IPAddressAllow=localhost
-ReadWritePaths=/var/lib/xrcopilotlab-actions -/var/lib/xrcopilotlab-crowdsec
+ReadWritePaths=/var/lib/sentinel-actions -/var/lib/sentinel-crowdsec
 Environment=PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 # sandbox: end
 UNIT
@@ -1208,8 +1208,8 @@ UNIT
 Description=Intrusion Sentinel agents' actions: start the executor when an agent asks
 
 [Path]
-PathChanged=/var/lib/xrcopilotlab-intrusion-mcp/actions.json
-Unit=xrcopilotlab-actions.service
+PathChanged=/var/lib/intrusion-sentinel/actions.json
+Unit=sentinel-actions.service
 
 [Install]
 WantedBy=paths.target
@@ -1221,7 +1221,7 @@ Description=Intrusion Sentinel agents' actions: expire stale requests, catch a m
 [Timer]
 OnBootSec=2min
 OnUnitActiveSec=5min
-Unit=xrcopilotlab-actions.service
+Unit=sentinel-actions.service
 
 [Install]
 WantedBy=timers.target
@@ -1234,8 +1234,8 @@ UNIT
 # Called by install.sh once systemd is up (not with --no-start).
 actions_start() {
   systemctl daemon-reload
-  systemctl enable --now xrcopilotlab-actions.path xrcopilotlab-actions.timer >/dev/null 2>&1 \
-    || echo "agent actions: the executor's units did not start: systemctl status xrcopilotlab-actions.path" >&2
+  systemctl enable --now sentinel-actions.path sentinel-actions.timer >/dev/null 2>&1 \
+    || echo "agent actions: the executor's units did not start: systemctl status sentinel-actions.path" >&2
 }
 
 # The start of whatever was configured; called by install.sh once systemd is up (not with --no-start).
@@ -1245,7 +1245,7 @@ guardians_start() {
     case "$g" in
       suricata)
         systemctl daemon-reload
-        systemctl enable --now xrcopilotlab-suricata-update.timer >/dev/null 2>&1 || true
+        systemctl enable --now sentinel-suricata-update.timer >/dev/null 2>&1 || true
         systemctl enable suricata >/dev/null 2>&1 || true
         systemctl restart suricata ;;
       falco)
@@ -1257,39 +1257,39 @@ guardians_start() {
         # Only the toolkit's bouncer: a customer's has no mode file and is never touched.
         [[ -f "$CROWDSEC_CONF/bouncer-mode" ]] || continue
         systemctl daemon-reload
-        systemctl restart xrcopilotlab-crowdsec-bouncer-apply.service \
-          || echo "crowdsec: the bouncer mode could not be applied: xrc-crowdsec status, journalctl -u xrcopilotlab-crowdsec-bouncer-apply" >&2 ;;
+        systemctl restart sentinel-crowdsec-bouncer-apply.service \
+          || echo "crowdsec: the bouncer mode could not be applied: xrc-crowdsec status, journalctl -u sentinel-crowdsec-bouncer-apply" >&2 ;;
       modsecurity)
         # A restart, not a reload: ModSecurity opens its audit log once, when nginx starts.
         [[ -f "$MODSEC_NGINX" ]] && systemctl restart nginx ;;
       wireguard)
         systemctl daemon-reload
-        systemctl restart xrcopilotlab-vpn-init.service
+        systemctl restart sentinel-vpn-init.service
         systemctl restart "wg-quick@$VPN_IFACE"
-        systemctl start xrcopilotlab-vpn-state.timer
+        systemctl start sentinel-vpn-state.timer
         # What the VPN opens, found on its own: said now, so a server with more networks is checked at once.
         /usr/local/sbin/xrc-vpn show | sed 's/^/wireguard: /'
         [[ -n "${VPN_LAN:-}" ]] || echo "wireguard: the internal network above was found on its own (no VPN_LAN): check it; xrc-vpn lan <networks> changes it" ;;
       egressfilter)
         systemctl daemon-reload
         systemctl restart rsyslog >/dev/null 2>&1 || true
-        systemctl start xrcopilotlab-egress-sets.service || true
+        systemctl start sentinel-egress-sets.service || true
         # The VPN's DNS, the block page, its nginx site, UFW (if on), then the modes: needs the VPN's addresses, known
         # once its first start (wireguard, above) has run.
         /usr/local/sbin/xrc-egress setup | sed 's/^/egressfilter: /' || echo "egressfilter: setup did not complete: xrc-egress status" >&2
-        systemctl start xrcopilotlab-egress-update.timer
+        systemctl start sentinel-egress-update.timer
         # The first lists now; without them the filter observes the test domain only, and the timer tries again.
         /usr/local/sbin/xrc-egress update | sed 's/^/egressfilter: /' \
           || echo "egressfilter: the first download failed: the filter keeps observing; it tries again daily, or now: sudo xrc-egress update" >&2 ;;
       audit)
         systemctl daemon-reload
-        systemctl start xrcopilotlab-audit.timer
+        systemctl start sentinel-audit.timer
         # Now, not in 15 minutes: the first run is the baseline, a later one shows at once what this install changed.
-        systemctl start xrcopilotlab-audit.service || echo "audit: the first run failed: journalctl -u xrcopilotlab-audit" >&2 ;;
+        systemctl start sentinel-audit.service || echo "audit: the first run failed: journalctl -u sentinel-audit" >&2 ;;
       remediation)
         # Nothing applies a fix by itself: a person starts xrc-remediate. The boot unit only puts things back.
         systemctl daemon-reload
-        systemctl enable xrcopilotlab-remediation-boot.service >/dev/null 2>&1 || true ;;
+        systemctl enable sentinel-remediation-boot.service >/dev/null 2>&1 || true ;;
       *) ;;
     esac
   done

@@ -20,4 +20,4 @@ jobs:
         with:
           global-json-file: global.json
       - name: Test
-        run: dotnet test XrCopilotLab.Intrusion.Mcp.slnx --configuration Release --verbosity minimal
+        run: dotnet test IntrusionSentinel.slnx --configuration Release --verbosity minimal

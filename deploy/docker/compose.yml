@@ -10,7 +10,7 @@
 # would if installed on it. So the host must not run its own nginx on 80/443, nor another WireGuard on the VPN's port.
 # privileged + cgroup host: systemd as PID 1, iptables (fail2ban's bans, the VPN's routing), Falco's eBPF probe.
 
-name: xrcopilotlab-intrusion
+name: intrusion-sentinel
 
 services:
   server:
@@ -33,15 +33,15 @@ services:
       - /etc/ssh:/etc/ssh:ro
       # What a server keeps across updates: the key's hash and the settings, the page's password and certificate,
       # the VPN (its key, its users), CrowdSec, fail2ban's bans, the toolkit's state, the guardians' logs.
-      - etc:/etc/xrcopilotlab-intrusion-mcp
-      - dashboard:/etc/nginx/xrcopilotlab-dashboard
+      - etc:/etc/intrusion-sentinel
+      - dashboard:/etc/nginx/sentinel-dashboard
       - sites:/etc/nginx/sites-enabled
-      - vpn:/etc/xrcopilotlab-vpn
+      - vpn:/etc/sentinel-vpn
       - wireguard:/etc/wireguard
       - crowdsec-etc:/etc/crowdsec
       - crowdsec-data:/var/lib/crowdsec/data
       - fail2ban:/var/lib/fail2ban
-      - state:/var/lib/xrcopilotlab-intrusion-mcp
+      - state:/var/lib/intrusion-sentinel
       - logs:/var/log
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8470/livez"]

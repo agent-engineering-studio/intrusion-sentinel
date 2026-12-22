@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/IntrusionSentinel.Core/IntrusionSentinel.Core.csproj" />
+    <Project Path="src/IntrusionSentinel.Server/IntrusionSentinel.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/IntrusionSentinel.Core.Tests/IntrusionSentinel.Core.Tests.csproj" />
+  </Folder>
+</Solution>

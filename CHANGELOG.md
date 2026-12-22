@@ -6,7 +6,15 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-22
+
 ### Changed
+- **New technical names.** The service is `intrusion-sentinel` (was `xrcopilotlab-intrusion-mcp`), and so are its
+  folders (`/opt`, `/etc`, `/var/lib`), its system user and the release packages; the other units and folders start
+  with `sentinel-` (was `xrcopilotlab-`); the C# projects are `IntrusionSentinel.*`. The `xrc-*` commands keep their
+  names. **Upgrading keeps everything:** `install.sh` first runs `migrate-names.sh`, which renames the old folders,
+  files, units and user in place and rewrites the toolkit's own configuration files, so keys, settings, records and
+  decisions carry over. The test lab starts from scratch: `make lab-reset`, then `make lab-up`.
 - Intrusion Sentinel is a standalone project, no longer a GitHub fork; NOTICE keeps the attribution to Hevolus Srl.
 - A short README and a simpler website, with four guides: Install, Connect Claude (Claude Code and Claude Desktop, with
   an example configuration), The test lab, The VPN. The full technical reference moved to `docs/reference.md`.
@@ -64,5 +72,6 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.7.2...v0.8.0

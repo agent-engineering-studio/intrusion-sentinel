@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # xrc-crowdsec: CrowdSec's firewall bouncer, installed by install.sh --with crowdsec. The bouncer is installed OFF:
 # CrowdSec only recognises attacks. It is switched on only by an approved fix (xrc-remediate approve
-# crowdsec-enable-bouncer), which writes "on" in the mode file and restarts xrcopilotlab-crowdsec-bouncer-apply.service.
+# crowdsec-enable-bouncer), which writes "on" in the mode file and restarts sentinel-crowdsec-bouncer-apply.service.
 #
 #   xrc-crowdsec status     the mode, whether the bouncer runs, its firewall rules, how many addresses it blocks
 #   xrc-crowdsec whitelist  rewrites CrowdSec's whitelist of the trusted addresses (and its allowlist, CrowdSec 1.6.8+)
-#   xrc-crowdsec apply      used by xrcopilotlab-crowdsec-bouncer-apply.service: applies the mode file. on: whitelist
+#   xrc-crowdsec apply      used by sentinel-crowdsec-bouncer-apply.service: applies the mode file. on: whitelist
 #                           refreshed, decisions against trusted addresses removed, bouncer enabled and started, its
 #                           rules checked. off: bouncer stopped and disabled, its rules and sets removed. state.json.
 #   xrc-crowdsec block <address|network> [--hours N] [--reason TEXT]
@@ -24,19 +24,19 @@ umask 022
 
 if [[ $EUID -ne 0 ]]; then exec sudo -- "$0" "$@"; fi
 
-CONF_DIR=/etc/xrcopilotlab-crowdsec
+CONF_DIR=/etc/sentinel-crowdsec
 MODE_FILE=$CONF_DIR/bouncer-mode
 # The consent the bouncer's unit waits for (ConditionPathExists, in the drop-in install.sh writes): only apply writes it,
 # for mode on, once the trusted addresses are safe; it goes first when the mode is off.
 FLAG=$CONF_DIR/bouncer-enabled
-STATE_DIR=/var/lib/xrcopilotlab-crowdsec
+STATE_DIR=/var/lib/sentinel-crowdsec
 STATE_JSON=$STATE_DIR/state.json
 UNIT=crowdsec-firewall-bouncer
-BIN=/opt/xrcopilotlab-intrusion-mcp/XrCopilotLab.Intrusion.Mcp.Server
-WHITELIST=/etc/crowdsec/parsers/s02-enrich/xrcopilotlab-trusted.yaml
-ALLOWLIST=xrcopilotlab-trusted
-SITE_ENV=/etc/xrcopilotlab-intrusion-mcp/site.env
-VPN_ENV=/etc/xrcopilotlab-vpn/vpn.env
+BIN=/opt/intrusion-sentinel/IntrusionSentinel.Server
+WHITELIST=/etc/crowdsec/parsers/s02-enrich/sentinel-trusted.yaml
+ALLOWLIST=sentinel-trusted
+SITE_ENV=/etc/intrusion-sentinel/site.env
+VPN_ENV=/etc/sentinel-vpn/vpn.env
 VPN_IFACE=wgxrc
 
 die() { echo "xrc-crowdsec: $*" >&2; exit 1; }
@@ -133,7 +133,7 @@ cmd_whitelist() {
   command -v cscli >/dev/null || die "CrowdSec is not installed"
   mapfile -t args < <(whitelist_args)
   install -d -m 0755 "$(dirname "$WHITELIST")"
-  tmp="$(mktemp "$(dirname "$WHITELIST")/.xrcopilotlab-trusted.XXXXXX")"
+  tmp="$(mktemp "$(dirname "$WHITELIST")/.sentinel-trusted.XXXXXX")"
   if ! "$BIN" "${args[@]}" > "$tmp"; then rm -f "$tmp"; die "the whitelist could not be built: the previous one stays"; fi
   chmod 0644 "$tmp"
   if [[ -f "$WHITELIST" ]] && cmp -s "$tmp" "$WHITELIST"; then rm -f "$tmp"; else mv -f "$tmp" "$WHITELIST"; changed=1; fi
@@ -244,13 +244,13 @@ cmd_block() {
   [[ -n "$target" ]] || die "usage: xrc-crowdsec block <address|network> [--hours N] [--reason TEXT]"
   [[ "$hours" =~ ^[0-9]{1,3}$ ]] && (( hours >= 1 && hours <= 720 )) || die "--hours: 1 to 720"
   reason="$(printf '%s' "$reason" | LC_ALL=C tr -cd 'A-Za-z0-9 ._-' | cut -c1-80)"
-  [[ -n "$reason" ]] || reason="xrcopilotlab manual block"
+  [[ -n "$reason" ]] || reason="sentinel manual block"
   [[ -x "$BIN" ]] || die "$BIN not found: the target cannot be checked"
   command -v cscli >/dev/null || die "CrowdSec is not installed"
   mapfile -t opts < <(trusted_opts)
   normalized="$("$BIN" crowdsec check-block "$target" "${opts[@]}")" || die "not blocked"
-  if [[ "$normalized" == */* ]]; then cscli decisions add --range "$normalized" --duration "${hours}h" --type ban --reason "xrcopilotlab: $reason" >/dev/null
-  else cscli decisions add --ip "$normalized" --duration "${hours}h" --type ban --reason "xrcopilotlab: $reason" >/dev/null
+  if [[ "$normalized" == */* ]]; then cscli decisions add --range "$normalized" --duration "${hours}h" --type ban --reason "sentinel: $reason" >/dev/null
+  else cscli decisions add --ip "$normalized" --duration "${hours}h" --type ban --reason "sentinel: $reason" >/dev/null
   fi
   install -d -m 0755 "$STATE_DIR"
   printf '%s block %s %sh %s by %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$normalized" "$hours" "$reason" "${SUDO_USER:-root}" >> "$BLOCK_LOG"
