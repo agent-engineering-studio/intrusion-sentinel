@@ -1,11 +1,9 @@
 # xrcopilotlab-intrusion-mcp
 
-> **About this repository.** This is the [Agent Engineering Studio](https://www.agentengineering.it) fork of
-> [hevolusinnovation/xrcopilotlab-intrusion-mcp](https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp),
-> maintained for noncommercial research under the original [licence](#licence). It is a **defensive** toolkit: it
-> reads the logs of a server's own security programs and explains them to an AI agent. The attack lab exists only to
-> test those defences on a server we own: see [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md) for the scope and the rules,
-> and [SECURITY.md](SECURITY.md) to report a vulnerability.
+> **A defensive toolkit.** It reads the logs of a server's own security programs and explains them to an AI agent;
+> it changes nothing on its own. The attack lab exists only to test those defences on a server we own: see
+> [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md) for the scope and the rules, and [SECURITY.md](SECURITY.md) to report a
+> vulnerability.
 
 **In plain words:** a small program that runs on a company's Linux server and tells an
 XRCopilotLab AI agent who is trying to break into that server. The agent can then answer
@@ -39,7 +37,7 @@ flowchart LR
 
 ## How this page is organised
 
-The same page is also a website, easier to read on a phone, published by the upstream project:
+The same page is also a website, easier to read on a phone:
 **<https://hevolusinnovation.github.io/xrcopilotlab-intrusion-mcp/>**.
 
 | Part | For whom | What is in it |
@@ -290,7 +288,7 @@ server alone uses about 2 GB), `make`, `git`, and some free disk (the Metasploit
 start downloads and builds everything, so it takes a while; later starts are quick.
 
 ```bash
-git clone https://github.com/agent-engineering-studio/xrcopilotlab-intrusion-mcp.git
+git clone https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp.git
 cd xrcopilotlab-intrusion-mcp
 make up            # builds and starts the lab; creates lab/.env with a new key the first time
 ```
@@ -1505,8 +1503,8 @@ What the customer gets is **one file**, a `.tar.gz` package with everything insi
 
 ### 1. Get the package
 
-Download it from the upstream release page, **https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp/releases/latest**
-(public), or build it from this repository with `make package`. There are two packages; pick the one for the server's
+Download it from the release page, **https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp/releases/latest**,
+or build it from this repository with `make package`. There are two packages; pick the one for the server's
 processor (`uname -m` on the server: `x86_64` → x64, `aarch64` → arm64):
 
 | File | Server |
@@ -2783,10 +2781,6 @@ keeping the licence and the notice below with every copy.
 or selling it needs a commercial licence from Hevolus: write to Hevolus before you do.
 
 > Required Notice: Copyright (c) Hevolus Srl (https://www.hevolus.it)
-
-This fork is maintained by Agent Engineering Studio for noncommercial research, under the same licence and with the
-notice above. The changes made in the fork (the scope rules of the attack lab, [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md),
-[SECURITY.md](SECURITY.md)) are offered under the same terms.
 
 The licence covers only what Hevolus wrote. The programs the installer adds (fail2ban, CrowdSec, Suricata, Falco,
 ModSecurity, WireGuard…) and the parts bundled in the page (Leaflet, Natural Earth) keep their own licences, listed in

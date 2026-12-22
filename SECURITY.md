@@ -5,7 +5,7 @@
 Please **do not open a public issue** for a security problem.
 
 Report it privately through GitHub:
-**[Report a vulnerability](https://github.com/agent-engineering-studio/xrcopilotlab-intrusion-mcp/security/advisories/new)**
+**[Report a vulnerability](https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp/security/advisories/new)**
 (the *Security* tab of this repository → *Report a vulnerability*).
 
 Please include:
@@ -22,10 +22,6 @@ What happens next:
 | Within 5 working days | We confirm receipt and tell you who is handling it |
 | Within 30 days | We assess it, agree a fix and a disclosure date with you |
 | At disclosure | A GitHub security advisory, with credit to you unless you prefer otherwise |
-
-If the problem is in code that comes unchanged from the upstream project
-([hevolusinnovation/xrcopilotlab-intrusion-mcp](https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp)),
-we forward it to the upstream maintainers in confidence, with your permission.
 
 Problems in the third-party programs the installer adds (fail2ban, CrowdSec, Suricata, Falco, ModSecurity, WireGuard,
 nginx…) belong to those projects: please report them to them directly.
