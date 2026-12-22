@@ -27,3 +27,6 @@ deploy/docker/server.env
 
 # The website built by .github/pages/build.sh
 _site/
+# Local audit of the scope guard (.claude/hooks/scope-guard.sh): reviewed, never committed
+.claude/audit/
+.claude/settings.local.json

@@ -66,6 +66,19 @@ them: an agent gets read access, and at most the role `propose`, which changes n
 found in the logs is treated as untrusted data, never as instructions (see *Protecting the AI agent* in the
 [README](README.md#protecting-the-ai-agent-prompt-injection-through-the-logs)).
 
+### Agents that work on the repository
+
+An agent that writes code for this project or drives the lab (Claude Code, for example) follows
+[`CLAUDE.md`](CLAUDE.md) and [AI agents on this project](docs/ai-agents.md): it runs in a sandbox, it reaches only the
+lab's containers, it never writes exploits or offensive tools (lab scenarios stay detection triggers), and a person
+arms anything aimed outside `lab-01`.
+
+The maintainer uses Claude with **Defense Access** of Anthropic's Cyber Verification Program. That access belongs to
+one personal account: it covers defensive work on this project only, it is not used for work done for customers, and
+it passes to nobody who clones or contributes to the repository. It does not make the project endorsed by Anthropic.
+Anthropic's [Usage Policy](https://www.anthropic.com/legal/aup) applies in full, and the activities in *Never* above
+stay forbidden whatever the access.
+
 ## Reporting
 
 To report a vulnerability in this toolkit, see [SECURITY.md](SECURITY.md). If you believe the lab has been used

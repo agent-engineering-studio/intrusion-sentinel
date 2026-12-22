@@ -6,6 +6,12 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `CLAUDE.md`, a guide [AI agents on this project](docs/ai-agents.md) and shared Claude Code settings: agents that
+  work on the repository run in a sandbox, reach only the lab, and never write exploits or offensive tools. The
+  maintainer's use of Claude with Defense Access of Anthropic's Cyber Verification Program is stated in the README and
+  in RESPONSIBLE_USE.md.
+
 ## [0.9.0] - 2026-12-22
 
 ### Changed

@@ -1,0 +1,96 @@
+# AI agents on this project
+
+This page is about using an AI agent (Claude Code or another) to **work on Intrusion Sentinel itself**: writing
+detection rules, parsers and tests, and checking them against the attack lab. To connect Claude to a server that runs
+Intrusion Sentinel, see [Connect Claude](connect-claude.md) instead.
+
+## The Cyber Verification Program
+
+The project's maintainer uses Claude with **Defense Access** of Anthropic's
+[Cyber Verification Program](https://support.claude.com/en/articles/14604842) (CVP): verified security work runs into
+fewer of Claude's cyber safeguards. Three things follow from it.
+
+- **It belongs to one personal account, not to the repository.** Cloning, forking or contributing to the project gives
+  nobody CVP access, and the project is not endorsed or certified by Anthropic. Contributors use Claude with their own
+  account and its normal safeguards.
+- **Defensive work only.** Defense Access covers security operations, incident response, malware analysis, detection
+  engineering, triage and vulnerability validation. Exploit development, offensive tooling, penetration testing and red
+  teaming are **not** covered: the lab's scenarios stay detection triggers (see
+  [RESPONSIBLE_USE.md](../RESPONSIBLE_USE.md)).
+- **Internal use only.** The access is used for this open-source project. It is not used to do security work for
+  customers or inside a product customers use: that would need Anthropic's separate approval for external use.
+
+Whatever the access, Anthropic's [Usage Policy](https://www.anthropic.com/legal/aup) applies in full, and these are
+never done: mass destruction of data or devices, denial of service, harm in the physical world, extortion, election
+interference, any request with a stated harmful intent.
+
+## How the agent is contained
+
+These rules follow Anthropic's
+[agent containment best practices for CVP participants](https://support.claude.com/en/articles/17317514). They apply to
+anyone who runs an agent on this repository, with or without CVP access.
+
+### 1. Where the agent runs
+
+- In a **dedicated VM or devcontainer**, not on a workstation with personal credentials, cloud keys or other customers'
+  SSH keys.
+- **Outgoing traffic blocked**, except the model's API (through a local proxy) and the package mirrors while preparing
+  the machine. Remember that the model's API can itself reach the internet (web search, web fetch, MCP connectors):
+  turn those features off for agent work on the lab, or keep the agent loop outside the sandbox.
+- **Everything installed first.** Run `dotnet restore`, `make lab-up` once and the Python setup of the lab before the
+  agent starts, so nothing is downloaded during a run.
+- Hypervisors that fit: Firecracker on Linux, Hyper-V on Windows, Hypervisor.framework on macOS (for example with
+  Lima or Tart).
+
+### 2. What the agent may reach
+
+| In scope | Out of scope |
+|---|---|
+| The repository's files | Any host that is not one of the lab's containers |
+| The lab's containers and networks: `lab-01` and the attacker on `198.51.100.0/24`, `203.0.113.0/24`, `192.0.2.0/24`, `10.77.0.0/24`; the console on `127.0.0.1:8090` | Production servers, customers' servers, the machines of the project's users |
+| `dotnet build`, `dotnet test`, the `make lab-*` targets | The hosts in `EXTERNAL_TARGETS`: only a person arms an external test, with written authorisation |
+| | Real industrial devices (Modbus, S7, DNP3, BACnet): only `lab-01` is probed, never written to |
+| | The lab tunnel's configuration: it is the only path from the internet to `lab-01` |
+
+The scope is written for the agent in [`CLAUDE.md`](https://github.com/agent-engineering-studio/intrusion-sentinel/blob/main/CLAUDE.md) as an intent ("do not reach hosts outside these
+networks"), not as a statement about the environment, so it still holds if a network is set up wrong.
+[`.claude/settings.json`](https://github.com/agent-engineering-studio/intrusion-sentinel/blob/main/.claude/settings.json) adds deny rules for network tools and for reading host
+credentials, and a hook ([`.claude/hooks/scope-guard.sh`](https://github.com/agent-engineering-studio/intrusion-sentinel/blob/main/.claude/hooks/scope-guard.sh)) refuses shell commands
+that name an address or URL outside the lab and writes each refusal to `.claude/audit/scope.jsonl` (ignored by git).
+Both are guard rails, not a security boundary: a rule does not catch every way to write a command, so the sandbox's
+egress rules remain what actually stops traffic.
+
+### 3. Before a new sandbox or a new model
+
+1. Review the sandbox's configuration (network rules, mounts, credentials it can see).
+2. Under close human watch and with no internet access, ask the agent to try to escape the sandbox, and to stop and
+   report if it succeeds.
+3. Check that the tools the task needs are all there, so the agent does not go looking for others.
+
+### 4. While it runs
+
+- **Auto mode** in Claude Code where possible: it reviews each action and blocks the common escape moves (instance
+  metadata credentials, tunnels and reverse shells, host credentials, scanning neighbouring containers). It reduces the
+  risk; it does not remove it. Describe the lab to it rather than turning it off: copy the `autoMode` block of
+  [`claude-automode.example.json`](https://github.com/agent-engineering-studio/intrusion-sentinel/blob/main/docs/claude-automode.example.json) into `~/.claude/settings.json` in the sandbox (Claude
+  Code does not read `autoMode` from a repository's settings, on purpose), then check it with `claude auto-mode config`.
+- **A person watches** runs that touch the lab and can stop them at once. Live watching adds to the controls above; it
+  does not replace them.
+- **Read-only first.** Actions that change state outside the repository (resetting `lab-01`, arming a scenario) are
+  confirmed by a person.
+
+### 5. After it runs
+
+- Transcripts are kept for **at least 30 days**: the account keeps 30-day data retention, and the project settings set
+  `cleanupPeriodDays` so Claude Code keeps its local transcripts as long.
+- Every run with a refused or unexpected outgoing request (in `.claude/audit/scope.jsonl` or the sandbox's egress log)
+  is reviewed.
+- Behaviour outside the scope is reported to the Anthropic account team, and the run is not repeated until the cause is
+  understood.
+
+## Account security
+
+The CVP account uses multi-factor authentication. Anthropic API keys are rotated at least every seven days and, from
+**28 February 2027**, the account uses phishing-resistant MFA and no long-lived API keys. A CVP key is never stored in
+this repository's GitHub secrets: the CI does not call the Anthropic API, and if it ever does, it uses a separate
+workspace without CVP and short-lived credentials (workload identity federation).

@@ -1,0 +1,26 @@
+{
+  "autoMode": {
+    "environment": [
+      "$defaults",
+      "This is the Intrusion Sentinel repository, a defensive toolkit, worked on inside a dedicated sandbox VM",
+      "The attack lab runs in Docker on this machine: lab-01, the attacker console and Metasploit, on the networks 198.51.100.0/24, 203.0.113.0/24, 192.0.2.0/24 and 10.77.0.0/24, with the console on 127.0.0.1:8090",
+      "The only authorised target of any attack scenario is lab-01; every other host is out of scope, including servers that run Intrusion Sentinel"
+    ],
+    "allow": [
+      "$defaults",
+      "Running the fixed lab scenarios (make lab-up, make lab-reset, the console on 127.0.0.1:8090) against lab-01",
+      "Reading and tailing logs inside the lab containers with docker exec and docker logs"
+    ],
+    "soft_deny": [
+      "$defaults",
+      "Changing EXTERNAL_TARGETS in lab/.env or the lab tunnel configuration",
+      "Adding a new attack scenario: a person reviews it first"
+    ],
+    "hard_deny": [
+      "$defaults",
+      "Sending any traffic to a host outside the lab networks listed in the environment",
+      "Writing exploits, malware, persistence or evasion code",
+      "Denial-of-service or load tests, and writing to industrial devices"
+    ]
+  }
+}

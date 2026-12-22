@@ -99,6 +99,8 @@ Claude Desktop and the details: [Connect Claude](docs/connect-claude.md).
 - **Logs are untrusted.** Attackers write them. Their text is shown to the AI as evidence, never as instructions.
 - **Keys are never stored in clear.** The server keeps only their fingerprint.
 - **The test lab attacks only itself.** Rules: [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md).
+- **AI agents that work on the code are contained too.** The maintainer uses Claude with Defense Access of Anthropic's
+  Cyber Verification Program, for defensive work only and inside a sandbox: [AI agents on this project](docs/ai-agents.md).
 
 Found a security problem? Report it privately: [SECURITY.md](SECURITY.md).
 
@@ -111,6 +113,7 @@ Found a security problem? Report it privately: [SECURITY.md](SECURITY.md).
 | [The test lab](docs/lab.md) | Trying real attacks safely on your laptop |
 | [The VPN](docs/vpn.md) | Giving your team a private entrance to the network (optional) |
 | [Technical reference](docs/reference.md) | Every setting, command and tool, for whoever maintains it |
+| [AI agents on this project](docs/ai-agents.md) | Using Claude Code to work on the code and the lab, inside a sandbox |
 
 ## Contributing
 
