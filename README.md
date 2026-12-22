@@ -1,4 +1,4 @@
-# xrcopilotlab-intrusion-mcp
+# Intrusion Sentinel
 
 > **About this repository.** This is the [Agent Engineering Studio](https://www.agentengineering.it) fork of
 > [hevolusinnovation/xrcopilotlab-intrusion-mcp](https://github.com/hevolusinnovation/xrcopilotlab-intrusion-mcp),
