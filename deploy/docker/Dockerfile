@@ -8,7 +8,7 @@
 #   target lab     lab-01 of the Docker lab: the server image, plus what the attack console needs to find (an account with
 #                  a known password, a sample site, a VPN user whose key the attacker has). Never for a real network.
 #
-#   docker build -f deploy/docker/Dockerfile --target server -t xrcopilotlab-intrusion-server .
+#   docker build -f deploy/docker/Dockerfile --target server -t intrusion-sentinel-server .
 #   GUARDIANS: the guardians install.sh --with sets up at build (fail2ban and nginx are always there).
 
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0 AS package
@@ -20,7 +20,7 @@ COPY src/ src/
 COPY deploy/ deploy/
 RUN RID="linux-$([ "$TARGETARCH" = "arm64" ] && echo arm64 || echo x64)" \
  && deploy/package.sh "$VERSION" "$RID" /out \
- && mv /out/xrcopilotlab-intrusion-mcp-*.tar.gz /out/package.tar.gz
+ && mv /out/intrusion-sentinel-*.tar.gz /out/package.tar.gz
 
 FROM ubuntu:24.04 AS server
 ARG GUARDIANS=crowdsec,suricata,falco,modsecurity,wireguard,remediation
@@ -49,20 +49,20 @@ RUN rm -f /etc/nginx/sites-enabled/default /etc/fail2ban/jail.d/defaults-debian.
  && chmod +x /usr/local/sbin/xrc-docker-start \
  && systemctl enable nginx.service fail2ban.service rsyslog.service
 
-# The package, as a customer installs it. It stays in the image (/opt/xrcopilotlab-intrusion-mcp/package): the container
+# The package, as a customer installs it. It stays in the image (/opt/intrusion-sentinel/package): the container
 # runs install.sh again at every start, which makes what an image must not carry and keeps what is already there.
 # Made here and removed at once: the page's password, certificate and key, CrowdSec's credentials. The VPN's key is
 # never made in an image (xrc-vpn init, at the first start).
 COPY --from=package /out/package.tar.gz /tmp/package.tar.gz
-RUN install -d /opt/xrcopilotlab-intrusion-mcp/package \
- && tar -xzf /tmp/package.tar.gz -C /opt/xrcopilotlab-intrusion-mcp/package --strip-components=1 \
- && /opt/xrcopilotlab-intrusion-mcp/package/install.sh --no-start --with "$GUARDIANS" \
+RUN install -d /opt/intrusion-sentinel/package \
+ && tar -xzf /tmp/package.tar.gz -C /opt/intrusion-sentinel/package --strip-components=1 \
+ && /opt/intrusion-sentinel/package/install.sh --no-start --with "$GUARDIANS" \
  && if [ -f /var/lib/suricata/rules/suricata.rules ]; then systemctl enable suricata.service; fi \
  && if [ -d /etc/crowdsec ]; then systemctl enable crowdsec.service; fi \
  && for u in falco-modern-bpf.service; do systemctl list-unit-files "$u" >/dev/null 2>&1 && systemctl enable "$u" || true; done \
- && rm -f /etc/nginx/xrcopilotlab-dashboard/tls.key /etc/nginx/xrcopilotlab-dashboard/tls.crt \
-      /etc/nginx/xrcopilotlab-dashboard/htpasswd /etc/nginx/xrcopilotlab-dashboard/key.conf \
-      /etc/xrcopilotlab-intrusion-mcp/dashboard.env /etc/xrcopilotlab-intrusion-mcp/env \
+ && rm -f /etc/nginx/sentinel-dashboard/tls.key /etc/nginx/sentinel-dashboard/tls.crt \
+      /etc/nginx/sentinel-dashboard/htpasswd /etc/nginx/sentinel-dashboard/key.conf \
+      /etc/intrusion-sentinel/dashboard.env /etc/intrusion-sentinel/env \
       /etc/crowdsec/local_api_credentials.yaml /etc/crowdsec/online_api_credentials.yaml \
  && rm -rf /tmp/package.tar.gz /var/lib/apt/lists/*
 
@@ -80,7 +80,7 @@ RUN useradd -m -s /bin/bash -G sudo operatore && echo 'operatore:Sentinel2026!' 
  && printf 'admin:%s\n' "$(openssl passwd -apr1 'Ferri#2026')" > /etc/nginx/lab.htpasswd \
  && sed -i "s#@MULTIARCH@#$(uname -m)-linux-gnu#" /etc/ulogd.conf \
  && chmod +x /usr/local/sbin/lab-firewall /usr/local/sbin/lab-entrypoint /usr/local/sbin/lab-vpn-user \
- && chmod 0644 /etc/xrcopilotlab-intrusion-mcp/lab.json \
+ && chmod 0644 /etc/intrusion-sentinel/lab.json \
  && systemctl disable ssh.socket \
  && systemctl enable ssh.service ulogd2.service lab-firewall.service \
  # lab-01 is isolated at runtime: CrowdSec runs with its local API only, or it stops on start reaching api.crowdsec.net.
@@ -90,7 +90,7 @@ RUN useradd -m -s /bin/bash -G sudo operatore && echo 'operatore:Sentinel2026!' 
 # knows once --with modsecurity has loaded the module.
 # The page's key and certificate are made at the first start, not here: nginx -t runs with throwaway ones.
 COPY lab/server/nginx-sites/ /etc/nginx/sites-enabled/
-RUN d=/etc/nginx/xrcopilotlab-dashboard \
+RUN d=/etc/nginx/sentinel-dashboard \
  && printf 'proxy_set_header X-API-Key "check";\n' > $d/key.conf && : > $d/htpasswd \
  && openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 -subj /CN=check \
       -keyout $d/tls.key -out $d/tls.crt >/dev/null 2>&1 \

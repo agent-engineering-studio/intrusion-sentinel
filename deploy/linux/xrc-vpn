@@ -35,13 +35,13 @@ umask 077
 if [[ $EUID -ne 0 ]]; then exec sudo -- "$0" "$@"; fi
 
 IFACE=wgxrc
-CONF_DIR=/etc/xrcopilotlab-vpn
+CONF_DIR=/etc/sentinel-vpn
 SETTINGS=$CONF_DIR/vpn.env
 PEERS=$CONF_DIR/peers
 WG_DIR=/etc/wireguard
 KEY=$WG_DIR/$IFACE.key
 WG_CONF=$WG_DIR/$IFACE.conf
-STATE_DIR=/run/xrcopilotlab-vpn
+STATE_DIR=/run/sentinel-vpn
 STATE=$STATE_DIR/state.json
 FWD_CHAIN=XRCVPN-FWD
 NAT_CHAIN=XRCVPN-NAT
@@ -140,7 +140,7 @@ write_conf() {
   local tmp f name pub psk addr addr6 lan allowed
   tmp="$(mktemp "$WG_DIR/.$IFACE.conf.XXXXXX")"
   {
-    echo "# Written by xrc-vpn (xrcopilotlab-intrusion-mcp): rebuilt at every change, edit with xrc-vpn, not by hand."
+    echo "# Written by xrc-vpn (intrusion-sentinel): rebuilt at every change, edit with xrc-vpn, not by hand."
     echo "[Interface]"
     echo "Address = $(server_address)/24$(v6_on && echo ", $(prefix6_of)1/64")"
     echo "ListenPort = $WG_PORT"

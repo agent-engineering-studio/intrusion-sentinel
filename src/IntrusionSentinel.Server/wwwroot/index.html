@@ -1,0 +1,1490 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intrusion Sentinel</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<style>
+:root {
+  --bg: #0f1419; --panel: #161d24; --line: #26313b; --text: #e6edf3; --muted: #8b98a5;
+  --accent: #4aa3ff; --low: #8b98a5; --medium: #e3b341; --high: #f0883e; --critical: #f85149; --ok: #3fb950; --ai: #b18cff;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.top { display: flex; align-items: center; gap: 16px; height: 56px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.top img { height: 40px; width: auto; display: block; }
+.top .sep { width: 1px; height: 28px; background: var(--line); }
+.top h1 small { display: inline; margin: 0 0 0 8px; }
+.langtog { margin-left: auto; display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; flex-shrink: 0; }
+.langtog button { background: transparent; color: var(--muted); border: 0; padding: 4px 11px; cursor: pointer; font: 600 12px system-ui, sans-serif; }
+.langtog button.on { background: var(--accent); color: #0b0f13; }
+/* Tre pagine (Mappa · Da sistemare · Stato server): intestazione, banner e schede fissi, la vista attiva riempie il resto. */
+body { display: flex; flex-direction: column; }
+.tabs { display: flex; gap: 4px; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tab { background: transparent; color: var(--muted); border: 1px solid transparent; border-radius: 8px; padding: 6px 14px; cursor: pointer; font: 600 13px system-ui, sans-serif; }
+.tab:hover { color: var(--text); }
+.tab.on { background: var(--bg); color: var(--text); border-color: var(--line); }
+.view { display: none; flex: 1; min-height: 0; }
+body.page-mappa .view-mappa, body.page-dasistemare .view-dasistemare, body.page-stato .view-stato { display: flex; flex-direction: column; }
+.view-dasistemare, .view-stato { overflow-y: auto; }
+/* Le schede riservate senza login: al loro posto, il riquadro che lo chiede. La Mappa resta pubblica. */
+.view-locked { display: none; flex: 1; }
+body.locked.page-dasistemare .view-dasistemare, body.locked.page-stato .view-stato { display: none; }
+body.locked.page-dasistemare .view-locked, body.locked.page-stato .view-locked { display: block; }
+.page-pad { padding: 16px; width: 100%; max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.advice-intro { background: rgba(74,163,255,.08); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+.advice-actions { margin-top: 6px; }
+.advice-foot { margin-top: 6px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.advice-done { background: var(--accent); color: #0b0f13; border: 0; border-radius: 6px; padding: 4px 10px; font: 600 12px system-ui, sans-serif; cursor: pointer; }
+.advice-done:disabled { opacity: .5; cursor: default; }
+.advice-sep { margin: 14px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
+.advice-check { font-size: 12px; margin-top: 6px; }
+.untrusted { margin: 6px 0; padding: 6px 10px; border-left: 3px dashed var(--muted); background: rgba(128,128,128,.08); font-size: 12px; }
+.advice-check.ok { color: var(--muted); } .advice-check.bad b { color: var(--high); }
+.stat.flagged { border-color: var(--critical); cursor: pointer; }
+.stat-flag { display: inline-block; margin-top: 5px; font: 700 10px system-ui, sans-serif; text-transform: uppercase; letter-spacing: .04em; padding: 1px 7px; border-radius: 10px; background: var(--critical); color: #fff; }
+.stat-flag.amber { background: var(--high); color: #0f1419; }
+.stat-flag[hidden] { display: none; }
+main { display: grid; grid-template-rows: 1fr 280px; min-width: 0; flex: 1; min-height: 0; }
+h1 { font-size: 17px; font-weight: 600; }
+h1 small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 2px; }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; margin-bottom: 8px; }
+.badge[hidden] { display: none; }
+.lab-banner[hidden] { display: none; }
+.lab-banner { background: var(--critical); color: #fff; font-size: 13px; padding: 6px 16px; text-align: center; }
+.lab-banner b { letter-spacing: .08em; }
+.badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--medium); color: #0f1419; font-weight: 600; margin-left: 6px; vertical-align: middle; }
+.stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; padding: 12px 16px 0; }
+.stat { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: 11px; }
+.alert { display: none; background: rgba(248,81,73,.12); border: 1px solid var(--critical); border-radius: 8px; padding: 10px 12px; }
+.alert.on { display: block; }
+.alert b { color: var(--critical); }
+.guardians { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.guardian { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; cursor: default; }
+.guardian b { font-weight: 600; }
+.guardian .light { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.guardian span { display: block; color: var(--muted); font-size: 11px; }
+.light.ok { background: var(--ok); } .light.stopped, .light.log-unreadable { background: var(--critical); } .light.missing { background: var(--line); border: 1px solid var(--muted); }
+.vpn-users { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.vpn-user { display: flex; justify-content: space-between; gap: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; font-size: 12px; }
+.vpn-user span { color: var(--muted); text-align: right; }
+.vpn-user.away { border-color: var(--high); } .vpn-user.away span { color: var(--high); }
+.vpn-user { flex-wrap: wrap; } .vpn-user b { white-space: nowrap; }
+.vpn-user span.demo { flex-basis: 100%; text-align: left; color: var(--critical); font-size: 11px; }
+.vpn-user.demo-user { border-color: var(--critical); }
+.findings { display: flex; flex-direction: column; gap: 8px; }
+.finding { background: var(--bg); border: 1px solid var(--line); border-left: 4px solid var(--low); border-radius: 8px; padding: 8px 10px; }
+.finding.Critical { border-left-color: var(--critical); } .finding.High { border-left-color: var(--high); } .finding.Medium { border-left-color: var(--medium); }
+.finding b { display: block; }
+.finding p { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.finding code { display: block; margin-top: 5px; background: #0b0f13; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font-size: 11px; white-space: pre-wrap; word-break: break-all; }
+.finding details { margin-top: 4px; font-size: 11px; color: var(--muted); }
+.conn-row { margin-top: 8px; }
+.conn-row .lbl { color: var(--muted); font-size: 11px; display: block; margin-bottom: 2px; }
+.conn-row .val { display: flex; gap: 6px; align-items: stretch; }
+.conn-row .val code { flex: 1; min-width: 0; background: #0b0f13; border: 1px solid var(--accent); border-radius: 6px; padding: 5px 7px; font-size: 12px; color: var(--text); overflow-x: auto; white-space: nowrap; }
+.conn-row.key .val code { border-color: var(--line); color: var(--muted); }
+.conn-copy { background: var(--accent); color: #0b0f13; border: 0; border-radius: 6px; padding: 0 9px; font: 600 11px system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+.conn-row.key .val code { border-color: var(--medium); color: var(--text); }
+.c-state { font-size: 13px; margin-bottom: 2px; }
+.c-state b.on { color: var(--ok); } .c-state b.off { color: var(--muted); } .c-state b.err { color: var(--critical); }
+.btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+.btnrow { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.code-big { font: 600 18px ui-monospace, Menlo, monospace; letter-spacing: .08em; background: #0b0f13; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; display: inline-block; }
+#connection a { color: var(--accent); }
+.toolbar { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
+select, input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font: inherit; }
+#map { min-height: 0; background: #0a1017; }
+.city-bg { color: #5b6b7a; font: 10px/1 system-ui, sans-serif; white-space: nowrap; text-shadow: 0 1px 2px #0a1017, 0 0 2px #0a1017; pointer-events: none; }
+.city-atk { font: 600 11px/1 system-ui, sans-serif; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 3px #000; pointer-events: none; }
+.table-wrap { overflow: auto; border-top: 1px solid var(--line); background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 500; font-size: 12px; }
+td.num { font-variant-numeric: tabular-nums; text-align: right; }
+.sev { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 600; color: #0f1419; }
+.sev-Low { background: var(--low); } .sev-Medium { background: var(--medium); } .sev-High { background: var(--high); } .sev-Critical { background: var(--critical); color: #fff; }
+/* Livelli di minaccia: rosso pericoloso, arancione mirato, grigio rumore (gli stessi colori della gravità). */
+.lvl { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 600; color: #0f1419; }
+.lvl-dangerous { background: var(--critical); color: #fff; } .lvl-targeted { background: var(--high); } .lvl-noise { background: var(--low); }
+.chips { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.chip { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; cursor: pointer; font: 600 11px system-ui, sans-serif; }
+.chip.on { background: var(--bg); color: var(--text); border-color: var(--accent); }
+.chip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+td.why { white-space: normal; min-width: 260px; max-width: 460px; font-size: 12px; }
+td.why code, .leaflet-popup-content code { font: 11px ui-monospace, Menlo, monospace; word-break: break-all; }
+.map-ctl { background: rgba(22,29,36,.92); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font: 12px system-ui, sans-serif; max-width: 260px; }
+.map-ctl label { cursor: pointer; display: flex; gap: 6px; align-items: center; font-weight: 600; }
+.map-ctl .muted { margin-top: 3px; font-size: 11px; }
+.map-ctl .muted:empty { display: none; }
+.dot { border-radius: 50%; border: 2px solid rgba(255,255,255,.85); box-shadow: 0 0 0 0 currentColor; }
+.dot.new { animation: pulse 1.4s ease-out 3; }
+/* An attack run by an AI agent: a diamond with a violet ring, whatever its level's colour. */
+.dot.ai { border-radius: 3px; transform: rotate(45deg); border-color: var(--ai); outline: 2px solid var(--ai); outline-offset: 1px; }
+.tag-ai { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 10px; background: var(--ai); color: #0f1419; font-size: 10px; font-weight: 700; white-space: nowrap; }
+tr.ai-row > td:first-child { box-shadow: inset 3px 0 0 var(--ai); }
+.key-ai { display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: var(--ai); transform: rotate(45deg); }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 currentColor; } 100% { box-shadow: 0 0 0 18px transparent; } }
+.target { background: var(--accent); border-radius: 4px; border: 2px solid #fff; }
+.leaflet-popup-content { font: 13px/1.45 system-ui, sans-serif; }
+.city-atk-tt { background: transparent; border: 0; box-shadow: none; padding: 0; }
+.city-atk-tt::before { display: none; }
+.muted { color: var(--muted); }
+.error { color: var(--critical); font-size: 12px; }
+/* L'indagine su un indirizzo: un pannello sopra la pagina, dietro la stessa password delle schede riservate. */
+tr.clickable { cursor: pointer; } tr.clickable:hover td { background: rgba(74,163,255,.06); }
+.owner { display: block; color: var(--muted); font-size: 11px; }
+.kind { display: inline-block; font: 600 10px system-ui, sans-serif; padding: 0 6px; border-radius: 8px; border: 1px solid var(--line); color: var(--muted); margin-left: 4px; }
+.kind-cloud, .kind-hosting { border-color: var(--high); color: var(--high); } .kind-research { border-color: var(--ok); color: var(--ok); }
+.inv-wrap { position: fixed; inset: 0; background: rgba(15,20,25,.88); display: none; align-items: flex-start; justify-content: center; z-index: 1900; overflow-y: auto; padding: 24px 12px; }
+.inv-wrap.on { display: flex; }
+.inv { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; width: min(860px, 100%); display: flex; flex-direction: column; gap: 12px; }
+.inv h3 { font-size: 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.inv h3 .x { margin-left: auto; }
+.inv section { border-top: 1px solid var(--line); padding-top: 10px; }
+.inv dl { display: grid; grid-template-columns: 150px 1fr; gap: 3px 12px; font-size: 13px; }
+.inv dt { color: var(--muted); } .inv dd { word-break: break-word; }
+.inv .verdict { background: rgba(74,163,255,.08); border-left: 3px solid var(--accent); border-radius: 6px; padding: 8px 10px; }
+.inv .step { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 6px; font-size: 13px; }
+.inv .step code, .inv pre { display: block; margin-top: 5px; background: #0b0f13; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: 11px ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
+.inv pre { max-height: 240px; overflow: auto; }
+.rep { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 600; background: var(--line); }
+.rep-malicious { background: var(--critical); color: #fff; } .rep-suspicious { background: var(--high); color: #0f1419; } .rep-benign { background: var(--ok); color: #0f1419; }
+.login { position: fixed; inset: 0; background: rgba(15,20,25,.92); display: none; align-items: center; justify-content: center; z-index: 2000; }
+.login.on { display: flex; }
+.login form { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; width: min(420px, 92vw); display: flex; flex-direction: column; gap: 10px; }
+.btn { background: var(--accent); color: #0b0f13; border: 0; border-radius: 6px; padding: 6px 12px; font: 600 13px system-ui, sans-serif; cursor: pointer; }
+/* ?view=map: solo la mappa e gli attacchi ricevuti, per uno schermo a muro o per la pagina del server. */
+body.map-only .tabs,
+body.map-only .view-mappa .stats,
+body.map-only .view-mappa .alert { display: none; }
+body.map-only .view-mappa main { grid-template-rows: 1fr 300px; }
+@media (max-width: 900px) {
+  .top h1 small { display: block; margin: 2px 0 0; }
+  .view-mappa main { grid-template-rows: 60vh auto; }
+  .stats { grid-template-columns: repeat(3, 1fr); }
+  .tabs { overflow-x: auto; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <img src="logo" alt="logo" id="brand-logo">
+  <span class="sep"></span>
+  <h1><span id="brand-title">Intrusion Sentinel</span><span class="badge" id="simulated" hidden data-i18n="simulated">dati simulati</span><small id="host">…</small></h1>
+  <div class="langtog" id="langtog"><button data-lang="it">IT</button><button data-lang="en">EN</button></div>
+</header>
+<div class="lab-banner" id="lab-banner" hidden></div>
+<nav class="tabs" id="tabs">
+  <button class="tab" data-view="mappa" data-i18n="tabMap">Mappa</button>
+  <button class="tab" data-view="dasistemare" data-i18n="tabFix">Da sistemare</button>
+  <button class="tab" data-view="stato" data-i18n="tabStatus">Stato server</button>
+</nav>
+
+<!-- Mappa: statistiche, mappa a tutta larghezza, tabella degli attacchi ricevuti -->
+<section class="view view-mappa">
+  <div class="stats">
+    <div class="stat" id="card-attempts"><b id="s-attempts">–</b><span data-i18n="sAttempts">tentativi</span><span class="stat-flag" id="flag-login" hidden></span></div>
+    <div class="stat"><b id="s-addresses">–</b><span data-i18n="sAddresses">indirizzi</span></div>
+    <div class="stat"><b id="s-banned">–</b><span data-i18n="sBanned">bannati ora</span></div>
+    <div class="stat" id="card-waf"><b id="s-waf">–</b><span data-i18n="sWaf">attacchi web visti dal WAF</span><span class="stat-flag amber" id="flag-ai" hidden></span></div>
+    <div class="stat" id="card-host"><b id="s-host">–</b><span data-i18n="sHost">azioni dentro il server</span><span class="stat-flag" id="flag-host" hidden></span></div>
+    <div class="stat"><b id="s-blocks">–</b><span data-i18n="sBlocks">blocchi firewall</span></div>
+  </div>
+  <main>
+    <div id="map"></div>
+    <div class="table-wrap">
+      <div class="toolbar" style="padding:8px 10px">
+        <span data-i18n="period">Periodo</span>
+        <select id="hours">
+          <option value="1" data-i18n="h1">ultima ora</option>
+          <option value="24" selected data-i18n="h24">ultime 24 ore</option>
+          <option value="168" data-i18n="h168">ultima settimana</option>
+        </select>
+        <span class="chips" id="viewtog"><button class="chip on" data-tv="ips" data-i18n="tvIps">indirizzi</button><button class="chip" data-tv="actors" data-i18n="tvActors">attori</button></span>
+        <span class="chips" id="chips"></span>
+        <span id="datafrom" class="muted"></span>
+        <span id="updated"></span>
+        <span id="attribution" class="muted" style="margin-left:auto"></span>
+        <span class="error" id="error"></span>
+      </div>
+      <table>
+        <thead id="thead"><tr><th data-i18n="thLevel">Livello</th><th data-i18n="thSeverity">Gravità</th><th data-i18n="thAddress">Indirizzo</th><th data-i18n="thCity">Città</th><th data-i18n="thWhy">Cosa è successo</th><th data-i18n="thType">Tipo di attacco</th><th class="num" data-i18n="thAttempts">Tentativi</th><th class="num" data-i18n="thBlocks">Blocchi</th><th data-i18n="thBanned">Bannato</th><th data-i18n="thLast">Ultimo evento</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="10" class="muted" data-i18n="waiting">In attesa dei dati…</td></tr></tbody>
+      </table>
+    </div>
+  </main>
+</section>
+
+<!-- Da sistemare: la posta dei consigli approvati dal SOC (mostrati, mai applicati) -->
+<section class="view view-dasistemare">
+  <div class="page-pad">
+    <p class="advice-intro" data-i18n="adviceIntro">Proposte dei client MCP e consigli del SOC. Le decide una persona sul server con sudo xrc-remediate: la pagina le mostra soltanto, non applica niente da sola.</p>
+    <div id="advice-box" hidden>
+      <h2><span data-i18n="toFix">Da sistemare</span> <span class="muted" id="advice-count" style="text-transform:none;letter-spacing:0"></span></h2>
+      <div class="findings" id="advice"></div>
+    </div>
+    <p class="muted" id="advice-empty" hidden data-i18n="adviceEmpty">Nessuna proposta o consiglio.</p>
+    <div id="acts-box" hidden>
+      <h2><span data-i18n="actTitle">Azioni degli agenti</span> <span class="muted" id="acts-count" style="text-transform:none;letter-spacing:0"></span></h2>
+      <p class="muted" id="acts-intro"></p>
+      <div class="findings" id="acts"></div>
+    </div>
+  </div>
+</section>
+
+<!-- Stato server: compromissione, indirizzo pubblico, guardiani, VPN, cosa migliorare -->
+<section class="view view-stato">
+  <div class="page-pad">
+    <div class="alert" id="alert"></div>
+    <div class="card">
+      <h2 data-i18n="reach">Indirizzo pubblico</h2>
+      <div class="finding" id="connection"><span class="muted">…</span></div>
+    </div>
+    <div class="card">
+      <h2 data-i18n="guardians">Guardiani</h2>
+      <div class="guardians" id="guardians"><span class="muted">…</span></div>
+    </div>
+    <div class="card" id="vpn-box" hidden>
+      <h2 data-i18n="vpn">VPN · chi è collegato</h2>
+      <div class="muted" id="vpn-note" style="font-size:12px"></div>
+      <div class="vpn-users" id="vpn-users"></div>
+    </div>
+    <div class="card" id="admin-box">
+      <h2 data-i18n="adminTitle">Accessi di amministrazione</h2>
+      <div class="muted" style="font-size:12px" data-i18n="adminNote">Gli indirizzi fidati (TRUSTED_SOURCES): l'ufficio, la VPN di chi amministra. Non sono attaccanti e non vanno sulla mappa; un ban resta un ban.</div>
+      <div class="vpn-users" id="admin-list"></div>
+    </div>
+    <div class="card" id="egress-box">
+      <h2 data-i18n="egress">Siti e indirizzi bloccati in uscita</h2>
+      <div class="vpn-users" id="egress-list"></div>
+    </div>
+    <div class="card">
+      <h2><span data-i18n="improve">Cosa migliorare</span> <span class="muted" style="text-transform:none;letter-spacing:0" data-i18n="last7">· ultimi 7 giorni</span></h2>
+      <div class="findings" id="findings"><span class="muted">…</span></div>
+    </div>
+    <div class="muted" style="font-size:12px" data-i18n="readOnly">
+      Questa pagina legge soltanto: non banna, non blocca e non cambia niente sul server. I comandi suggeriti vanno
+      eseguiti da chi amministra il server. I consigli in «Da sistemare» sono quelli che un analista ha approvato nel
+      processo SOC e inviati qui: il server li mostra soltanto, non li applica.
+    </div>
+  </div>
+</section>
+
+<!-- Senza login: «Da sistemare» e «Stato server» chiedono utente e password (nginx); la Mappa no -->
+<section class="view-locked">
+  <div class="page-pad">
+    <div class="card">
+      <h2 data-i18n="lockedTitle">Accesso riservato</h2>
+      <p style="font-size:13px;margin:8px 0 12px" data-i18n="lockedText">La mappa e gli attacchi ricevuti sono pubblici. I consigli del SOC e lo stato del server sono riservati: servono l'utente e la password della pagina.</p>
+      <button class="btn" type="button" id="locked-go" data-i18n="lockedGo">Accedi</button>
+    </div>
+  </div>
+</section>
+
+<div class="inv-wrap" id="inv-wrap"><div class="inv" id="inv"></div></div>
+
+<div class="login" id="login">
+  <form id="login-form">
+    <b data-i18n="loginTitle">Chiave di accesso</b>
+    <span class="muted" style="font-size:12px" data-i18n="loginText">Questa pagina non è dietro il proxy del server: inserisci la chiave API (X-API-Key). Resta in questa scheda del browser e si cancella alla chiusura.</span>
+    <input type="password" id="key" autocomplete="off" placeholder="chiave API" data-i18n-placeholder="loginKey">
+    <button class="btn" type="submit" data-i18n="loginGo">Entra</button>
+  </form>
+</div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script>
+// The page speaks Italian or English (IT|EN at the top, remembered in this browser). The API speaks English: in English
+// the findings show its own title and advice; in Italian, the texts below.
+let lang = "it";
+try { const saved = localStorage.getItem("lang"); lang = saved === "en" ? "en" : saved === "it" ? "it" : ((navigator.language || "").slice(0, 2) === "en" ? "en" : "it"); } catch { }
+const LOCALE = () => lang === "en" ? "en-GB" : "it-IT";
+const pick = (d) => d[lang] || d.it;
+const SEVERITY_ = { it: { Low: "bassa", Medium: "media", High: "alta", Critical: "critica" },
+  en: { Low: "low", Medium: "medium", High: "high", Critical: "critical" } };
+const TYPES_ = { it: {
+  SshBruteForce: "forza bruta SSH", DistributedSshBruteForce: "campagna distribuita", WebLoginBruteForce: "forza bruta web",
+  WebVulnerabilityScan: "scansione del sito", WebExploitAttempt: "exploit web", RequestFlood: "flood di richieste",
+  MailLoginBruteForce: "forza bruta posta", PortScan: "scansione porte", IndustrialProtocolProbe: "protocolli industriali",
+  RepeatOffender: "recidivo", LoginAfterFailures: "ACCESSO dopo tentativi",
+  NetworkExploitAttempt: "exploit di rete", KnownMaliciousSource: "indirizzo in blacklist",
+  IndustrialProtocolCommand: "comandi industriali", CommandAndControl: "SERVER COMPROMESSO (C2)",
+  SensitiveFileAccess: "file riservati letti", SuspiciousExecution: "programma sospetto", Persistence: "porta sul retro (chiave/account)",
+  PrivilegeEscalation: "scalata dei privilegi", LogTampering: "log cancellati", CryptoMining: "MINER di criptovalute",
+  AiServiceProbe: "cerca servizi AI", AiPromptInjection: "inganno dell'AI (prompt injection)",
+  AiAgentAttack: "attacco di un agente AI", Other: "altro",
+}, en: {
+  SshBruteForce: "SSH brute force", DistributedSshBruteForce: "distributed campaign", WebLoginBruteForce: "web brute force",
+  WebVulnerabilityScan: "site scan", WebExploitAttempt: "web exploit", RequestFlood: "request flood",
+  MailLoginBruteForce: "mail brute force", PortScan: "port scan", IndustrialProtocolProbe: "industrial protocols",
+  RepeatOffender: "repeat offender", LoginAfterFailures: "LOGIN after failures",
+  NetworkExploitAttempt: "network exploit", KnownMaliciousSource: "blacklisted address",
+  IndustrialProtocolCommand: "industrial commands", CommandAndControl: "HOST COMPROMISED (C2)",
+  SensitiveFileAccess: "sensitive files read", SuspiciousExecution: "suspicious program", Persistence: "back door (key/account)",
+  PrivilegeEscalation: "privilege escalation", LogTampering: "logs wiped", CryptoMining: "crypto MINER",
+  AiServiceProbe: "looks for AI services", AiPromptInjection: "tricking the AI (prompt injection)",
+  AiAgentAttack: "AI agent attack", Other: "other",
+} };
+const GUARDIANS_ = { it: {
+  sshd: "Accesso remoto (SSH)", nginx: "Server web", ufw: "Firewall", fail2ban: "fail2ban · banna chi sbaglia password",
+  crowdsec: "CrowdSec · riconosce gli attacchi", "crowdsec-bouncer": "Bouncer di CrowdSec · blocca chi attacca", suricata: "Suricata · controlla la rete", falco: "Falco · controlla dentro il server",
+  modsecurity: "ModSecurity · filtra il web", "egress-dns": "Filtro siti malevoli · VPN", "egress-ip": "Filtro indirizzi malevoli · VPN", wireguard: "WireGuard · VPN di dipendenti e sedi",
+}, en: {
+  sshd: "Remote access (SSH)", nginx: "Web server", ufw: "Firewall", fail2ban: "fail2ban · bans wrong passwords",
+  crowdsec: "CrowdSec · recognises attacks", "crowdsec-bouncer": "CrowdSec bouncer · blocks attackers", suricata: "Suricata · watches the network", falco: "Falco · watches inside the host",
+  modsecurity: "ModSecurity · filters the web", "egress-dns": "Malicious sites filter · VPN", "egress-ip": "Malicious addresses filter · VPN", wireguard: "WireGuard · VPN for staff and sites",
+} };
+const STATUS_ = { it: { ok: "attivo", stopped: "FERMO", "log-unreadable": "log non leggibile", missing: "non installato" },
+  en: { ok: "running", stopped: "STOPPED", "log-unreadable": "log unreadable", missing: "not installed" } };
+const MODE_ = { it: { detection: "osserva", blocking: "blocca", off: "spento" }, en: { detection: "watches", blocking: "blocks", off: "off" } };
+// The findings in Italian: the API speaks English to the agents; the page to the customer.
+const FINDINGS = {
+  "incident-ssh-login": ["Qualcuno è entrato via SSH indovinando la password", "Considera il server compromesso: cambia la password dell'account usato, togli le chiavi SSH che non conosci, cerca programmi avviati da /tmp o /dev/shm e banna l'indirizzo."],
+  "incident-web-exploit": ["Un attacco web ha eseguito comandi sul server", "L'applicazione web ha una falla che esegue comandi: aggiornala o togli la pagina, e controlla cosa può raggiungere l'utente del server web (www-data)."],
+  "incident-c2": ["Il server chiama un controllore di malware", "Staccalo da internet, conserva il disco per l'analisi e ricostruiscilo da un backup pulito: un server che chiama un controllore obbedisce a qualcun altro."],
+  "ssh-password-auth": ["SSH accetta password da internet", "Entra con le chiavi SSH e disattiva le password, oppure fai rispondere SSH solo dall'ufficio o dalla VPN."],
+  "ssh-root-login": ["root può entrare via SSH", "Entra con un utente nominale e usa sudo; imposta PermitRootLogin no."],
+  "fail2ban-missing": ["Nessuno banna chi prova le password SSH", "Installa fail2ban: un indirizzo che sbaglia cinque volte resta fuori per un po'."],
+  "slow-brute-force-unbanned": ["Un attacco lento alle password non è mai stato bannato", "Un tentativo ogni pochi minuti passa sotto la soglia di fail2ban. Fai agire CrowdSec su quello che vede (bouncer) o allunga la finestra di fail2ban per SSH."],
+  "ai-probes": ["Qualcuno cerca servizi di intelligenza artificiale", "Verifica che nessun modello (Ollama, LM Studio), server MCP o database vettoriale sia raggiungibile senza password, qui o su altri server della rete."],
+  "lab-image": ["Questo è il server di prova del laboratorio", "È fatto per essere attaccato: utenti di prova, password note, chiavi VPN date apposta all'attaccante. Non collegarci una rete, utenti o un sito veri. Per un server vero (VPS, mini PC, container) installa il pacchetto con install.sh: stesso toolkit, stesse difese, senza niente di prova."],
+  "ai-prompt-injection": ["Qualcuno ha scritto istruzioni per un'AI", "L'assistente le riporta come prova e non le esegue. Se hai un chatbot o un agente che legge quello che scrivono i visitatori (moduli, email, ticket), non fargli mai avviare un'azione senza l'approvazione di una persona."],
+  "industrial-probes": ["Qualcuno cerca sistemi industriali", "Verifica che nessuna porta di PLC o SCADA sia raggiungibile da internet, qui o su altri server della rete."],
+  "crowdsec-no-bouncer": ["CrowdSec riconosce gli attacchi ma non ne blocca nessuno", "Accendi il bouncer di CrowdSec con la correzione del catalogo crowdsec-enable-bouncer (sudo xrc-remediate): blocca solo gli attacchi veri, mai le scansioni. Le decisioni contro gli indirizzi fidati, la VPN e il server stesso vengono tolte e non ne nascono di nuove; la lista della community è esclusa. Se il bouncer l'hai installato tu, il toolkit non lo tocca: accendilo tu, con la lista bianca dei tuoi indirizzi."],
+  "crowdsec-bouncer-unexpected": ["Il bouncer di CrowdSec blocca senza un'approvazione", "Il toolkit lo accende solo con la correzione approvata crowdsec-enable-bouncer, che controlla che tu possa ancora entrare. Se non sei stato tu ad accenderlo, spegnilo."],
+  "waf-missing": ["Nessun firewall web legge le richieste", "Installa ModSecurity con le regole OWASP in sola osservazione: vede SQL injection, XSS e comandi in ogni richiesta, anche nel corpo delle POST, e non blocca niente."],
+  "waf-detection-only": ["Il firewall web osserva soltanto", "Lascialo osservare un paio di settimane: se tra quello che avrebbe bloccato non ci sono richieste dei tuoi utenti, si può passare al blocco."],
+  "egress-dns-observe-only": ["Il filtro dei siti malevoli osserva soltanto", "Lascialo osservare una o due settimane: se nel registro non compaiono siti dei tuoi utenti, si può passare al blocco. Un sito legittimo finito per errore nell'elenco si sblocca con `sudo xrc-egress allow <sito>`."],
+  "egress-ip-observe-only": ["Il filtro degli indirizzi malevoli osserva soltanto", "Lascialo osservare una o due settimane: se nel registro non compaiono indirizzi dei tuoi utenti, si può passare al blocco. Un indirizzo legittimo finito per errore nell'elenco si sblocca con `sudo xrc-egress allow <indirizzo>`."],
+  "ids-rules-stale": ["Le regole di Suricata sono vecchie", "Controlla l'aggiornamento notturno e l'accesso a internet del server."],
+  "ids-missing": ["Nessun controllo della rete", "Senza Suricata nessuno si accorgerebbe del server che chiama un controllore di malware (serve circa 1,5 GB di RAM)."],
+  "host-monitor-missing": ["Nessuno guarda cosa succede dentro il server", "Senza Falco, dopo un'intrusione chiavi lette, account aggiunti o un miner passerebbero inosservati (circa 230 MB di RAM)."],
+  "firewall-off": ["Il firewall del server è spento", "Consenti prima SSH, poi accendilo (ufw allow OpenSSH; ufw enable). Questo pacchetto non lo accende mai da solo: un errore chiude fuori tutti."],
+  "host-alerts-unlinked": ["Attività critica nel server senza un'origine nota", "Guardale una per una: un job di cron che conosci, o un intruso entrato da una strada che i log non mostrano."],
+  "connection-temporary": ["L'agente AI usa un indirizzo di test temporaneo", "Va bene per una prova. In produzione pubblica l'API sul dominio del cliente (nginx con TLS) e imposta Connection:PublicUrl."],
+  "vpn-unexpected-country": ["Un utente della VPN si è collegato da un Paese inatteso", "Chiedi alla persona se è in viaggio. Se no, il dispositivo o la sua configurazione sono stati presi: revocalo subito (la chiave smette di funzionare all'istante) e dagliene una nuova."],
+  "vpn-unused-users": ["Utenti della VPN che nessuno usa", "Una chiave inutilizzata da mesi è spesso un vecchio telefono o qualcuno che non c'è più, e apre ancora la rete: revocala."],
+  "vpn-endpoint-missing": ["La VPN non ha ancora un indirizzo pubblico", "Imposta l'IP pubblico o il nome dell'ufficio; il router deve inoltrare la porta UDP della VPN a questo server."],
+  "audit-missing": ["Nessuno controlla il server in sé", "I log dicono chi ha bussato, non chi è già dentro. Installa il controllo del server (install.sh --with audit): legge account, chiavi SSH, quello che parte da solo e i programmi fuori posto, e segnala ciò che cambia. Non modifica niente."],
+  "audit-stale": ["Il controllo del server si è fermato", "Quello che vedi è il server com'era all'ultimo controllo. Guarda il timer (systemctl status sentinel-audit.timer) e perché l'ultima esecuzione è fallita (journalctl -u sentinel-audit)."],
+  "audit-uid0-account": ["Un secondo account è root", "Nessuna distribuzione e nessun pacchetto ne crea uno: è il modo classico per tenersi root dopo un'intrusione. Considera il server compromesso, togli l'account e guarda cos'altro è cambiato."],
+  "audit-empty-password": ["Un account non ha password", "Chiunque entra senza scrivere niente. Blocca l'account o dagli una password adesso, poi scopri chi l'ha svuotata."],
+  "audit-new-account": ["È stato aggiunto un account che può entrare", "Chiedi chi l'ha creato. Se la modifica è tua, confermala: sudo xrc-audit accept. Se non è tua, è di qualcun altro: considera il server compromesso."],
+  "audit-new-sudo": ["Un account ora può diventare root", "Chiedi chi gli ha dato i diritti (gruppo sudo, o un file in /etc/sudoers.d). Se la modifica è tua, confermala: sudo xrc-audit accept. Se non è tua, è di qualcun altro: considera il server compromesso."],
+  "audit-new-ssh-key": ["È stata aggiunta una chiave SSH", "Chi ha quella chiave entra senza password, e nessun log di tentativi falliti lo mostrerà mai. Chiedi al titolare dell'account; se nessuno la riconosce, togli la riga dal file. Se la modifica è tua, confermala: sudo xrc-audit accept. Se non è tua, è di qualcun altro: considera il server compromesso."],
+  "audit-ld-preload": ["Una libreria viene caricata in ogni programma", "È così che un rootkit nasconde file, processi e connessioni a tutti gli strumenti del server. Se non l'hai messa tu (pochissimi prodotti ne hanno bisogno), considera il server compromesso e controllalo da un sistema pulito. Se la modifica è tua, confermala: sudo xrc-audit accept. Se non è tua, è di qualcun altro: considera il server compromesso."],
+  "audit-persistence-new": ["Qualcosa di nuovo parte da solo", "Un job pianificato o un servizio è il modo in cui un intruso torna dopo un riavvio. Leggi ogni file: cosa avvia, e chi l'ha messo lì? Se la modifica è tua, confermala: sudo xrc-audit accept. Se non è tua, è di qualcun altro: considera il server compromesso."],
+  "audit-persistence-changed": ["È stato modificato qualcosa che parte da solo", "Una riga aggiunta a un job che esisteva già si nota meno di un file nuovo. Confronta ognuno con quello che ti aspetti che avvii. Se la modifica è tua, confermala: sudo xrc-audit accept. Se non è tua, è di qualcun altro: considera il server compromesso."],
+  "audit-suspicious-process": ["Un programma gira da dove nessun programma dovrebbe stare", "Miner, backdoor e strumenti d'attacco finiscono in /tmp o /dev/shm, o restano solo in memoria, perché lì scrive qualunque account. Guardalo prima di fermarlo (ls -l /proc/<pid>/exe, le sue connessioni), poi scopri come ci è arrivato."],
+  "updates-security-pending": ["Ci sono aggiornamenti di sicurezza da installare", "Una falla è pubblica dal giorno in cui esce la correzione, e gli scanner cercano i server che non l'hanno installata. Installa gli aggiornamenti (sudo apt-get update && sudo apt-get upgrade), poi riavvia i servizi toccati, o il server se lo chiede."],
+  "updates-not-checked": ["Il server non cerca gli aggiornamenti", "Non sa quali correzioni sono uscite, quindi il conto di quelle in attesa dice poco. Scarica gli elenchi (sudo apt-get update) e guarda cosa aspetta. Se ricapita, il timer giornaliero di apt è spento o il server non raggiunge i suoi archivi."],
+  "updates-auto-off": ["Gli aggiornamenti di sicurezza non si installano da soli", "Ogni correzione aspetta che qualcuno entri e la installi. Fai installare al server le correzioni di sicurezza ogni notte (unattended-upgrades): è quello che Debian e Ubuntu fanno di default, e tocca solo l'archivio di sicurezza."],
+  "reboot-required": ["Un aggiornamento aspetta un riavvio", "È stato aggiornato il kernel o una libreria di sistema, ma quello che gira è ancora il vecchio, con le sue falle. Riavvia il server in un'ora tranquilla: fino ad allora la correzione è sul disco, non in memoria."],
+  "firewall-default-allow": ["Il firewall è acceso e lascia entrare tutto", "UFW è attivo, ma accetta ogni connessione che nessuna regola nomina: non protegge niente. Consenti prima quello che deve essere raggiungibile (SSH per primo), poi metti il default su deny: sudo ufw allow OpenSSH && sudo ufw default deny incoming."],
+  "firewall-unused-rules": ["Il firewall lascia aperte porte su cui non ascolta niente", "Una regola rimasta da un servizio che non c'è più è una porta già aperta per il prossimo programma che la prende. Togli quelle che non servono (sudo ufw status numbered, poi sudo ufw delete <numero>)."],
+  "docker-bypasses-firewall": ["Docker apre porte che il firewall non consente", "Docker pubblica una porta con regole sue, che vengono prima di quelle di UFW: è raggiungibile da fuori anche se UFW non la consente. Pubblicala solo sul server (127.0.0.1:8080:80) e metti davanti nginx o la VPN; se deve essere pubblica, scrivilo anche in UFW, così le regole dicono la verità."],
+  "docker-host-access": ["Un container può prendersi il server", "Chi entra in un container privilegiato, o con dentro il socket di Docker o tutto il disco del server, è root sul server: le pareti del container non ci sono più. Tienilo solo per ciò che ne ha davvero bisogno (un agente di monitoraggio), mai per un sito o un'applicazione che risponde a internet."],
+  "docker-group-root": ["Account che diventano root passando da Docker", "Chi può parlare con Docker avvia un container con dentro il disco del server, ed è root senza che nessuno chieda una password. Lascia nel gruppo docker solo chi avrebbe comunque sudo."],
+  "tls-cert-expiring": ["Un certificato sta per scadere", "Quando scade, ogni browser mostra un avviso al posto del sito, e le persone imparano a ignorare gli avvisi. Let's Encrypt rinnova a 30 giorni dalla scadenza: così vicino, il rinnovo non sta funzionando (sudo certbot renew --dry-run dice perché)."],
+  "tls-old-protocols": ["Il server web accetta ancora vecchie versioni di TLS", "SSLv3, TLS 1.0 e 1.1 hanno attacchi noti e nessun browser ne ha più bisogno. Accetta solo TLS 1.2 e 1.3 (ssl_protocols TLSv1.2 TLSv1.3;), poi ricarica nginx."],
+  "connection-tunnel-open": ["Un tunnel di test è ancora aperto accanto al dominio", "Chiudilo: l'agente AI deve usare il dominio del cliente, non l'indirizzo temporaneo del tunnel."],
+};
+const PREFIX = {
+  "guardian-stopped-": ["è installato ma fermo", "Avvialo e controlla perché si è fermato."],
+  "log-unreadable-": ["ha un log che il guardiano non riesce a leggere", "Rendi il log leggibile al gruppo adm, come fa install.sh --with."],
+  "exposed-industrial-": ["Un protocollo industriale è aperto sulla rete", "Mai su internet: raggiungilo solo dalla VPN, dalla rete dell'impianto."],
+  "exposed-ai-": ["Un servizio AI senza password è aperto sulla rete", "Chiunque lo raggiunga usa i modelli e legge i documenti indicizzati. Legalo a 127.0.0.1 (per Ollama: OLLAMA_HOST=127.0.0.1) o mettilo dietro la VPN."],
+  "exposed-service-": ["Un servizio delicato è aperto sulla rete", "Legalo a 127.0.0.1 o alla sola rete interna, o mettilo dietro la VPN."],
+};
+
+// The page's own words. A function takes the values it puts in the sentence.
+const UI = {
+  it: {
+    simulated: "dati simulati", sAttempts: "tentativi", sAddresses: "indirizzi", sBanned: "bannati ora",
+    sWaf: "attacchi web visti dal WAF", sHost: "azioni dentro il server", sBlocks: "blocchi firewall",
+    egress: "Siti e indirizzi bloccati in uscita", egressNone: "Nessun sito o indirizzo malevolo raggiunto dai dispositivi nelle ultime 24 ore.",
+    egBlocked: "bloccato", egSeen: "osservato", egDevice: "dispositivo",
+    adminTitle: "Accessi di amministrazione",
+    adminNote: "Gli indirizzi fidati (TRUSTED_SOURCES): l'ufficio, la VPN di chi amministra. Non sono attaccanti e non vanno sulla mappa; un ban resta un ban.",
+    adminNone: "Nessun accesso dagli indirizzi fidati nel periodo (o nessun indirizzo fidato configurato).",
+    adminLine: (a) => [`${a.sshLogins} accessi SSH`, a.sshFailures ? `${a.sshFailures} falliti` : "", a.firewallBlocks ? `${a.firewallBlocks} blocchi firewall` : "",
+      a.idsAlerts ? `${a.idsAlerts} alert IDS` : "", a.wafAlerts ? `${a.wafAlerts} alert WAF` : "", a.webAuthFailures ? `${a.webAuthFailures} login web rifiutati` : "",
+      a.hostAlerts ? `${a.hostAlerts} alert Falco` : "", a.bans ? `${a.bans} ban` : ""].filter(Boolean).join(" · "),
+    trustedAddr: "un indirizzo fidato", tagAdmin: "sessione di amministrazione", tagMaint: "manutenzione del toolkit", viaAdmin: "in una sessione di amministrazione",
+    toFix: "Da sistemare", reach: "Indirizzo pubblico", guardians: "Guardiani", vpn: "VPN · chi è collegato",
+    improve: "Cosa migliorare", last7: "· ultimi 7 giorni",
+    tabMap: "Mappa", tabFix: "Da sistemare", tabStatus: "Stato server",
+    adviceIntro: "Proposte dei client MCP e consigli del SOC. Le decide una persona sul server con sudo xrc-remediate: la pagina le mostra soltanto, non applica niente da sola.",
+    adviceEmpty: "Nessuna proposta o consiglio.", copyCmd: "Copia comando",
+    stillOpen: "⚠ ancora attivo sul server", archived: "archiviato",
+    flagLogin: "accesso riuscito", flagAi: "inganno AI", flagAgent: "agente AI",
+    readOnly: "Questa pagina legge soltanto: non banna, non blocca e non cambia niente sul server. I comandi suggeriti vanno eseguiti da chi amministra il server. I consigli in «Da sistemare» sono quelli che un analista ha approvato nel processo SOC e inviati qui: il server li mostra soltanto, non li applica.",
+    period: "Periodo", h1: "ultima ora", h24: "ultime 24 ore", h168: "ultima settimana",
+    thSeverity: "Gravità", thAddress: "Indirizzo", thCity: "Città", thType: "Tipo di attacco", thAttempts: "Tentativi",
+    thBlocks: "Blocchi", thBanned: "Bannato", thLast: "Ultimo evento", waiting: "In attesa dei dati…",
+    loginTitle: "Chiave di accesso", loginKey: "chiave API", loginGo: "Entra",
+    lockedTitle: "Accesso riservato", lockedGo: "Accedi",
+    lockedText: "La mappa e gli attacchi ricevuti sono pubblici. I consigli del SOC e lo stato del server sono riservati: servono l'utente e la password della pagina.",
+    loginText: "Questa pagina non è dietro il proxy del server: inserisci la chiave API (X-API-Key). Resta in questa scheda del browser e si cancella alla chiusura.",
+    noKey: "chiave mancante", attempts: (n) => `${n} tentativi`, severity: "gravità", bannedBy: "bannato da fail2ban", yes: "sì",
+    noAttacks: "Nessun attacco nel periodo.",
+    c2: (ip, where, at) => `<b>Server compromesso</b>: il server sta chiamando ${ip} (${where}), un server di controllo di malware, l'ultima volta alle ${at}. Lo ha visto Suricata.`,
+    viaWeb: "con un attacco web", viaSsh: "via SSH", user: (u) => ` (utente ${u})`,
+    inside: (how, ip, user, what, at) => `<b>Dentro il server</b>: entrato ${how} da ${ip}${user}, Falco ha visto ${what}, l'ultima volta alle ${at}.`,
+    field: { path: "nell'indirizzo di una pagina", userAgent: "nello user agent", body: "in un messaggio inviato al sito", user: "come nome utente SSH", command: "in un comando" },
+    agentic: (ip, where, tool, n, at) => `<b>Attacco condotto da un agente AI</b>: ${ip} (${where}) usa <b>${tool}</b>, un programma che affida l'attacco a un'AI: prova da sola quello che trova, in pochi minuti. ${n} ${n === 1 ? "richiesta" : "richieste"}, l'ultima alle ${at}. Il nome è quello che il programma dichiara: guarda nella tabella che cosa ha ottenuto.`,
+    liar: (ip, where, field, at) => `<b>Tentativo di ingannare l'AI</b>: ${ip} (${where}) ha scritto istruzioni per l'assistente ${field}, l'ultima volta alle ${at}. L'assistente le riporta come prova, non le esegue.`,
+    login: (u, ip, where, at, n) => `<b>Accesso sospetto</b>: ${u} è entrato da ${ip} (${where}) alle ${at}` + (n ? `, dopo ${n} tentativi falliti.` : "."),
+    hostLine: (h, place) => `Guardiano di rete · ${h}${place} · sola lettura`,
+    lab: "<b>LABORATORIO</b> · server di prova fatto per essere attaccato: non usarlo per una rete, utenti o un sito veri",
+    copy: "Copia", copied: "Copiato",
+    mcpUrl: "Indirizzo del server MCP (agente AI → MCP)", apiUrl: "Indirizzo API (tool HTTP)",
+    domain: "● Dominio del cliente", stable: "indirizzo stabile",
+    domainNote: "In produzione l'agente AI usa questo dominio, con la chiave X-API-Key impostata all'installazione del toolkit (segreta, non mostrata qui).",
+    noPublic: "Nessun indirizzo pubblico", noPublicNote: "Imposta l'indirizzo pubblico del server: install.sh con PUBLIC_URL=https://… (per esempio https://sentinel.example.com).",
+    signIn: "Accedi con", restartWith: "Ricomincia con", msAccount: "account Microsoft / Entra ID",
+    tunnelOff: "Dev Tunnel non collegato",
+    tunnelOffNote: "Per dare a questo server un indirizzo di test serve un account, qualsiasi: Entra ID (aziendale), Microsoft o GitHub. Microsoft Dev Tunnels, senza costi.",
+    pending: "Accesso in corso", open: (a) => `Apri ${a} e inserisci il codice:`,
+    pendingNote: "Se il browser propone un account già collegato, scegli «Usa un altro account» (o apri il link in una finestra anonima). La pagina si aggiorna da sola a login completato.",
+    askingCode: "Richiesta del codice…", keyLabel: "Chiave X-API-Key (su ogni chiamata)", loadingKey: "… (carico la chiave)",
+    proposeKeyLabel: "Chiave che può anche proporre correzioni (es. Claude Desktop; decide una persona sul server)",
+    online: "● Dev Tunnel online", testAddr: "indirizzo di test, temporaneo", check: "Verifica dall'indirizzo pubblico",
+    restart: "Riavvia", logout: "Esci e cambia account", closed: "Tunnel chiuso", reopen: "Riapri il tunnel", opening: "Apertura del tunnel…",
+    checking: "verifica in corso…", noAnswer: "nessuna risposta", works: (h) => `funziona: risponde ${h}`,
+    never: "mai collegato", ago: (m) => m < 60 ? `${m} min fa` : m < 2880 ? `${Math.round(m / 60)} ore fa` : `${Math.round(m / 1440)} giorni fa`,
+    vpnOff: "La VPN è spenta: nessuno può collegarsi.", vpnNoEndpoint: "Accesa, ma senza indirizzo pubblico: impostalo con xrc-vpn endpoint.",
+    vpnOn: (e, port, n, c) => `Accesa su ${e} (UDP ${port}) · ${n} utenti, ${c} collegati ora · si gestiscono con xrc-vpn sul server.`,
+    from: "da", site: "sede", connected: "collegato",
+    demoUser: "utente di prova del laboratorio · la sua chiave è data apposta all'attaccante",
+    details: "dettagli", nothing: "Niente da segnalare.",
+    fromCheck: (id) => "dal controllo " + id, fromSoc: "inviato dal processo SOC", approvedBy: "approvato da",
+    done: "✓ fatto", markDone: "segna fatto", verified: "✓ verificato: il controllo non lo segnala più",
+    notEffective: "⚠ segnato fatto, ma il controllo lo segnala ancora", adviceCount: (n) => `· proposte e consigli · ${n}`,
+    noExecutor: "Esecutore non installato: esegui i comandi a mano (install.sh --with remediation per averlo).",
+    riskLockout: "può chiudere fuori", riskLow: "rischio basso", reasonLabel: "Motivo di chi propone", proposedBy: "proposto da",
+    kindAction: "azione", kindAdvice: "consiglio", manualCmds: "Comandi da eseguire a mano",
+    st_proposed: "proposta", st_expired: "scaduta", st_rejected: "rifiutata", st_applying: "in corso",
+    st_awaiting: "in attesa di conferma", st_done: "fatta", st_failed: "fallita", st_rolledback: "annullata (ripristinata)",
+    st_undone: "annullata", st_received: "ricevuta", st_verified: "verificata", st_unverified: "non verificata",
+    confirmIn: (m, s) => `conferma entro ${m}:${String(s).padStart(2, "0")}, poi torna indietro da sola`, confirmExpired: "tempo scaduto: torna indietro da sola",
+    updated: (t) => "aggiornato alle " + t, labData: "Dati di laboratorio · indirizzi di documentazione (RFC 5737), posizioni d'esempio",
+    down: (e) => "il server non risponde (" + e + ")",
+    // Livelli di minaccia: decisi da cosa è successo. Le spiegazioni arrivano come codice e numeri (explanation[]): la
+    // frase si fa qui, così cambia con la lingua. Percorsi e account sono testo dell'attaccante, già passati da esc().
+    lvl_dangerous: "pericoloso", lvl_targeted: "mirato", lvl_noise: "rumore",
+    lvlHint_dangerous: "Qualcosa è passato: un attacco con risposta 2xx, un accesso sospetto, attività dentro il server, il server che lo chiama.",
+    lvlHint_targeted: "Ha provato davvero qualcosa su questo server: forza bruta oltre la soglia, exploit verso pagine che esistono, ore di richieste, un ban di fail2ban o di CrowdSec per forza bruta o exploit.",
+    lvlHint_noise: "Scansioni automatiche respinte o senza esito: porte chiuse, pagine che non esistono, pochi tentativi. Nessun accesso.",
+    chipAll: "tutti", chipShown: (n, m) => `${n}, mostrati ${m}`, thLevel: "Livello", thWhy: "Cosa è successo",
+    showNoise: (n) => `mostra il rumore (${n})`,
+    aiTag: "agente AI", aiTagHint: (tool) => tool ? `Attacco condotto da un agente AI: ${tool}` : "Attacco condotto da un agente AI",
+    aiChip: "agenti AI", aiChipHint: "Solo gli indirizzi che usano un programma di attacco guidato da un'AI",
+    aiKey: (n) => `${n} ${n === 1 ? "attacco condotto" : "attacchi condotti"} da un agente AI (rombo viola)`,
+    noiseLine: (n, b) => `Rumore di fondo: ${n} ${n === 1 ? "indirizzo" : "indirizzi"}, ${b} ${b === 1 ? "blocco" : "blocchi"} del firewall, nessuno è passato`,
+    flagCompromisedWhat: (w) => `compromesso: ${w}`, what_c2: "chiama un C2", what_host: "attività nel server",
+    ex_scan_ports: (e) => `ha bussato a porte chiuse: ${e.count} ${e.count === 1 ? "blocco" : "blocchi"} del firewall`,
+    ex_probe_files_not_found: (e) => e.count === 1 ? `ha cercato ${e.path}: non c'è` : `ha cercato file come ${e.path}: ${e.count} richieste, nessuno trovato`,
+    ex_probe_pages: (e) => `${e.count} ${e.count === 1 ? "richiesta" : "richieste"} da scanner, come ${e.path}`,
+    ex_login_rejected: (e) => `${e.count} ${e.count === 1 ? "tentativo" : "tentativi"} di accesso a ${e.where}, ${e.count === 1 ? "respinto" : "respinti"}`,
+    ex_login_bruteforce_rejected: (e) => e.isPath ? `${e.count} richieste a ${e.where}, tutte respinte` : `${e.count} tentativi di accesso ${e.where}, tutti respinti`,
+    ex_login_accepted: (e) => `è entrato come ${e.user}${e.method ? ` (${e.method})` : ""} dopo aver attaccato: da controllare`,
+    ex_exploit_rejected: (e) => e.count === 1 ? "un exploit, respinto" : `${e.count} exploit, tutti respinti`,
+    ex_exploit_path_exists: (e) => `exploit verso ${e.path}, che esiste (risposta ${e.status})`,
+    ex_exploit_succeeded: (e) => `la pagina ${e.path} ha risposto ${e.status} a un attacco`,
+    ex_blacklisted: (e) => `è in una lista nera (${e.source})`,
+    ex_banned: (e) => `bannato da ${e.source}`,
+    ex_repeated: (e) => `è tornato per ${e.minutes >= 120 ? Math.round(e.minutes / 60) + " ore" : e.minutes + " minuti"}: ${e.count} tentativi`,
+    ex_login_after_failures: (e) => `è entrato come ${e.user} dopo ${e.count} tentativi falliti`,
+    ex_login_unexpected_country: (e) => `è entrato come ${e.user} da un Paese inatteso (${e.country})`,
+    ex_host_activity: (e) => `dopo essere entrato ha fatto ${e.count} ${e.count === 1 ? "azione" : "azioni"} dentro il server`,
+    ex_c2: () => "il server lo chiama: è un controllore di malware (C2)",
+    ex_prompt_injection: (e) => `ha scritto istruzioni per l'AI (${e.count})`,
+    ex_agentic_framework: (e) => `attacco condotto da un agente AI: ${e.source} (${e.count} ${e.count === 1 ? "richiesta" : "richieste"})`,
+    ex_prompt_injection_delivered: () => "istruzioni per un'AI consegnate al sito, che ha risposto 2xx",
+    ex_campaign: (e) => `parte di una campagna sull'account ${e.user}`,
+    ex_ids: (e) => `${e.count} alert di Suricata`,
+    ex_waf_alerts: (e) => `${e.count} ${e.count === 1 ? "richiesta segnalata" : "richieste segnalate"} dal WAF`,
+    ex_flood: (e) => `${e.count} richieste oltre il limite`,
+    ex_ics_commands: (e) => `comandi a un protocollo industriale (${e.count})`,
+    ex_other: (e) => `${e.count} eventi`,
+    // Chi c'è dietro: proprietario della rete, attori, indagine su un indirizzo.
+    tvIps: "indirizzi", tvActors: "attori",
+    dataFrom: (d) => `dati disponibili dal ${d}: prima i log non ci sono`,
+    kind_cloud: "cloud", kind_hosting: "hosting", kind_research: "ricerca", kind_isp: "operatore",
+    kindHint_cloud: "Un server noleggiato a ore su un grande cloud: il provider sa chi è il cliente.",
+    kindHint_hosting: "Un server noleggiato presso un hosting: il provider sa chi è il cliente; alcuni tollerano gli abusi.",
+    kindHint_research: "Una rete di ricerca o un servizio che misura internet: scansiona tutti, non cerca te.",
+    kindHint_isp: "Una linea di un operatore (casa, mobile, azienda): spesso un dispositivo infetto, l'indirizzo può cambiare.",
+    thActor: "Attore", thNetworks: "Reti", thAddresses: "Indirizzi", thTraits: "Tracce in comune",
+    sameTool: "stesso strumento da più indirizzi", noActors: "Nessun attore nel periodo: indirizzi isolati di rumore.",
+    unknownOwner: "proprietario sconosciuto",
+    invOpen: "Indaga", invTitle: "Indagine su", invLoading: "Raccolgo i dati: log, registro, reputazione…",
+    invLogin: "L'indagine è nelle informazioni riservate: serve l'utente e la password della pagina.",
+    invError: (e) => `Indagine non riuscita (${e})`, invClose: "Chiudi",
+    invWho: "Chi è", invWhere: "Dove", invOwner: "Proprietario della rete", invNetwork: "Blocco di indirizzi", invRdns: "Nome (DNS inverso)",
+    invRegistry: "Registro (RDAP)", invRegistrant: "Intestatario", invAbuse: "Contatto abuse", invNetName: "Nome della rete",
+    invActor: "Con chi", invActorLine: (n, o) => `${n} ${n === 1 ? "indirizzo" : "indirizzi"} della stessa rete (${o}) nel periodo`,
+    invWhat: "Cosa ha fatto", invReputation: "Cosa ne sanno gli altri",
+    invNoReputation: "Nessun servizio di reputazione configurato (chiavi INVESTIGATION_* nel .env).",
+    actTitle: "Azioni degli agenti", actCount: (n) => `· ${n}`,
+    actIntro: () => `Quello che gli agenti esterni (MCP, REST, A2A) hanno chiesto dopo un'indagine. Protezione sempre al massimo: da soli conservano le prove e bloccano un singolo attaccante vero (fino a 7 giorni); blocco di rete e segnalazioni le decide una persona con sudo xrc-actions approve. Per fermare tutto: sudo xrc-actions off --undo-all.`,
+    actSwitchedOff: "Spente a mano con xrc-actions off.", actNoExecutor: "L'esecutore delle azioni non è installato su questo server (rilancia install.sh).",
+    act_keep_evidence: "Conservare le prove", act_block_address: "Bloccare l'indirizzo", act_unblock: "Sbloccare l'indirizzo",
+    act_block_network: "Bloccare la rete dell'hosting", act_report_abuse: "Segnalare all'abuse del provider", act_report_abuseipdb: "Segnalare ad AbuseIPDB",
+    actByAgent: "decide l'agente", actByPerson: "decide una persona", actNotNow: "non possibile ora",
+    ast_queued: "in coda", ast_awaiting_approval: "attende una persona", ast_approved: "approvata", ast_rejected: "rifiutata",
+    ast_applied: "applicata", ast_refused: "rifiutata dall'esecutore", ast_failed: "fallita", ast_undone: "annullata",
+    ast_expired: "scaduta", ast_sent: "inviata", actAgentNote: "Motivo dell'agente (testo non verificato)",
+    actKey: (k, s) => `chiave ${k} · ${s}`, actUntil: (d) => `fino al ${d}`, invActions: "Cosa può chiedere un agente",
+    invSteps: "Cosa fare", invAbuseDraft: "Bozza per l'abuse del provider (in inglese: da completare e inviare a mano)",
+    invEvidence: "Prove", invEvidenceLine: (n, m, h) => `${n} righe di ${m} eventi · SHA-256 ${h}`, invDownload: "Scarica le prove",
+    invCopy: "Copia", invNotes: "Note", invPlaceNote: "La posizione è quella della rete (spesso il datacenter), non della persona.",
+    invPeriod: (d) => `periodo: ${d}`,
+    verdict_trusted: () => "È uno degli indirizzi degli amministratori: non è un attaccante.",
+    verdict_not_public: () => "Non viene da internet: è un indirizzo della rete locale o riservato. Va cercato il dispositivo in rete.",
+    verdict_research_scanner: (o) => `Rete di ricerca o servizio che misura internet (${o}): scansiona tutti, non cerca questo server.`,
+    verdict_cloud_customer: (o) => `Server noleggiato a ore su ${o}. Chi l'ha noleggiato non si vede da qui: il provider conosce il cliente e risponde alle segnalazioni di abuso; solo un'autorità può chiedergli chi è.`,
+    verdict_hosting_customer: (o) => `Server noleggiato presso l'hosting ${o}. Il provider conosce il cliente; se la rete torna più volte, bloccarla è ragionevole.`,
+    verdict_isp_subscriber: (o) => `Linea dell'operatore ${o} (casa, mobile o azienda): quasi sempre un dispositivo infetto in una botnet, raramente la persona stessa. Solo un'autorità può chiedere all'operatore chi la usava.`,
+    verdict_unknown_owner: () => "Il proprietario della rete non è noto (manca il database dei proprietari, o la rete non è annunciata).",
+    confidence: (c) => ({ low: "certezza bassa", medium: "certezza media", high: "certezza alta" })[c] || c,
+    step_nothing: "Niente da fare: è stato respinto come tanti altri.",
+    step_report_abuse: (to) => `Segnala all'abuse del proprietario della rete (${to}) con la bozza e le prove: il provider può fermare il suo cliente.`,
+    step_block_address: "Blocca questo indirizzo (serve il bouncer di CrowdSec acceso). Il blocco scade da solo; si toglie con xrc-crowdsec unblock.",
+    step_block_network: "Blocca l'intera rete dell'hosting per una settimana: l'attacco arriva da più indirizzi della stessa rete (serve il bouncer di CrowdSec acceso).",
+    step_keep_evidence: "Conserva le prove: scarica l'estratto (con il suo SHA-256) e tieni i log originali del periodo, senza modificarli.",
+    step_file_complaint: "Qualcosa è passato: denuncia alla Polizia Postale (commissariatodips.it) con le prove. Se l'azienda è soggetta a NIS2, valuta la preallerta a CSIRT Italia (csirt.gov.it) entro 24 ore.",
+    step_enable_reputation: "Facoltativo: inserisci nel .env la chiave gratuita di CrowdSec CTI, AbuseIPDB o GreyNoise per sapere se altri hanno visto questo indirizzo.",
+    stepCmd: "Da lanciare sul server via SSH (la pagina non lo esegue):",
+  },
+  en: {
+    simulated: "simulated data", sAttempts: "attempts", sAddresses: "addresses", sBanned: "banned now",
+    sWaf: "web attacks seen by the WAF", sHost: "actions inside the host", sBlocks: "firewall blocks",
+    egress: "Sites and addresses blocked on the way out", egressNone: "No malicious site or address reached by devices in the last 24 hours.",
+    egBlocked: "blocked", egSeen: "seen", egDevice: "device",
+    adminTitle: "Administration access",
+    adminNote: "The trusted addresses (TRUSTED_SOURCES): the office, the administrators' VPN. They are not attackers and not on the map; a ban is still a ban.",
+    adminNone: "No access from the trusted addresses in the period (or no trusted address configured).",
+    adminLine: (a) => [`${a.sshLogins} SSH logins`, a.sshFailures ? `${a.sshFailures} failed` : "", a.firewallBlocks ? `${a.firewallBlocks} firewall blocks` : "",
+      a.idsAlerts ? `${a.idsAlerts} IDS alerts` : "", a.wafAlerts ? `${a.wafAlerts} WAF alerts` : "", a.webAuthFailures ? `${a.webAuthFailures} web logins refused` : "",
+      a.hostAlerts ? `${a.hostAlerts} Falco alerts` : "", a.bans ? `${a.bans} bans` : ""].filter(Boolean).join(" · "),
+    trustedAddr: "a trusted address", tagAdmin: "administration session", tagMaint: "toolkit maintenance", viaAdmin: "in an administration session",
+    toFix: "To fix", reach: "Public address", guardians: "Guardians", vpn: "VPN · who is connected",
+    improve: "What to improve", last7: "· last 7 days",
+    tabMap: "Map", tabFix: "To fix", tabStatus: "Host status",
+    adviceIntro: "Proposals from MCP clients and advice from the SOC. A person decides them on the server with sudo xrc-remediate: the page only shows them, it applies nothing by itself.",
+    adviceEmpty: "No proposals or advice.", copyCmd: "Copy command",
+    stillOpen: "⚠ still active on the host", archived: "archived",
+    flagLogin: "login succeeded", flagAi: "AI trick", flagAgent: "AI agent",
+    readOnly: "This page only reads: it does not ban, block or change anything on the host. The suggested commands are for whoever runs the host. The advice under «To fix» is what an analyst approved in the SOC process and sent here: the host only shows it, it never applies it.",
+    period: "Period", h1: "last hour", h24: "last 24 hours", h168: "last week",
+    thSeverity: "Severity", thAddress: "Address", thCity: "City", thType: "Attack type", thAttempts: "Attempts",
+    thBlocks: "Blocks", thBanned: "Banned", thLast: "Last event", waiting: "Waiting for data…",
+    loginTitle: "Access key", loginKey: "API key", loginGo: "Enter",
+    lockedTitle: "Reserved access", lockedGo: "Log in",
+    lockedText: "The map and the attacks received are public. The SOC advice and the host status are reserved: they need the page's user and password.",
+    loginText: "This page is not behind the host's proxy: enter the API key (X-API-Key). It stays in this browser tab and is cleared when you close it.",
+    noKey: "missing key", attempts: (n) => `${n} attempts`, severity: "severity", bannedBy: "banned by fail2ban", yes: "yes",
+    noAttacks: "No attacks in the period.",
+    c2: (ip, where, at) => `<b>Host compromised</b>: the host is calling ${ip} (${where}), a malware control server, last at ${at}. Suricata saw it.`,
+    viaWeb: "through a web attack", viaSsh: "over SSH", user: (u) => ` (user ${u})`,
+    inside: (how, ip, user, what, at) => `<b>Inside the host</b>: got in ${how} from ${ip}${user}, Falco saw ${what}, last at ${at}.`,
+    field: { path: "in a page address", userAgent: "in the user agent", body: "in a message sent to the site", user: "as an SSH user name", command: "in a command" },
+    agentic: (ip, where, tool, n, at) => `<b>Attack run by an AI agent</b>: ${ip} (${where}) uses <b>${tool}</b>, a program that hands the attack to an AI: it tries what it finds on its own, within minutes. ${n} ${n === 1 ? "request" : "requests"}, last at ${at}. The name is the one the program declares: see in the table what it obtained.`,
+    liar: (ip, where, field, at) => `<b>Attempt to trick the AI</b>: ${ip} (${where}) wrote instructions for the assistant ${field}, last at ${at}. The assistant reports them as evidence, it does not follow them.`,
+    login: (u, ip, where, at, n) => `<b>Suspicious login</b>: ${u} logged in from ${ip} (${where}) at ${at}` + (n ? `, after ${n} failed attempts.` : "."),
+    hostLine: (h, place) => `Network guardian · ${h}${place} · read only`,
+    lab: "<b>LAB</b> · a test server built to be attacked: do not use it for a real network, real users or a real site",
+    copy: "Copy", copied: "Copied",
+    mcpUrl: "MCP server address (AI agent → MCP)", apiUrl: "API address (HTTP tools)",
+    domain: "● Customer's domain", stable: "stable address",
+    domainNote: "In production the AI agent uses this domain, with the X-API-Key set when the toolkit was installed (secret, not shown here).",
+    noPublic: "No public address", noPublicNote: "Set the server's public address: install.sh with PUBLIC_URL=https://… (for example https://sentinel.example.com).",
+    signIn: "Sign in with", restartWith: "Start again with", msAccount: "Microsoft / Entra ID account",
+    tunnelOff: "Dev Tunnel not connected",
+    tunnelOffNote: "To give this host a test address you need an account, any of them: Entra ID (work), Microsoft or GitHub. Microsoft Dev Tunnels, free of charge.",
+    pending: "Signing in", open: (a) => `Open ${a} and enter the code:`,
+    pendingNote: "If the browser offers an account already signed in, choose «Use another account» (or open the link in a private window). The page updates by itself once the sign-in is done.",
+    askingCode: "Asking for the code…", keyLabel: "X-API-Key (on every call)", loadingKey: "… (loading the key)",
+    proposeKeyLabel: "Key that may also propose fixes (e.g. Claude Desktop; a person on the server decides)",
+    online: "● Dev Tunnel online", testAddr: "test address, temporary", check: "Check from the public address",
+    restart: "Restart", logout: "Sign out and switch account", closed: "Tunnel closed", reopen: "Reopen the tunnel", opening: "Opening the tunnel…",
+    checking: "checking…", noAnswer: "no answer", works: (h) => `works: ${h} answers`,
+    never: "never connected", ago: (m) => m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`,
+    vpnOff: "The VPN is off: nobody can connect.", vpnNoEndpoint: "On, but with no public address: set it with xrc-vpn endpoint.",
+    vpnOn: (e, port, n, c) => `On at ${e} (UDP ${port}) · ${n} users, ${c} connected now · managed with xrc-vpn on the host.`,
+    from: "from", site: "site", connected: "connected",
+    demoUser: "the lab's test user · its key is given to the attacker on purpose",
+    details: "details", nothing: "Nothing to report.",
+    fromCheck: (id) => "from the check " + id, fromSoc: "sent by the SOC process", approvedBy: "approved by",
+    done: "✓ done", markDone: "mark done", verified: "✓ verified: the check no longer reports it",
+    notEffective: "⚠ marked done, but the check still reports it", adviceCount: (n) => `· proposals and advice · ${n}`,
+    noExecutor: "Executor not installed: run the commands by hand (install.sh --with remediation to get it).",
+    riskLockout: "may lock you out", riskLow: "low risk", reasonLabel: "Reason from the proposer", proposedBy: "proposed by",
+    kindAction: "action", kindAdvice: "advice", manualCmds: "Commands to run by hand",
+    st_proposed: "proposed", st_expired: "expired", st_rejected: "rejected", st_applying: "in progress",
+    st_awaiting: "awaiting confirmation", st_done: "done", st_failed: "failed", st_rolledback: "rolled back",
+    st_undone: "undone", st_received: "received", st_verified: "verified", st_unverified: "not verified",
+    confirmIn: (m, s) => `confirm within ${m}:${String(s).padStart(2, "0")}, then it reverts by itself`, confirmExpired: "time is up: it reverts by itself",
+    updated: (t) => "updated at " + t, labData: "Lab data · documentation addresses (RFC 5737), example locations",
+    down: (e) => "the server does not answer (" + e + ")",
+    lvl_dangerous: "dangerous", lvl_targeted: "targeted", lvl_noise: "noise",
+    lvlHint_dangerous: "Something got through: an attack answered 2xx, a suspicious login, activity inside the host, the host calling it.",
+    lvlHint_targeted: "It really worked on this host: brute force over the threshold, exploits against pages that exist, hours of requests, a fail2ban ban or a CrowdSec one for brute force or an exploit.",
+    lvlHint_noise: "Automatic scans refused or with no result: closed ports, pages that do not exist, a few tries. No access.",
+    chipAll: "all", chipShown: (n, m) => `${n}, showing ${m}`, thLevel: "Level", thWhy: "What happened",
+    showNoise: (n) => `show noise (${n})`,
+    aiTag: "AI agent", aiTagHint: (tool) => tool ? `Attack run by an AI agent: ${tool}` : "Attack run by an AI agent",
+    aiChip: "AI agents", aiChipHint: "Only the addresses that use an attack program driven by an AI",
+    aiKey: (n) => `${n} ${n === 1 ? "attack" : "attacks"} run by an AI agent (violet diamond)`,
+    noiseLine: (n, b) => `Background noise: ${n} ${n === 1 ? "address" : "addresses"}, ${b} firewall ${b === 1 ? "block" : "blocks"}, none got through`,
+    flagCompromisedWhat: (w) => `compromised: ${w}`, what_c2: "calls a C2", what_host: "activity inside",
+    ex_scan_ports: (e) => `knocked on closed ports: ${e.count} firewall ${e.count === 1 ? "block" : "blocks"}`,
+    ex_probe_files_not_found: (e) => e.count === 1 ? `looked for ${e.path}: not there` : `looked for files like ${e.path}: ${e.count} requests, none found`,
+    ex_probe_pages: (e) => `${e.count} scanner ${e.count === 1 ? "request" : "requests"}, such as ${e.path}`,
+    ex_login_rejected: (e) => `${e.count} login ${e.count === 1 ? "try" : "tries"} on ${e.where}, refused`,
+    ex_login_bruteforce_rejected: (e) => e.isPath ? `${e.count} requests to ${e.where}, all refused` : `${e.count} ${e.where} login attempts, all rejected`,
+    ex_login_accepted: (e) => `logged in as ${e.user}${e.method ? ` (${e.method})` : ""} after attacking: check it`,
+    ex_exploit_rejected: (e) => e.count === 1 ? "one exploit, refused" : `${e.count} exploits, all refused`,
+    ex_exploit_path_exists: (e) => `exploit against ${e.path}, which exists (answer ${e.status})`,
+    ex_exploit_succeeded: (e) => `the page ${e.path} answered ${e.status} to an attack`,
+    ex_blacklisted: (e) => `on a blacklist (${e.source})`,
+    ex_banned: (e) => `banned by ${e.source}`,
+    ex_repeated: (e) => `kept coming back for ${e.minutes >= 120 ? Math.round(e.minutes / 60) + " hours" : e.minutes + " minutes"}: ${e.count} tries`,
+    ex_login_after_failures: (e) => `logged in as ${e.user} after ${e.count} failed tries`,
+    ex_login_unexpected_country: (e) => `logged in as ${e.user} from an unexpected country (${e.country})`,
+    ex_host_activity: (e) => `once in, did ${e.count} ${e.count === 1 ? "thing" : "things"} inside the host`,
+    ex_c2: () => "the host calls it: a malware controller (C2)",
+    ex_prompt_injection: (e) => `wrote instructions for the AI (${e.count})`,
+    ex_agentic_framework: (e) => `attack run by an AI agent: ${e.source} (${e.count} ${e.count === 1 ? "request" : "requests"})`,
+    ex_prompt_injection_delivered: () => "instructions for an AI delivered to the site, which answered 2xx",
+    ex_campaign: (e) => `part of a campaign on the account ${e.user}`,
+    ex_ids: (e) => `${e.count} Suricata ${e.count === 1 ? "alert" : "alerts"}`,
+    ex_waf_alerts: (e) => `${e.count} ${e.count === 1 ? "request" : "requests"} flagged by the WAF`,
+    ex_flood: (e) => `${e.count} requests over the limit`,
+    ex_ics_commands: (e) => `commands to an industrial protocol (${e.count})`,
+    ex_other: (e) => `${e.count} events`,
+    tvIps: "addresses", tvActors: "actors",
+    dataFrom: (d) => `data available from ${d}: no logs before that`,
+    kind_cloud: "cloud", kind_hosting: "hosting", kind_research: "research", kind_isp: "provider",
+    kindHint_cloud: "A server rented by the hour on a big cloud: the provider knows its customer.",
+    kindHint_hosting: "A server rented at a hosting provider: it knows its customer; some tolerate abuse.",
+    kindHint_research: "A research network or an internet-measurement service: it scans everyone, it is not after you.",
+    kindHint_isp: "A line of an access provider (home, mobile, business): often an infected device; the address may change.",
+    thActor: "Actor", thNetworks: "Networks", thAddresses: "Addresses", thTraits: "Shared traits",
+    sameTool: "same tool from several addresses", noActors: "No actor in the period: only isolated noise.",
+    unknownOwner: "unknown owner",
+    invOpen: "Investigate", invTitle: "Investigation of", invLoading: "Gathering the data: logs, registry, reputation…",
+    invLogin: "The investigation is among the protected information: the page's user and password are needed.",
+    invError: (e) => `Investigation failed (${e})`, invClose: "Close",
+    invWho: "Who", invWhere: "Where", invOwner: "Network owner", invNetwork: "Address block", invRdns: "Name (reverse DNS)",
+    invRegistry: "Registry (RDAP)", invRegistrant: "Registrant", invAbuse: "Abuse contact", invNetName: "Network name",
+    invActor: "With whom", invActorLine: (n, o) => `${n} ${n === 1 ? "address" : "addresses"} of the same network (${o}) in the period`,
+    invWhat: "What it did", invReputation: "What others know",
+    invNoReputation: "No reputation service configured (INVESTIGATION_* keys in the .env).",
+    actTitle: "Agents' actions", actCount: (n) => `· ${n}`,
+    actIntro: () => `What external agents (MCP, REST, A2A) asked for after an investigation. Always the highest protection: alone they keep evidence and ban one real attacker (up to 7 days); network bans and reports are decided by a person with sudo xrc-actions approve. To stop everything: sudo xrc-actions off --undo-all.`,
+    actSwitchedOff: "Switched off by hand with xrc-actions off.", actNoExecutor: "The actions' executor is not installed on this server (run install.sh again).",
+    act_keep_evidence: "Keep the evidence", act_block_address: "Block the address", act_unblock: "Unblock the address",
+    act_block_network: "Block the hosting network", act_report_abuse: "Report to the provider's abuse desk", act_report_abuseipdb: "Report to AbuseIPDB",
+    actByAgent: "the agent decides", actByPerson: "a person decides", actNotNow: "not possible now",
+    ast_queued: "queued", ast_awaiting_approval: "waiting for a person", ast_approved: "approved", ast_rejected: "rejected",
+    ast_applied: "applied", ast_refused: "refused by the executor", ast_failed: "failed", ast_undone: "undone",
+    ast_expired: "expired", ast_sent: "sent", actAgentNote: "The agent's reason (unverified text)",
+    actKey: (k, s) => `key ${k} · ${s}`, actUntil: (d) => `until ${d}`, invActions: "What an agent may ask",
+    invSteps: "What to do", invAbuseDraft: "Draft for the provider's abuse desk (complete it and send it yourself)",
+    invEvidence: "Evidence", invEvidenceLine: (n, m, h) => `${n} lines of ${m} events · SHA-256 ${h}`, invDownload: "Download the evidence",
+    invCopy: "Copy", invNotes: "Notes", invPlaceNote: "The place is the network's (often the datacenter), not the person's.",
+    invPeriod: (d) => `period: ${d}`,
+    verdict_trusted: () => "One of the administrators' own addresses: not an attacker.",
+    verdict_not_public: () => "It does not come from the internet: a local or reserved address. Look for the device on the network.",
+    verdict_research_scanner: (o) => `A research network or internet-measurement service (${o}): it scans everyone, it is not after this server.`,
+    verdict_cloud_customer: (o) => `A server rented by the hour on ${o}. Whoever rented it cannot be seen from here: the provider knows its customer and acts on abuse reports; only an authority can ask it who it is.`,
+    verdict_hosting_customer: (o) => `A server rented at the hosting provider ${o}. The provider knows its customer; if the network keeps coming back, blocking it is reasonable.`,
+    verdict_isp_subscriber: (o) => `A line of the access provider ${o} (home, mobile or business): almost always an infected device in a botnet, rarely the person themselves. Only an authority can ask the provider who used it.`,
+    verdict_unknown_owner: () => "The network's owner is not known (no owner database, or the network is not announced).",
+    confidence: (c) => ({ low: "low confidence", medium: "medium confidence", high: "high confidence" })[c] || c,
+    step_nothing: "Nothing to do: refused like many others.",
+    step_report_abuse: (to) => `Report it to the network owner's abuse desk (${to}) with the draft and the evidence: the provider can stop its customer.`,
+    step_block_address: "Block this address (CrowdSec's bouncer must be on). The block expires by itself; xrc-crowdsec unblock removes it.",
+    step_block_network: "Block the hosting network for a week: the attack comes from several addresses of the same network (CrowdSec's bouncer must be on).",
+    step_keep_evidence: "Keep the evidence: download the extract (with its SHA-256) and keep the original logs of the period, unchanged.",
+    step_file_complaint: "Something got through: file a complaint with the Polizia Postale (commissariatodips.it) with the evidence. Under NIS2, evaluate the early warning to CSIRT Italia (csirt.gov.it) within 24 hours.",
+    step_enable_reputation: "Optional: put the free key of CrowdSec CTI, AbuseIPDB or GreyNoise in the .env to know whether others saw this address.",
+    stepCmd: "To run on the server over SSH (the page does not run it):",
+  },
+};
+const t = (k, ...a) => { const v = pick(UI)[k] ?? UI.it[k]; return typeof v === "function" ? v(...a) : v; };
+
+const $ = (id) => document.getElementById(id);
+if (new URLSearchParams(location.search).get("view") === "map") document.body.classList.add("map-only");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const time = (iso) => iso ? new Date(iso).toLocaleString(LOCALE(), { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "";
+const types = (list) => (list || []).map(x => pick(TYPES_)[x] || x).join(", ");
+const sev = (s) => pick(SEVERITY_)[s] || s;
+
+// Threat levels. Only the three names the server sends become a class or a key; anything else is noise.
+const LEVELS = ["dangerous", "targeted", "noise"];
+const levelOf = (x) => LEVELS.includes(x?.level) ? x.level : "noise";
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const levelColor = (l) => cssVar(l === "dangerous" ? "--critical" : l === "targeted" ? "--high" : "--low") || "#8b98a5";
+// An address that used an AI attack framework (AiAgentAttack): marked apart on the map and in the table. The framework's
+// name is the server's own, from the explanation when it is among the two facts sent.
+const isAiAgent = (x) => (x?.attackTypes || []).includes("AiAgentAttack");
+const aiTool = (r) => ((r?.explanation || []).find(e => e.code === "agentic-framework") || {}).source || "";
+const aiTag = (r) => `<span class="tag-ai" title="${esc(t("aiTagHint", aiTool(r)))}">${esc(t("aiTag"))}</span>`;
+const levelBadge = (l) => `<span class="lvl lvl-${l}" title="${esc(t("lvlHint_" + l))}">${esc(t("lvl_" + l))}</span>`;
+const short = (v, n = 48) => { const x = String(v ?? ""); return x.length > n ? x.slice(0, n - 1) + "…" : x; };
+const SOURCES = { crowdsec: "CrowdSec", ids: "Suricata", fail2ban: "fail2ban" };
+// The explanation of a row in the reader's language, from the facts the server sent (code, numbers, path). The path and
+// the account are the attacker's text: escaped here, before they go into the sentence.
+function explain(r) {
+  return (r.explanation || []).map(e => {
+    const key = "ex_" + String(e.code || "").replace(/-/g, "_");
+    if (!(key in UI.it)) return esc(e.code);
+    const path = e.path ? `<code>${esc(short(e.path))}</code>` : "";
+    const service = { ssh: "SSH", web: "web", mail: "mail" }[e.service] || esc(e.service || "");
+    return t(key, { count: Number(e.count) || 0, status: Number(e.status) || "", minutes: Number(e.minutes) || 0, path,
+      where: path || service, isPath: !!path, method: esc(e.method || ""), user: esc(e.user || ""), country: esc(e.country || ""), source: SOURCES[e.source] || esc(e.source || "") });
+  }).join("; ");
+}
+// The noise on the map: hidden by default, the choice remembered in this browser.
+let showNoise = false;
+try { showNoise = localStorage.getItem("xrc-show-noise") === "1"; } catch { }
+let tableLevel = "all";
+
+// Behind the package's nginx the key is added by the proxy; opened directly, the page asks for it once per tab.
+// The same nginx serves the Mappa tab to anyone and asks a user and password (HTTP Basic: the browser's own dialog, the
+// page never sees them) for what the other two tabs read. `guard` says where that login stands: idle (not asked yet: the
+// map never asks), open (given, or not needed), denied (refused or cancelled: asked again only on «Accedi» or a tab click).
+const LOGIN = Symbol("login");
+let guard = "idle";
+let key = null;
+try { key = sessionStorage.getItem("xrc-key"); } catch { }
+async function api(route) {
+  const r = await fetch("api/" + route, { headers: key ? { "X-API-Key": key } : {} });
+  if (r.status === 401 && /^basic/i.test(r.headers.get("WWW-Authenticate") || "")) throw LOGIN;
+  if (r.status === 401) { $("login").classList.add("on"); throw t("noKey"); }
+  if (!r.ok) throw r.status;
+  return r.json();
+}
+$("login-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  key = $("key").value.trim();
+  try { sessionStorage.setItem("xrc-key", key); } catch { }
+  $("login").classList.remove("on");
+  refresh(); refreshSite(); refreshGuard(!document.body.classList.contains("page-mappa"));
+});
+
+const map = L.map("map", { worldCopyJump: true, minZoom: 2, maxZoom: 7 }).setView([35, 25], 2);
+map.attributionControl.setPrefix("");
+// Offline basemap: country outlines bundled with the package (vendor/world.geo.json). No external tiles, so the map
+// works on a server with no internet or blocked egress, and does not depend on OpenStreetMap's tile policy.
+fetch("vendor/world.geo.json").then(r => r.json()).then(geo => {
+  L.geoJSON(geo, { interactive: false, renderer: L.canvas(),
+    style: { fillColor: "#1a232d", fillOpacity: 1, color: "#2e3c49", weight: 0.6 },
+    attribution: "Confini e città © Natural Earth" }).addTo(map);
+}).catch(() => {});
+// Major world cities as faint labels (bundled, offline): the map has names even where there are no attacks.
+const cityLabels = L.layerGroup().addTo(map);
+fetch("vendor/world.cities.json").then(r => r.json()).then(cities => {
+  for (const [name, lat, lon] of cities)
+    L.marker([lat, lon], { interactive: false, keyboard: false,
+      icon: L.divIcon({ className: "", iconSize: [0, 0], html: `<div class="city-bg">· ${name}</div>` }) }).addTo(cityLabels);
+}).catch(() => {});
+const layer = L.layerGroup().addTo(map);
+// Top right of the map: the noise toggle and the noise in one line. Public tab, protected tabs and wall mode alike.
+const levelCtl = L.control({ position: "topright" });
+levelCtl.onAdd = () => {
+  const d = L.DomUtil.create("div", "map-ctl");
+  L.DomEvent.disableClickPropagation(d);
+  d.innerHTML = `<label><input type="checkbox" id="show-noise"> <span id="show-noise-label"></span></label><div class="muted" id="noise-line"></div><div class="muted" id="ai-line" hidden><i class="key-ai"></i><span id="ai-line-text"></span></div>`;
+  return d;
+};
+levelCtl.addTo(map);
+$("show-noise").checked = showNoise;
+$("show-noise").addEventListener("change", (e) => {
+  showNoise = e.target.checked;
+  try { localStorage.setItem("xrc-show-noise", showNoise ? "1" : "0"); } catch { }
+  if (last.summary) drawMap(last.summary, last.bannedIps);
+});
+let target = null, targetMarker = null;
+const seen = new Set();
+let firstLoad = true, framed = false;
+
+function arc(from, to) {
+  const [lat1, lon1] = from, [lat2, lon2] = to, points = [];
+  const mx = (lat1 + lat2) / 2 + (lon2 - lon1) * 0.15, my = (lon1 + lon2) / 2 - (lat2 - lat1) * 0.15;
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24, a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, c = t * t;
+    points.push([a * lat1 + b * mx + c * lat2, a * lon1 + b * my + c * lon2]);
+  }
+  return points;
+}
+
+function drawMap(summary, bannedIps) {
+  layer.clearLayers();
+  const fresh = [];
+  const all = summary.mapPoints || [];
+  // Dangerous and targeted always; the noise only when asked, as small grey dots with no line and no label.
+  const points = all.filter(p => showNoise || levelOf(p) !== "noise")
+    .sort((a, b) => LEVELS.indexOf(levelOf(b)) - LEVELS.indexOf(levelOf(a)));
+  const reports = new Map((summary.topAttackers || []).map(r => [r.ip, r]));
+  for (const p of points) {
+    const lv = levelOf(p), noise = lv === "noise";
+    const color = levelColor(lv), ai = isAiAgent(p), aiColor = cssVar("--ai") || "#b18cff";
+    const size = noise ? 6 : Math.min(26, 10 + Math.log2(1 + p.attempts) * 2.5);
+    if (target && !noise) L.polyline(arc([p.latitude, p.longitude], target), { color: ai ? aiColor : color, weight: lv === "dangerous" ? 2 : 1.5, opacity: .6, dashArray: lv === "dangerous" ? null : "4 4" }).addTo(layer);
+    const isNew = !noise && !firstLoad && !seen.has(p.ip);
+    if (isNew) fresh.push(p);
+    seen.add(p.ip);
+    const icon = L.divIcon({ className: "", iconSize: [size, size],
+      html: `<div class="dot${isNew ? " new" : ""}${ai ? " ai" : ""}" style="width:${size}px;height:${size}px;background:${color};color:${color}${noise ? ";border-width:1px" : ""}"></div>` });
+    const why = reports.has(p.ip) ? explain(reports.get(p.ip)) : "";
+    const m = L.marker([p.latitude, p.longitude], { icon, zIndexOffset: noise ? -1000 : lv === "dangerous" ? 1000 : 0 }).addTo(layer).bindPopup(
+      `<b>${esc(p.ip)}</b> ${levelBadge(lv)}${ai ? aiTag(reports.get(p.ip)) : ""}<br>${esc(p.city)}, ${esc(p.country)}<br>${esc(types(p.attackTypes))}<br>` +
+      (why ? `${why}<br>` : "") +
+      `${t("attempts", p.attempts)} · ${t("severity")} ${esc(sev(p.severity))}${bannedIps.has(p.ip) ? "<br><b>" + t("bannedBy") + "</b>" : ""}`);
+    if (p.city && !noise) m.bindTooltip(`<span class="city-atk" style="color:${ai ? aiColor : color}">${ai ? esc(t("aiTag")) + " · " : ""}${esc(p.city)}</span>`,
+      { permanent: true, direction: "top", offset: [0, -size / 2], className: "city-atk-tt" });
+  }
+  const byLevel = summary.byLevel || { noise: all.filter(p => levelOf(p) === "noise").length };
+  const ns = summary.noiseSummary;
+  $("show-noise-label").textContent = t("showNoise", byLevel.noise ?? 0);
+  $("noise-line").textContent = ns && ns.addresses ? t("noiseLine", ns.addresses, ns.firewallBlocks) : "";
+  const agents = all.filter(isAiAgent).length;
+  $("ai-line").hidden = agents === 0;
+  $("ai-line-text").textContent = t("aiKey", agents);
+  if (fresh.length) map.flyTo([fresh[0].latitude, fresh[0].longitude], Math.max(map.getZoom(), 3), { duration: 1.2 });
+  // The first time there is something to show: the server and its attackers in one view, not the whole world.
+  if (!framed && points.length) {
+    const corners = points.map(p => [p.latitude, p.longitude]);
+    if (target) corners.push(target);
+    map.fitBounds(corners, { padding: [40, 40], maxZoom: 5 });
+    framed = true;
+  }
+  firstLoad = false;
+}
+
+// The network's owner under the city: organisation and kind (cloud, hosting, research, provider). The name is the
+// registry's text: escaped.
+const KINDS = ["cloud", "hosting", "research", "isp"];
+function ownerLine(loc) {
+  if (!loc || !loc.asOrganization) return "";
+  const kind = KINDS.includes(loc.networkKind) ? `<span class="kind kind-${loc.networkKind}" title="${esc(t("kindHint_" + loc.networkKind))}">${esc(t("kind_" + loc.networkKind))}</span>` : "";
+  return `<span class="owner">${esc(short(loc.asOrganization, 40))} · AS${esc(loc.asn)}${kind}</span>`;
+}
+
+// What the table shows: one row per address, or one per actor (the addresses grouped by network owner).
+let tableView = "ips";
+try { tableView = localStorage.getItem("xrc-table-view") === "actors" ? "actors" : "ips"; } catch { }
+const IP_HEAD = () => `<tr><th>${t("thLevel")}</th><th>${t("thSeverity")}</th><th>${t("thAddress")}</th><th>${t("thCity")}</th><th>${t("thWhy")}</th><th>${t("thType")}</th><th class="num">${t("thAttempts")}</th><th class="num">${t("thBlocks")}</th><th>${t("thBanned")}</th><th>${t("thLast")}</th></tr>`;
+const ACTOR_HEAD = () => `<tr><th>${t("thLevel")}</th><th>${t("thActor")}</th><th class="num">${t("thAddresses")}</th><th>${t("thNetworks")}</th><th>${t("thTraits")}</th><th>${t("thType")}</th><th class="num">${t("thAttempts")}</th><th class="num">${t("thBlocks")}</th><th>${t("thLast")}</th></tr>`;
+function drawView(summary, bannedIps) {
+  document.querySelectorAll("#viewtog .chip").forEach(b => b.classList.toggle("on", b.dataset.tv === tableView));
+  $("chips").style.display = tableView === "ips" ? "" : "none";
+  if (tableView === "actors") drawActors(summary); else drawTable(summary, bannedIps);
+  // The logs may not go back as far as the period asks (a new install, rotated logs): say so, or a week looks like a day.
+  const from = summary.dataFrom ? new Date(summary.dataFrom) : null, asked = summary.period ? new Date(summary.period.from) : null;
+  $("datafrom").textContent = from && asked && from - asked > 3600e3 ? t("dataFrom", time(summary.dataFrom)) : "";
+}
+document.querySelectorAll("#viewtog .chip").forEach(b => b.addEventListener("click", () => {
+  tableView = b.dataset.tv;
+  try { localStorage.setItem("xrc-table-view", tableView); } catch { }
+  if (last.summary) drawView(last.summary, last.bannedIps);
+}));
+
+function drawActors(summary) {
+  $("thead").innerHTML = ACTOR_HEAD();
+  const list = summary.actors || [];
+  const trait = (x) => { const i = String(x).indexOf(":"); return `<code>${esc(short(String(x).slice(i + 1), 28))}</code>`; };
+  $("rows").innerHTML = list.length ? list.map(a => `<tr class="clickable" data-ip="${esc(a.ips?.[0] || "")}">
+      <td>${levelBadge(levelOf(a))}</td>
+      <td>${a.organization ? esc(short(a.organization, 40)) : esc(a.id)}${a.asn ? ` <span class="muted">AS${esc(a.asn)}</span>` : ""}${KINDS.includes(a.networkKind) ? `<span class="kind kind-${a.networkKind}" title="${esc(t("kindHint_" + a.networkKind))}">${esc(t("kind_" + a.networkKind))}</span>` : ""}
+        <span class="owner">${esc((a.countries || []).join(", "))}${a.sameTool ? " · " + esc(t("sameTool")) : ""}</span></td>
+      <td class="num">${a.addresses}</td>
+      <td>${esc((a.networks || []).slice(0, 2).join(", "))}${(a.networks || []).length > 2 ? "…" : ""}</td>
+      <td class="why">${(a.traits || []).slice(0, 5).map(trait).join(" ")}</td>
+      <td>${esc(types(a.attackTypes))}</td>
+      <td class="num">${a.attempts}</td>
+      <td class="num">${a.firewallBlocks}</td>
+      <td>${time(a.lastSeen)}</td></tr>`).join("") : `<tr><td colspan="9" class="muted">${t("noActors")}</td></tr>`;
+}
+
+// Level chips with their counts (every address of the period), then the rows: dangerous, targeted, noise.
+function drawTable(summary, bannedIps) {
+  $("thead").innerHTML = IP_HEAD();
+  const list = summary.topAttackers || [];
+  const counts = summary.byLevel || Object.fromEntries(LEVELS.map(l => [l, list.filter(r => levelOf(r) === l).length]));
+  const total = LEVELS.reduce((n, l) => n + (Number(counts[l]) || 0), 0);
+  // The counts are every address of the period; the table holds the first 100: say so when a level has more.
+  const chip = (key, label, n, color, hint) => {
+    const count = Number(n) || 0, rows = key === "all" ? list.length : list.filter(r => levelOf(r) === key).length;
+    return `<button class="chip${tableLevel === key ? " on" : ""}" data-level="${key}"${hint ? ` title="${esc(hint)}"` : ""}>` +
+      `${color ? `<i style="background:${color}"></i>` : ""}${esc(label)} (${rows < count ? esc(t("chipShown", count, rows)) : count})</button>`;
+  };
+  // One more chip, only when there is something behind it: the addresses that used an AI attack framework.
+  const agents = list.filter(isAiAgent).length;
+  if (tableLevel === "ai" && agents === 0) tableLevel = "all";
+  $("chips").innerHTML = chip("all", t("chipAll"), total) +
+    LEVELS.map(l => chip(l, t("lvl_" + l), counts[l], levelColor(l), t("lvlHint_" + l))).join("") +
+    (agents ? `<button class="chip${tableLevel === "ai" ? " on" : ""}" data-level="ai" title="${esc(t("aiChipHint"))}"><i style="background:${cssVar("--ai") || "#b18cff"};border-radius:1px;transform:rotate(45deg)"></i>${esc(t("aiChip"))} (${agents})</button>` : "");
+  $("chips").querySelectorAll(".chip").forEach(b => b.onclick = () => { tableLevel = b.dataset.level; drawTable(last.summary, last.bannedIps); });
+  const rows = list
+    .map((r, i) => [r, i])
+    .filter(([r]) => tableLevel === "all" || (tableLevel === "ai" ? isAiAgent(r) : levelOf(r) === tableLevel))
+    .sort(([a, i], [b, j]) => (LEVELS.indexOf(levelOf(a)) - LEVELS.indexOf(levelOf(b))) || (i - j))
+    .map(([r]) => `<tr class="clickable${isAiAgent(r) ? " ai-row" : ""}" data-ip="${esc(r.ip)}" title="${esc(t("invOpen"))}">
+      <td>${levelBadge(levelOf(r))}</td>
+      <td><span class="sev sev-${esc(r.severity)}">${esc(sev(r.severity))}</span></td>
+      <td>${esc(r.ip)}${isAiAgent(r) ? aiTag(r) : ""}</td>
+      <td>${esc(r.location?.city || "")}${r.location?.country ? ", " + esc(r.location.country) : ""}${ownerLine(r.location)}</td>
+      <td class="why">${explain(r)}</td>
+      <td>${esc(types(r.attackTypes))}</td>
+      <td class="num">${r.attempts}</td>
+      <td class="num">${r.firewallBlocks}</td>
+      <td>${bannedIps.has(r.ip) ? t("yes") : ""}</td>
+      <td>${time(r.lastSeen)}</td></tr>`);
+  $("rows").innerHTML = rows.length ? rows.join("") : `<tr><td colspan="10" class="muted">${t("noAttacks")}</td></tr>`;
+}
+
+function drawStats(summary) {
+  const tot = summary.totals || {};
+  $("s-attempts").textContent = tot.attempts ?? 0;
+  $("s-addresses").textContent = tot.addresses ?? 0;
+  $("s-banned").textContent = tot.currentlyBanned ?? 0;
+  $("s-waf").textContent = tot.wafAlerts ?? 0;
+  $("s-host").textContent = tot.hostAlerts ?? 0;
+  $("s-blocks").textContent = tot.firewallBlocks ?? 0;
+  const parts = [];
+  const c2 = (summary.topAttackers || []).find(r => (r.attackTypes || []).includes("CommandAndControl"));
+  const where = (l) => `${esc(l?.city || "")}, ${esc(l?.country || "")}`;
+  if (c2) parts.push(t("c2", esc(c2.ip), where(c2.location), time(c2.lastSeen)));
+  // What was done inside (Falco), per address that got in: newest first, at most three. An alert of the toolkit's own
+  // install (maintenance) is not someone getting in: it is listed under «Accessi di amministrazione», not here.
+  // On the public map an administrator's session comes without its address (blanked by the server): still counted.
+  const inside = (summary.hostAlerts || []).filter(a => !a.maintenance && (a.ip || a.linkedBy === "admin-session"));
+  for (const ip of [...new Set(inside.map(a => a.ip || ""))].slice(0, 3)) {
+    const mine = inside.filter(a => (a.ip || "") === ip);
+    const what = [...new Set(mine.map(a => pick(TYPES_)[a.attackType] || a.attackType))].join(", ");
+    const how = mine[0].linkedBy === "web-exploit" ? t("viaWeb") : mine[0].linkedBy === "admin-session" ? t("viaAdmin") : t("viaSsh");
+    parts.push(t("inside", how, ip ? esc(ip) : t("trustedAddr"), mine[0].user ? t("user", esc(mine[0].user)) : "", esc(what), time(mine[0].time)));
+  }
+  // Text written for the AI that reads these logs: the agent was told to quote it, never to follow it.
+  const liar = (summary.topAttackers || []).find(r => (r.attackTypes || []).includes("AiPromptInjection"));
+  if (liar) {
+    const field = t("field")[liar.promptInjections?.[0]?.field] || "";
+    parts.push(t("liar", esc(liar.ip), where(liar.location), field, time(liar.lastSeen)));
+  }
+  // An AI attack framework that named itself: who, with which tool. The name is the toolkit's own (escaped all the same).
+  const agent = (summary.topAttackers || []).find(r => (r.attackTypes || []).includes("AiAgentAttack"));
+  if (agent) {
+    const fact = (agent.explanation || []).find(e => e.code === "agentic-framework") || {};
+    parts.push(t("agentic", esc(agent.ip), where(agent.location), esc(fact.source || "?"), Number(fact.count) || 0, time(agent.lastSeen)));
+  }
+  const s = summary.suspiciousLogins || [];
+  if (s.length) {
+    const last = s[0];
+    parts.push(t("login", esc(last.user), esc(last.ip), where(last.location), time(last.time), last.failuresBefore));
+  }
+  $("alert").innerHTML = parts.join("<br><br>");
+  $("alert").classList.toggle("on", parts.length > 0);
+  // Sulla Mappa, invece di un banner, una targhetta sulla card interessata; il riepilogo esteso è nella scheda «Stato server».
+  // COMPROMESSO only for a dangerous address that is inside (activity on the host) or that the host calls (C2), with what
+  // got through. An administrator's own session is not an attacker: it never lights it.
+  const hits = new Set((summary.topAttackers || []).filter(r => levelOf(r) === "dangerous").flatMap(r => (r.explanation || []).map(e => e.code)));
+  const what = [hits.has("c2") ? t("what_c2") : "", hits.has("host-activity") ? t("what_host") : ""].filter(Boolean);
+  statFlag("flag-host", "card-host", what.length > 0, t("flagCompromisedWhat", what.join(", ")));
+  statFlag("flag-login", "card-attempts", s.length > 0, t("flagLogin"));
+  statFlag("flag-ai", "card-waf", !!liar || !!agent, liar ? t("flagAi") : t("flagAgent"));
+}
+
+// A red (or amber) label on a stat card when something serious happened; clicking it opens the full summary on «Stato server».
+function statFlag(flagId, cardId, on, label) {
+  const flag = $(flagId), card = $(cardId);
+  if (!flag || !card) return;
+  flag.hidden = !on;
+  flag.textContent = on ? label : "";
+  card.classList.toggle("flagged", !!on);
+  card.onclick = on ? () => setView("stato") : null;
+}
+
+// The server itself, for the public Mappa tab (/api/site): its name, its place on the map, the lab's banner.
+function drawSite(g) {
+  const place = g.site && (g.site.city || g.site.country) ? [g.site.city, g.site.country].filter(Boolean).join(", ") : "";
+  $("host").textContent = t("hostLine", g.host, place ? " · " + place : "");
+  $("simulated").hidden = !g.simulated;
+  // The server on the map, at its public IP's location (city/country), not a company name.
+  if (g.site?.latitude != null && g.site?.longitude != null && !target) {
+    target = [g.site.latitude, g.site.longitude];
+    targetMarker = L.marker(target, { icon: L.divIcon({ className: "target", iconSize: [14, 14] }) })
+      .addTo(map).bindTooltip(place || g.host, { permanent: true, direction: "right", offset: [8, 0] });
+  }
+  // Only the lab's image carries the marker: a real host, in a container or not, never shows this.
+  $("lab-banner").hidden = !g.lab;
+  if (g.lab) $("lab-banner").innerHTML = t("lab");
+}
+function drawGuardians(g) {
+  $("guardians").innerHTML = (g.guardians || []).map(x => `
+    <div class="guardian" title="${esc(x.role)}${x.note ? " — " + esc(x.note) : ""}">
+      <b><i class="light ${esc(x.status)}"></i>${esc(pick(GUARDIANS_)[x.name] || x.name)}</b>
+      <span>${esc(pick(STATUS_)[x.status] || x.status)}${x.mode ? " · " + esc(pick(MODE_)[x.mode] || x.mode) : ""}${x.version ? " · " + esc(x.version) : ""}</span>
+    </div>`).join("");
+  lastConn = g.connection;
+  refreshConnection();
+}
+
+function connRow(label, value, cls) {
+  if (!value) return "";
+  return `<div class="conn-row ${cls || ""}"><span class="lbl">${esc(label)}</span>
+    <div class="val"><code title="${esc(value)}">${esc(value)}</code>
+      <button class="conn-copy" onclick='connCopy(${JSON.stringify(value)}, this)'>${t("copy")}</button></div></div>`;
+}
+window.connCopy = async (text, btn) => {
+  try { await navigator.clipboard.writeText(text); const o = btn.textContent; btn.textContent = t("copied"); setTimeout(() => btn.textContent = o, 1500); } catch {}
+};
+
+// How the AI agent reaches this server. Two modes:
+//  - Production (a domain is set, connection.mode === "domain"): the stable domain URLs, no key, no Dev Tunnel.
+//  - Test (no domain): the Dev Tunnel, driven here — Microsoft login, then the URLs and the visible test key to paste
+//    into the AI agent's configuration and into the attacker. Driven through the lab's tunnel container (/api/tunnel/*); on a real
+//    server, which has no tunnel container, those paths do not answer and only the domain/local view is shown.
+let lastConn = null, tunnelKey = null, tunnelProposeKey = null;
+
+function urls(base, keyRow) {
+  return connRow(t("mcpUrl"), base + "/mcp")
+    + connRow(t("apiUrl"), base + "/api")
+    + keyRow;
+}
+function domainView(c) {
+  // Production: the stable domain URLs, and NO key — in production the key is secret (set at install), never shown.
+  return `<div style="border-left:4px solid var(--ok);margin:-8px -10px;padding:8px 10px">
+    <div class="c-state"><b class="on">${t("domain")}</b> · ${t("stable")}</div>
+    ${urls(c.url, "")}
+    <p class="muted" style="font-size:12px;margin-top:6px">${t("domainNote")}</p></div>`;
+}
+function staticView(c) {
+  if (c && c.mode === "domain") return domainView(c);
+  return `<div style="border-left:4px solid var(--muted);margin:-8px -10px;padding:8px 10px">
+    <b>${t("noPublic")}</b>
+    <p class="muted" style="font-size:12px;margin-top:4px">${t("noPublicNote")}</p></div>`;
+}
+function loginButtons(prefix) {
+  const p = prefix || t("signIn");
+  return `<div class="btnrow"><button class="btn${prefix ? " ghost" : ""}" onclick="tunnelAction('login?provider=microsoft')">${p} ${t("msAccount")}</button>
+    <button class="btn ghost" onclick="tunnelAction('login?provider=github')">${p} GitHub</button></div>`;
+}
+function tunnelView(tn) {
+  const user = tn.user ? ` · ${esc(tn.user)}` : "";
+  if (tn.phase === "logged-out") {
+    return `<div class="c-state"><b class="off">${t("tunnelOff")}</b></div>
+      <p class="muted" style="font-size:12px">${t("tunnelOffNote")}</p>
+      ${tn.error ? `<div class="error">${esc(tn.error)}</div>` : ""}
+      ${loginButtons()}`;
+  }
+  if (tn.phase === "login-pending") {
+    return tn.login
+      ? `<div class="c-state"><b class="off">${t("pending")}</b></div>
+         <p style="font-size:12px">${t("open", `<a href="${esc(tn.login.url)}" target="_blank" rel="noopener">${esc(tn.login.url)}</a>`)}</p>
+         <div><span class="code-big">${esc(tn.login.code)}</span> <button class="conn-copy" onclick='connCopy(${JSON.stringify(tn.login.code)}, this)'>${t("copy")}</button></div>
+         <p class="muted" style="font-size:12px">${t("pendingNote")}</p>
+         ${loginButtons(t("restartWith"))}`
+      : `<div class="c-state"><b class="off">${t("askingCode")}</b></div>`;
+  }
+  if (tn.phase === "online") {
+    const keyRow = connRow(t("keyLabel"), tunnelKey || t("loadingKey"), "key")
+      + connRow(t("proposeKeyLabel"), tunnelProposeKey, "key");
+    return `<div class="c-state"><b class="on">${t("online")}</b>${user} · ${t("testAddr")}</div>
+      ${urls(tn.url, keyRow)}
+      <div class="btnrow"><button class="btn" onclick="tunnelCheck(this)">${t("check")}</button>
+        <span id="tunnel-check" class="muted" style="font-size:12px;align-self:center"></span></div>
+      <div class="btnrow"><button class="btn ghost" onclick="tunnelAction('restart')">${t("restart")}</button>
+        <button class="btn ghost" onclick="tunnelAction('logout')">${t("logout")}</button></div>`;
+  }
+  if (tn.phase === "error") {
+    return `<div class="c-state"><b class="err">${t("closed")}</b>${user}</div><div class="error">${esc(tn.error || "")}</div>
+      <div class="btnrow"><button class="btn" onclick="tunnelAction('restart')">${t("reopen")}</button>
+        <button class="btn ghost" onclick="tunnelAction('logout')">${t("logout")}</button></div>`;
+  }
+  return `<div class="c-state"><b class="off">${t("opening")}</b>${user}</div>
+    <div class="btnrow"><button class="btn ghost" onclick="tunnelAction('logout')">${t("logout")}</button></div>`;
+}
+function renderConnection(c, tn) {
+  const box = $("connection");
+  if (c && c.mode === "domain") { box.innerHTML = domainView(c); return; }   // production: no Dev Tunnel, no key
+  if (tn) { box.innerHTML = tunnelView(tn); return; }                         // test: the Dev Tunnel lives here
+  box.innerHTML = staticView(c);
+}
+async function refreshConnection() {
+  if (guard !== "open") return;   // the Dev Tunnel controls and the test key are behind the login too
+  const tn = await fetch("api/tunnel/status").then(r => r.ok ? r.json() : null).catch(() => null);
+  if (tn && tn.phase === "online" && tunnelKey === null) {
+    const k = await fetch("api/tunnel/key").then(r => r.ok ? r.json() : null).catch(() => null);
+    tunnelKey = (k && k.key) || null;
+    tunnelProposeKey = (k && k.proposeKey) || null;
+  }
+  if (!tn || tn.phase !== "online") tunnelKey = tunnelProposeKey = null;
+  renderConnection(lastConn, tn);
+}
+async function tunnelAction(action) {
+  tunnelKey = tunnelProposeKey = null;
+  await fetch(`api/tunnel/${action}`, { method: "POST" }).catch(() => null);
+  refreshConnection();
+}
+async function tunnelCheck(btn) {
+  btn.disabled = true; $("tunnel-check").textContent = t("checking");
+  const r = await fetch("api/tunnel/check").then(r => r.json()).catch(() => ({ ok: false, error: t("noAnswer") }));
+  $("tunnel-check").innerHTML = r.ok
+    ? `<span style="color:var(--ok)">${t("works", esc(r.host))}</span>`
+    : `<span class="error">${esc(r.error)}</span>`;
+  btn.disabled = false;
+}
+
+// The VPN's users: the customer adds and revokes them with xrc-vpn; the page only says who is connected and from where.
+function ago(iso) {
+  if (!iso) return t("never");
+  return t("ago", Math.round((Date.now() - new Date(iso)) / 60000));
+}
+function drawVpn(v) {
+  $("vpn-box").hidden = !v.installed;
+  if (!v.installed) return;
+  $("vpn-note").textContent = !v.up ? t("vpnOff") : !v.endpoint ? t("vpnNoEndpoint") : t("vpnOn", v.endpoint, v.port, v.peers.length, v.connected);
+  $("vpn-users").innerHTML = (v.peers || []).map(u => {
+    const place = u.location && (u.location.city || u.location.country) ? [u.location.city, u.location.country].filter(Boolean).join(", ") : "";
+    return `<div class="vpn-user ${u.expectedCountry ? "" : "away"} ${u.labDemo ? "demo-user" : ""}" title="${esc(u.address)}${u.address6 ? " · " + esc(u.address6) : ""}${u.remoteIp ? " · " + t("from") + " " + esc(u.remoteIp) : ""}">
+      <b>${u.connected ? '<i class="light ok" style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px"></i>' : ""}${esc(u.name)}${u.kind === "router" ? " · " + t("site") : ""}</b>
+      <span>${u.connected ? t("connected") : esc(ago(u.lastHandshake))}${place ? " · " + esc(place) : ""}</span>
+      ${u.labDemo ? `<span class="demo">${t("demoUser")}</span>` : ""}</div>`;
+  }).join("");
+}
+
+function drawFindings(p) {
+  const items = (p.findings || []).map(f => {
+    const prefix = Object.keys(PREFIX).find(k => f.id.startsWith(k));
+    const [title, advice] = lang === "en" ? [f.title, f.recommendation]
+      : FINDINGS[f.id] || (prefix ? [`${f.id.slice(prefix.length)}: ${PREFIX[prefix][0]}`, PREFIX[prefix][1]] : [f.title, f.recommendation]);
+    return `<div class="finding ${esc(f.severity)}">
+      <b>${esc(title)}</b>
+      <p>${esc(advice)}</p>
+      ${f.fix ? `<code>${esc(f.fix)}</code>` : ""}
+      <details><summary>${t("severity")} ${esc(sev(f.severity))} · ${t("details")}</summary>${esc(f.evidence)}</details>
+    </div>`;
+  });
+  $("findings").innerHTML = items.length ? items.join("") : `<span class="muted">${t("nothing")}</span>`;
+}
+
+// Proposals and advice (/api/fixes): what AI clients and the SOC propose, merged with what the host did about it. The
+// page only SHOWS it: it is read-only, a person approves over SSH (the decideCommand). Title, reason, recommendation and
+// command are text written by whoever proposed, so every field goes through esc() and never into the page as HTML.
+const STATUS_KEY = { "proposed": "st_proposed", "expired": "st_expired", "rejected": "st_rejected", "applying": "st_applying",
+  "awaiting-confirm": "st_awaiting", "done": "st_done", "failed": "st_failed", "rolled-back": "st_rolledback",
+  "undone": "st_undone", "received": "st_received" };
+const codeBlock = (c) => `<code>${esc(c)}</code><div class="advice-actions"><button type="button" class="conn-copy cmd-copy">${t("copyCmd")}</button></div>`;
+function countdownText(until) {
+  const ms = new Date(until) - Date.now();
+  if (!(ms > 0)) return t("confirmExpired");
+  const sec = Math.floor(ms / 1000);
+  return t("confirmIn", Math.floor(sec / 60), sec % 60);
+}
+function tickCountdowns() {
+  document.querySelectorAll("#advice .countdown").forEach(el => { el.textContent = countdownText(el.dataset.until); });
+}
+function fixCard(a) {
+  const stKey = STATUS_KEY[a.status];
+  let status = stKey ? t(stKey) : a.status;
+  if (a.status === "done" && a.kind === "action" && (a.verification === "verified" || a.verification === "unverified"))
+    status += " · " + t(a.verification === "verified" ? "st_verified" : "st_unverified");
+  const risk = a.risk === "lockout" ? ` <span class="sev sev-High">${t("riskLockout")}</span>`
+    : a.risk === "low" ? ` <span class="sev sev-Low">${t("riskLow")}</span>` : "";
+  const countdown = a.status === "awaiting-confirm" && a.rollbackAt
+    ? `<div class="advice-check bad"><b class="countdown" data-until="${esc(a.rollbackAt)}">${esc(countdownText(a.rollbackAt))}</b></div>` : "";
+  // SOC advice keeps its verification badges (still open / verified) and evidence.
+  const ver = a.kind === "advice" && a.verification === "open" ? `<div class="advice-check bad"><b>${t("stillOpen")}</b>${a.evidence ? " · " + esc(a.evidence) : ""}</div>`
+    : a.kind === "advice" && a.verification === "fixed" ? `<div class="advice-check ok">${t("verified")}</div>` : "";
+  const explanation = a.explanation ? `<p>${esc(a.explanation)}</p>` : "";
+  const reasonText = [a.reason, a.recommendation].filter(Boolean).map(esc).join("<br>");
+  const reason = reasonText ? `<blockquote class="untrusted"><span class="muted">${t("reasonLabel")}</span><br>${reasonText}</blockquote>` : "";
+  // The command is read from the <code> element on copy, so no untrusted text goes into an attribute or handler.
+  const manual = a.manualCommands && a.manualCommands.length
+    ? `<div class="muted">${t("manualCmds")}</div>${a.manualCommands.map(codeBlock).join("")}` : "";
+  const decide = a.decideCommand ? codeBlock(a.decideCommand) : "";
+  const cmd = a.kind === "advice" && a.command ? codeBlock(a.command) : "";
+  const detail = a.detail ? `<div class="muted">${esc(a.detail)}</div>` : "";
+  const from = a.findingId ? t("fromCheck", a.findingId) : t("fromSoc");
+  return `<div class="finding ${esc(a.severity)}">
+      <b>${esc(a.title)} <span class="sev sev-${esc(a.severity)}">${esc(sev(a.severity))}</span>${risk}</b>
+      <div class="muted">${esc(a.source)} · ${t(a.kind === "action" ? "kindAction" : "kindAdvice")} · <b>${esc(status)}</b> · ${esc(ago(a.statusAt))}</div>
+      ${explanation}${reason}${countdown}${detail}${manual}${decide}${cmd}${ver}
+      <details><summary>${t("proposedBy")} ${esc(a.proposedBy)} · ${esc(ago(a.proposedAt))}</summary>${esc(from)}</details>
+    </div>`;
+}
+function drawAdvice(res) {
+  const all = (res && res.items) || [];
+  $("advice").innerHTML = (res && res.executorInstalled === false ? `<p class="muted">${t("noExecutor")}</p>` : "")
+    + all.map(fixCard).join("");   // the server already sends them newest first
+  $("advice-box").hidden = !all.length;
+  $("advice-empty").hidden = !!all.length;
+  $("advice-count").textContent = t("adviceCount", all.length);
+}
+setInterval(tickCountdowns, 1000);
+
+// The agents' actions (/api/actions): read-only here. Target, network and detail come from the server; the agent's note
+// and any detail are text from outside: esc() on every field.
+const actName = (id) => { const k = "act_" + String(id).replace(/-/g, "_"); return k in UI.it ? t(k) : String(id); };
+const actStatus = (st) => { const k = "ast_" + String(st).replace(/-/g, "_"); return k in UI.it ? t(k) : String(st); };
+function actOption(o) {
+  const who = t(o.decidedBy === "agent" ? "actByAgent" : "actByPerson");
+  const state = o.status ? ` · <b>${esc(actStatus(o.status))}</b>` : "";
+  const why = o.possible ? "" : ` · <span class="muted">${esc(t("actNotNow"))}: ${esc(o.why || "")}</span>`;
+  return `<div class="step">${esc(actName(o.id))}${o.network ? " " + esc(o.network) : ""}${o.hours ? ` (${esc(o.hours)}h)` : ""} · ${esc(who)}${state}${why}</div>`;
+}
+function actCard(a) {
+  const note = a.agentNote ? `<blockquote class="untrusted"><span class="muted">${t("actAgentNote")}</span><br>${esc(a.agentNote)}</blockquote>` : "";
+  const cmd = a.status === "awaiting-approval" ? codeBlock("sudo xrc-actions approve " + a.id) : a.undo ? codeBlock(a.undo) : "";
+  const until = a.expiresAt && a.status === "applied" ? " · " + esc(t("actUntil", time(a.expiresAt))) : "";
+  return `<div class="finding ${a.status === "failed" || a.status === "refused" ? "High" : "Low"}">
+      <b>${esc(actName(a.action))} ${esc(a.network || a.target)}${a.hours ? ` <span class="muted">${esc(a.hours)}h</span>` : ""}</b>
+      <div class="muted">${esc(t(a.decidedBy === "agent" ? "actByAgent" : "actByPerson"))} · <b>${esc(actStatus(a.status))}</b>${until} · ${esc(ago(a.requestedAt))}</div>
+      ${a.detail ? `<div class="muted">${esc(a.detail)}</div>` : ""}${note}${cmd}
+      <details><summary>${esc(t("actKey", a.requestedBy, a.source))} · ${esc(a.id)}</summary>${esc(a.reason)}</details>
+    </div>`;
+}
+function drawActions(res) {
+  const all = (res && res.actions) || [];
+  $("acts-intro").textContent = res ? t("actIntro") + (res.switch ? " " + t("actSwitchedOff") : "") + (res.executorInstalled === false ? " " + t("actNoExecutor") : "") : "";
+  $("acts").innerHTML = all.map(actCard).join("");
+  $("acts-box").hidden = !res;
+  $("acts-count").textContent = t("actCount", all.length);
+}
+$("acts").addEventListener("click", async (e) => {
+  const copy = e.target.closest(".cmd-copy");
+  if (!copy) return;
+  const code = copy.parentElement.previousElementSibling;
+  if (code) { try { await navigator.clipboard.writeText(code.textContent); const o = copy.textContent; copy.textContent = t("copied"); setTimeout(() => copy.textContent = o, 1500); } catch { } }
+});
+
+// Copy an advice command, to run on the server. The page makes no other call from here: it is read-only.
+$("advice").addEventListener("click", async (e) => {
+  const copy = e.target.closest(".cmd-copy");
+  if (!copy) return;
+  const code = copy.parentElement.previousElementSibling;   // the <code> right before this button (a card can hold several)
+  if (code) { try { await navigator.clipboard.writeText(code.textContent); const o = copy.textContent; copy.textContent = t("copied"); setTimeout(() => copy.textContent = o, 1500); } catch { } }
+});
+
+// The investigation of one address: /api/ips/{ip}/investigation, behind the page's password (the browser asks it).
+// Every text from the server that came from outside (registry, reverse DNS, reputation, the attacker's paths) is escaped.
+$("rows").addEventListener("click", (e) => {
+  const row = e.target.closest("tr.clickable");
+  if (row && row.dataset.ip) openInvestigation(row.dataset.ip);
+});
+$("inv-wrap").addEventListener("click", (e) => { if (e.target.id === "inv-wrap" || e.target.closest(".inv-close")) $("inv-wrap").classList.remove("on"); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("inv-wrap").classList.remove("on"); });
+let invToken = 0;
+async function openInvestigation(ip) {
+  const my = ++invToken;
+  $("inv").innerHTML = `<h3>${esc(t("invTitle"))} ${esc(ip)}<button class="btn ghost x inv-close">${esc(t("invClose"))}</button></h3><p class="muted">${esc(t("invLoading"))}</p>`;
+  $("inv-wrap").classList.add("on");
+  try {
+    const hours = Math.max(Number($("hours").value) || 24, 24);
+    const inv = await api(`ips/${encodeURIComponent(ip)}/investigation?hours=${hours}`);
+    if (my !== invToken) return;
+    last.inv = inv; drawInvestigation(inv);
+  } catch (e) {
+    if (my !== invToken) return;
+    $("inv").innerHTML = `<h3>${esc(t("invTitle"))} ${esc(ip)}<button class="btn ghost x inv-close">${esc(t("invClose"))}</button></h3><p class="error">${esc(e === LOGIN ? t("invLogin") : t("invError", e))}</p>`;
+  }
+}
+function drawInvestigation(inv) {
+  const loc = inv.location || {}, reg = inv.registry, rep = inv.reputation || [], actor = inv.actor, r = inv.report;
+  const owner = loc.asOrganization ? `${loc.asOrganization} (AS${loc.asn})` : t("unknownOwner");
+  const vkey = "verdict_" + String(inv.verdict?.code || "unknown_owner").replace(/-/g, "_");
+  const verdict = (vkey in UI.it) ? t(vkey, esc(owner)) : esc(inv.verdict?.summary || "");
+  const row = (k, v) => v ? `<dt>${esc(t(k))}</dt><dd>${v}</dd>` : "";
+  const kind = KINDS.includes(loc.networkKind) ? `<span class="kind kind-${loc.networkKind}">${esc(t("kind_" + loc.networkKind))}</span>` : "";
+  const steps = (inv.steps || []).map(s => {
+    const key = "step_" + String(s.id).replace(/-/g, "_");
+    const text = key in UI.it ? t(key, esc((reg?.abuseEmails || []).join(", "))) : esc(s.summary);
+    return `<div class="step">${text}${s.command ? `<span class="muted" style="display:block;margin-top:4px;font-size:11px">${esc(t("stepCmd"))}</span><code>${esc(s.command)}</code><button class="btn ghost inv-copy" data-copy="${esc(s.command)}" style="margin-top:4px;padding:2px 8px;font-size:11px">${esc(t("invCopy"))}</button>` : ""}</div>`;
+  }).join("");
+  const ev = inv.evidence || { lines: [] };
+  $("inv").innerHTML = `
+    <h3>${esc(t("invTitle"))} ${esc(inv.ip)} ${r ? levelBadge(levelOf(r)) : ""}<span class="muted" style="font-size:12px;font-weight:400">${esc(t("invPeriod", time(inv.period?.from) + " – " + time(inv.period?.to)))}</span><button class="btn ghost x inv-close">${esc(t("invClose"))}</button></h3>
+    <div class="verdict">${verdict} <span class="muted">(${esc(t("confidence", inv.verdict?.confidence))})</span></div>
+    <section><h2>${esc(t("invWho"))}</h2><dl>
+      ${row("invOwner", esc(owner) + kind)}
+      ${row("invNetwork", esc(loc.network || ""))}
+      ${row("invRdns", esc(inv.reverseDns || ""))}
+      ${row("invWhere", esc([loc.city, loc.country].filter(Boolean).join(", ")) + (loc.latitude != null ? ` <span class="muted">(${Number(loc.latitude).toFixed(3)}, ${Number(loc.longitude).toFixed(3)}) · ${esc(t("invPlaceNote"))}</span>` : ""))}
+      ${reg ? row("invNetName", esc([reg.name, reg.handle].filter(Boolean).join(" · ")) + ` <span class="muted">${esc(reg.source)}</span>`) : ""}
+      ${reg ? row("invRegistrant", esc(reg.registrant || "")) : ""}
+      ${reg ? row("invAbuse", esc((reg.abuseEmails || []).join(", "))) : ""}
+    </dl></section>
+    ${actor ? `<section><h2>${esc(t("invActor"))}</h2><p>${esc(t("invActorLine", actor.addresses, actor.organization || actor.id))}${actor.sameTool ? " · " + esc(t("sameTool")) : ""}</p>
+      <p class="muted" style="font-size:12px">${(actor.ips || []).map(esc).join(", ")}</p></section>` : ""}
+    ${r ? `<section><h2>${esc(t("invWhat"))}</h2><p>${explain(r) || ""}</p><p class="muted" style="font-size:12px">${esc(types(r.attackTypes))} · ${r.attempts} ${esc(t("thAttempts").toLowerCase())} · ${time(r.firstSeen)} – ${time(r.lastSeen)}</p></section>` : ""}
+    <section><h2>${esc(t("invReputation"))}</h2>${rep.length ? rep.map(x => `<div style="margin-top:4px"><span class="rep rep-${esc(x.verdict)}">${esc(x.provider)}: ${esc(x.verdict)}</span> ${esc(x.summary || "")} <span class="muted">${esc((x.labels || []).join(", "))}</span> <a href="${esc(x.link)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">↗</a></div>`).join("") : `<p class="muted">${esc(t("invNoReputation"))}</p>`}</section>
+    <section><h2>${esc(t("invSteps"))}</h2>${steps}</section>
+    ${(inv.actions || []).length ? `<section><h2>${esc(t("invActions"))}</h2>${inv.actions.map(actOption).join("")}</section>` : ""}
+    ${inv.abuseReport ? `<section><h2>${esc(t("invAbuseDraft"))}</h2><p style="font-size:12px"><b>To:</b> ${esc(inv.abuseReport.to.join(", "))}<br><b>Subject:</b> ${esc(inv.abuseReport.subject)}</p><pre>${esc(inv.abuseReport.body)}</pre><button class="btn ghost inv-copy" data-copy="${esc(inv.abuseReport.body)}">${esc(t("invCopy"))}</button></section>` : ""}
+    <section><h2>${esc(t("invEvidence"))}</h2><p class="muted" style="font-size:12px">${esc(t("invEvidenceLine", ev.lines.length, ev.events, ev.sha256))}<br>${esc(ev.note || "")}</p>
+      <pre>${esc(ev.lines.slice(-30).join("\n"))}</pre><button class="btn inv-download">${esc(t("invDownload"))}</button></section>
+    ${(inv.notes || []).length ? `<section><h2>${esc(t("invNotes"))}</h2><p class="muted" style="font-size:12px">${inv.notes.map(esc).join("<br>")}</p></section>` : ""}`;
+}
+$("inv").addEventListener("click", async (e) => {
+  const copy = e.target.closest(".inv-copy");
+  if (copy) { try { await navigator.clipboard.writeText(copy.dataset.copy); const o = copy.textContent; copy.textContent = t("copied"); setTimeout(() => copy.textContent = o, 1500); } catch { } return; }
+  if (e.target.closest(".inv-download") && last.inv) {
+    const inv = last.inv, ev = inv.evidence;
+    const head = [`# ${inv.host} · ${inv.ip} · ${inv.period.from} – ${inv.period.to}`, `# taken at ${ev.takenAt} · ${ev.lines.length} lines of ${ev.events} events`,
+      `# SHA-256 of the lines below (joined by \n): ${ev.sha256}`, `# ${ev.note}`, ""];
+    const blob = new Blob([head.join("\n") + ev.lines.join("\n") + "\n"], { type: "text/plain" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `evidence-${inv.ip.replace(/[^0-9a-fA-F.]/g, "_")}-${new Date().toISOString().slice(0, 10)}.txt`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+});
+
+async function refresh() {
+  try {
+    const hours = $("hours").value;
+    const [summary, banned] = await Promise.all([api(`summary?hours=${hours}&top=100`), api("banned").catch(() => ({ banned: [] }))]);
+    const bannedIps = new Set((banned.banned || []).map(b => b.ip));
+    last.summary = summary; last.bannedIps = bannedIps;
+    drawStats(summary); drawMap(summary, bannedIps); drawView(summary, bannedIps);
+    $("updated").textContent = t("updated", new Date().toLocaleTimeString(LOCALE()));
+    const attr = summary.geoAttribution;
+    $("attribution").textContent = /documentation addresses|RFC 5737|Simulated/i.test(attr || "")
+      ? t("labData")
+      : (attr || "");
+    $("error").textContent = "";
+  } catch (e) {
+    $("error").textContent = t("down", e);
+  }
+}
+
+// Proposals and advice (/api/fixes) live in the protected tab only: asked while that tab is open and the login is,
+// never from Mappa or the wall mode (?view=map), so the public view makes no such request and opens no login dialog.
+async function refreshFixes() {
+  if (guard !== "open" || !document.body.classList.contains("page-dasistemare") || document.body.classList.contains("map-only")) return;
+  try { last.a = await api("fixes"); drawAdvice(last.a); } catch { }
+  try { last.acts = await api("actions?hours=168"); drawActions(last.acts); } catch { }
+}
+
+// The last sites and addresses the egress filter stopped (or only saw). Domain, address and device are text from the
+// network: esc() on every field. The device is ours, not an attacker.
+function drawEgress(list) {
+  const rows = Array.isArray(list) ? list : [];
+  $("egress-list").innerHTML = rows.length ? rows.map(e => `<div class="vpn-user ${e.mode === "block" ? "" : "away"}">
+      <b>${esc(e.target)}${e.port ? ":" + esc(e.port) : ""}</b>
+      <span>${esc(time(e.time))} · ${t("egDevice")} ${esc(e.device)} · ${t(e.mode === "block" ? "egBlocked" : "egSeen")}</span>
+    </div>`).join("") : `<span class="muted">${t("egressNone")}</span>`;
+}
+
+// What the trusted addresses did (/api/admin-activity, protected), and the Falco alerts of their sessions or of the
+// toolkit's own install, tagged. Addresses, rules and accounts are text from the logs: esc() on every field.
+function drawAdmin(admin, summary) {
+  const rows = (admin && admin.adminActivity) || [];
+  const tagged = ((summary && summary.hostAlerts) || []).filter(a => a.maintenance || a.linkedBy === "admin-session");
+  const list = rows.map(a => `<div class="vpn-user">
+      <b>${esc(a.ip)}</b>
+      <span>${esc(t("adminLine", a))} · ${esc(time(a.lastSeen))}</span>
+    </div>`).concat(tagged.map(a => `<div class="vpn-user">
+      <b>${esc(a.rule)}</b>
+      <span>${esc(time(a.time))}${a.ip ? " · " + esc(a.ip) : ""}${a.user ? " · " + esc(a.user) : ""} · ${t(a.maintenance ? "tagMaint" : "tagAdmin")}</span>
+    </div>`));
+  $("admin-list").innerHTML = list.length ? list.join("") : `<span class="muted">${t("adminNone")}</span>`;
+}
+
+// A collector has no /api/site (it runs elsewhere): the name then comes with the first guardians answer, if any.
+async function refreshSite() {
+  try { last.site = await api("site"); drawSite(last.site); } catch { }
+}
+
+// What «Da sistemare» and «Stato server» show. `ask`: one of those tabs was opened, or «Accedi» clicked: only then may
+// the browser ask for the user and password. The timer never asks: it only keeps fresh what a login already opened.
+async function refreshGuard(ask) {
+  if (guard !== "open" && !ask) return;
+  try {
+    const g = await api("guardians");   // alone first: one login dialog, not four
+    const [p, v] = await Promise.all([api("posture"), api("vpn").catch(() => ({ installed: false }))]);
+    guard = "open";
+    document.body.classList.remove("locked");
+    Object.assign(last, { g, p, v });
+    drawGuardians(g); drawFindings(p); drawVpn(v);
+    api("egress?hours=24&top=20").then(e => { last.e = e; drawEgress(e); }).catch(() => { });
+    api(`admin-activity?hours=${encodeURIComponent($("hours").value)}`).then(a => { last.admin = a; drawAdmin(a, last.summary); }).catch(() => { });
+    refreshFixes();
+  } catch (e) {
+    if (e === LOGIN) { guard = "denied"; document.body.classList.add("locked"); }
+  }
+}
+$("locked-go").addEventListener("click", () => refreshGuard(true));
+
+// The language: the static text by its data-i18n key, the rest drawn again from the last data.
+const last = {};
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(el => el.placeholder = t(el.dataset.i18nPlaceholder));
+  document.querySelectorAll("#langtog button").forEach(b => b.classList.toggle("on", b.dataset.lang === lang));
+}
+document.querySelectorAll("#langtog button").forEach(b => b.addEventListener("click", () => {
+  lang = b.dataset.lang;
+  try { localStorage.setItem("lang", lang); } catch { }
+  applyLang();
+  refresh();
+  if (last.site) drawSite(last.site);
+  if (last.g) { drawGuardians(last.g); drawFindings(last.p); drawVpn(last.v); }
+  if (last.e) drawEgress(last.e);
+  if (last.admin) drawAdmin(last.admin, last.summary);
+  if (last.a) drawAdvice(last.a);
+  if (last.inv && $("inv-wrap").classList.contains("on")) drawInvestigation(last.inv);
+  refreshConnection();
+}));
+applyLang();
+
+// Le tre schede: Mappa · Da sistemare · Stato server. Una classe sul body mostra la vista attiva; i dati girano
+// comunque sui timer, quindi cambiare scheda è immediato. Link diretti via hash (#mappa, #dasistemare, #stato);
+// ?view=map (modalità muro) resta e ha la precedenza, forzando Mappa senza le schede. La Mappa è pubblica; aprire una
+// delle altre due schede è ciò che fa chiedere utente e password (refreshGuard(true)).
+const VIEWS = ["mappa", "dasistemare", "stato"];
+function setView(v) {
+  if (!VIEWS.includes(v)) v = "mappa";
+  document.body.classList.remove("page-mappa", "page-dasistemare", "page-stato");
+  document.body.classList.add("page-" + v);
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("on", b.dataset.view === v));
+  if (v === "mappa") setTimeout(() => map.invalidateSize(), 0);   // la mappa, costruita mentre era nascosta, va ridimensionata
+  if (v === "dasistemare") refreshFixes();
+  if (location.hash.slice(1) !== v) { try { history.replaceState(null, "", "#" + v); } catch { } }
+  if (v !== "mappa") refreshGuard(true);
+}
+document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
+window.addEventListener("hashchange", () => setView(location.hash.slice(1)));
+setView(document.body.classList.contains("map-only") ? "mappa" : (location.hash.slice(1) || "mappa"));
+
+$("hours").addEventListener("change", refresh);
+refresh();
+refreshSite();
+setInterval(refresh, 5000);
+setInterval(() => refreshGuard(false), 30000);
+setInterval(refreshFixes, 30000);
+setInterval(refreshSite, 30000);
+setInterval(refreshConnection, 2500);
+
+// This installation's title and logo (Site:Title, Site:LogoFile): the product's own when not set.
+fetch("brand").then(r => r.ok ? r.json() : null).then(b => {
+  if (!b || !b.title) return;
+  document.getElementById("brand-title").textContent = b.title;
+  document.title = b.title;
+  document.getElementById("brand-logo").alt = b.title;
+}).catch(() => {});
+</script>
+</body>
+</html>

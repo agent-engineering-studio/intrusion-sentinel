@@ -32,16 +32,16 @@
 #                do not publish the monitoring page (dashboard.sh: nginx on port 8471, HTTPS, internal network only; the map
 #                is public, the other tabs ask for DASHBOARD_USER and DASHBOARD_PASSWORD)
 # The server's public address for the AI agent, optional, from the environment (sudo -E or VAR=… sudo ./install.sh):
-# written to /etc/xrcopilotlab-intrusion-mcp/site.env, kept by later runs that give none (remove the file to forget it).
+# written to /etc/intrusion-sentinel/site.env, kept by later runs that give none (remove the file to forget it).
 #   PUBLIC_URL      the address the AI agent uses, on the customer's domain, published by their nginx with TLS
 #                   (https://sentinel.example.com/intrusion-mcp); without it, a test tunnel or none.
 #   SITE_TITLE      the monitoring page's title (default: Intrusion Sentinel), at most 60 characters
-#   SITE_LOGO       an image file (svg, png, webp, jpg) for the page's logo: copied to /etc/xrcopilotlab-intrusion-mcp/
+#   SITE_LOGO       an image file (svg, png, webp, jpg) for the page's logo: copied to /etc/intrusion-sentinel/
 #   TRUSTED_SOURCES the addresses and networks the administrators work from, separated by spaces or commas: IPv4/IPv6
 #                   addresses or CIDR networks (TRUSTED_SOURCES="203.0.113.10 10.88.0.0/24 192.168.10.0/24"). Never
 #                   attackers, never on the map: their activity is shown apart as administration. TRUSTED_SOURCES=none
 #                   forgets them. With CrowdSec installed they are also its whitelist
-#                   (/etc/crowdsec/parsers/s02-enrich/xrcopilotlab-trusted.yaml, with the VPN's networks, the networks
+#                   (/etc/crowdsec/parsers/s02-enrich/sentinel-trusted.yaml, with the VPN's networks, the networks
 #                   behind its routers and loopback; also an allowlist on CrowdSec 1.6.8+): CrowdSec takes no new
 #                   decision against them, and switching the bouncer on removes the ones it had already taken.
 #   CROWDSEC_BOUNCER_COMMUNITY
@@ -50,13 +50,13 @@
 #   Each is kept by later runs that do not give it.
 # Alerts on the phone (Telegram) for a new dangerous address, a COMPROMISED server or a new incident: off until
 # sudo xrc-alerts telegram (asks the bot's token, hidden, and finds the chat); xrc-alerts test, status, off. Or, without
-# asking, from the environment or the --env-file (written to /etc/xrcopilotlab-intrusion-mcp/alerts.env, 0640):
+# asking, from the environment or the --env-file (written to /etc/intrusion-sentinel/alerts.env, 0640):
 #   TELEGRAM_BOT_TOKEN  the bot's token (@BotFather), with TELEGRAM_CHAT_ID; TELEGRAM_BOT_TOKEN=none switches them off
 #   TELEGRAM_CHAT_ID    the chat the alerts go to (a number; sudo xrc-alerts telegram finds it the first time)
 #   ALERTS_LANGUAGE     it (default) or en
 #   ALERTS_PAGE_URL     the monitoring page's address, added to each message (https://…), or none
 # Investigations of an address (intrusion_investigate, the page's «Indaga»): passive public sources only, asked only for
-# the address being investigated. Written to /etc/xrcopilotlab-intrusion-mcp/site.env (0640), kept by later runs:
+# the address being investigated. Written to /etc/intrusion-sentinel/site.env (0640), kept by later runs:
 #   INVESTIGATION_CROWDSEC_CTI_KEY, INVESTIGATION_ABUSEIPDB_KEY, INVESTIGATION_GREYNOISE_KEY
 #                       the free keys of the reputation services (each receives the address); none removes one
 #   INVESTIGATION_RDAP  on (default) or off: the internet registry (who owns the network, where abuse goes)
@@ -68,7 +68,7 @@
 # and AbuseIPDB reports always wait for sudo xrc-actions approve. Emergency stop: sudo xrc-actions off --undo-all.
 #   ABUSE_REPORT_SIGNATURE  who signs the abuse reports agents send (name, company, contact; one line), or none.
 #                           Written to site.env (0640), kept by later runs
-# Every run records, as root, when it ran and the files it wrote (/var/lib/xrcopilotlab-toolkit: maintenance.log,
+# Every run records, as root, when it ran and the files it wrote (/var/lib/sentinel-toolkit: maintenance.log,
 # managed.tsv): the toolkit does not report its own units, nor Falco's alerts on its own accounts and sudoers rule, as an
 # intruder's.
 # The server's place on the map is found automatically from its public IP (geolocated); nothing to configure.
@@ -95,17 +95,19 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-APP_DIR=/opt/xrcopilotlab-intrusion-mcp
-ETC_DIR=/etc/xrcopilotlab-intrusion-mcp
-SERVICE=xrcopilotlab-intrusion-mcp
+APP_DIR=/opt/intrusion-sentinel
+ETC_DIR=/etc/intrusion-sentinel
+SERVICE=intrusion-sentinel
 UNIT=/etc/systemd/system/$SERVICE.service
-USER_NAME=xrcopilot-intrusion
+USER_NAME=intrusion-sentinel
 HERE="$(cd "$(dirname "$0")" && pwd)"
 NEW_VERSION="$(cat "$HERE/VERSION" 2>/dev/null || echo unknown)"
-OLD_VERSION="$(cat "$APP_DIR/VERSION" 2>/dev/null || true)"
-[[ -z "$OLD_VERSION" && -f "$APP_DIR/XrCopilotLab.Intrusion.Mcp.Server" ]] && OLD_VERSION="an earlier version"
-
 [[ $EUID -eq 0 ]] || { echo "run as root: sudo $0" >&2; exit 1; }
+
+# A host installed with 0.8.0 or earlier: its old names (xrcopilotlab) become the new ones first.
+[[ ! -x "$HERE/migrate-names.sh" ]] || "$HERE/migrate-names.sh"
+OLD_VERSION="$(cat "$APP_DIR/VERSION" 2>/dev/null || true)"
+[[ -z "$OLD_VERSION" && -f "$APP_DIR/IntrusionSentinel.Server" ]] && OLD_VERSION="an earlier version"
 
 # --env-file: KEY=value lines, read as data (never run as a script), only the toolkit's own settings. A variable already
 # in the environment wins. Errors name the line, never its value (it may be a key or a token).
@@ -241,7 +243,7 @@ id -u "$USER_NAME" >/dev/null 2>&1 || useradd --system --no-create-home --shell 
 # restart below instead of failing with "Text file busy".
 install -d -m 0755 "$APP_DIR" "$APP_DIR/geo"
 cp -r --remove-destination "$HERE/bin/." "$APP_DIR/"
-chmod 0755 "$APP_DIR/XrCopilotLab.Intrusion.Mcp.Server"
+chmod 0755 "$APP_DIR/IntrusionSentinel.Server"
 printf '%s\n' "$NEW_VERSION" > "$APP_DIR/VERSION"
 
 # The production settings are the customer's once installed (allowed countries, log paths): never overwritten.
@@ -396,9 +398,13 @@ if [[ $START -eq 1 ]]; then
 else
   systemctl enable "$SERVICE"
   [[ $DASHBOARD -eq 1 ]] && systemctl enable nginx >/dev/null 2>&1
-  systemctl enable xrcopilotlab-actions.path xrcopilotlab-actions.timer >/dev/null 2>&1 || true
+  systemctl enable sentinel-actions.path sentinel-actions.timer >/dev/null 2>&1 || true
   [[ -f "$ETC_DIR/env" ]] || echo "installed, not started: write $ETC_DIR/env (ApiKeys__Hash=<sha256 of the key>) before the first start"
 fi
+
+# After a migration from the old names: start what was running, now that the new program is in place.
+[[ ! -x "$HERE/migrate-names.sh" ]] || "$HERE/migrate-names.sh" --finish
+rm -f "$APP_DIR"/XrCopilotLab.Intrusion.Mcp.Server*
 
 if [[ -n "${DASHBOARD_NEW_PASSWORD:-}" ]]; then
   echo
@@ -422,6 +428,6 @@ and allow only the AI agent's outbound addresses (and, for Claude Desktop throug
   }
 
 Geolocation (optional): sudo xrc-geo update downloads DB-IP's "IP to City Lite" and "IP to ASN Lite" (who owns each
-network) into /opt/xrcopilotlab-intrusion-mcp/geo/ (dbip-city-lite.csv.gz, dbip-asn-lite.csv.gz); run it monthly
-(https://db-ip.com/db/lite.php, CC BY 4.0) and run: systemctl restart xrcopilotlab-intrusion-mcp
+network) into /opt/intrusion-sentinel/geo/ (dbip-city-lite.csv.gz, dbip-asn-lite.csv.gz); run it monthly
+(https://db-ip.com/db/lite.php, CC BY 4.0) and run: systemctl restart intrusion-sentinel
 EOF

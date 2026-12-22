@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>IntrusionSentinel.Server</RootNamespace>
+    <AssemblyName>IntrusionSentinel.Server</AssemblyName>
+    <UserSecretsId>intrusion-sentinel-dev</UserSecretsId>
+    <NoWarn>$(NoWarn);OTEL1000;OTEL1001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\IntrusionSentinel.Core\IntrusionSentinel.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="IntrusionSentinel.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup Label="MCP server SDK">
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+  </ItemGroup>
+
+  <ItemGroup Label="Collector store">
+    <PackageReference Include="Azure.Storage.Blobs" />
+  </ItemGroup>
+
+  <ItemGroup Label="Telemetry">
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="Azure.Monitor.OpenTelemetry.AspNetCore" />
+  </ItemGroup>
+
+</Project>

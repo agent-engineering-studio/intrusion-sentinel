@@ -43,7 +43,7 @@ server {
 server {
     listen 8093;
     server_name _;
-    access_log /var/log/nginx/xrcopilotlab-dashboard.log;
+    access_log /var/log/nginx/sentinel-dashboard.log;
 
     allow 10.77.0.0/24;
     deny  all;
@@ -61,21 +61,21 @@ server {
     # Public, read only: what the Mappa tab shows.
     location ~ ^/api/(summary|banned|site)$ {
         limit_except GET { deny all; }
-        include /etc/nginx/xrcopilotlab-dashboard/key.conf;
+        include /etc/nginx/sentinel-dashboard/key.conf;
         proxy_pass http://127.0.0.1:8470;
     }
     # The Dev Tunnel controls (Microsoft login, create, the test key) live on the Stato server tab: driven through the
     # lab's tunnel container. Lab only — a real server has no tunnel container, so these paths simply do not answer.
     location /api/tunnel/ {
         auth_basic "Intrusion Sentinel";
-        auth_basic_user_file /etc/nginx/xrcopilotlab-dashboard/htpasswd;
+        auth_basic_user_file /etc/nginx/sentinel-dashboard/htpasswd;
         proxy_pass http://10.77.0.30:8092/;
     }
     location /api/ {
         limit_except GET { deny all; }
         auth_basic "Intrusion Sentinel";
-        auth_basic_user_file /etc/nginx/xrcopilotlab-dashboard/htpasswd;
-        include /etc/nginx/xrcopilotlab-dashboard/key.conf;
+        auth_basic_user_file /etc/nginx/sentinel-dashboard/htpasswd;
+        include /etc/nginx/sentinel-dashboard/key.conf;
         proxy_pass http://127.0.0.1:8470;
     }
     location / { return 404; }

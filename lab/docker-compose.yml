@@ -33,9 +33,9 @@ services:
       - lab-vpn:/var/lib/lab-vpn
       # The package's own state (the advice approved in the SOC process, /api/advice, and the proposed fixes): kept
       # when lab-01 is rebuilt, as on a real server across updates. Writable and the StateDirectory itself, so systemd
-      # sets it up as usual. The executor's decisions (/var/lib/xrcopilotlab-remediation) are not kept: a rebuilt
+      # sets it up as usual. The executor's decisions (/var/lib/sentinel-remediation) are not kept: a rebuilt
       # lab-01 has none of the fixes applied either, so its proposals show as open again.
-      - lab-state:/var/lib/xrcopilotlab-intrusion-mcp
+      - lab-state:/var/lib/intrusion-sentinel
     environment:
       LAB_API_KEY: ${LAB_API_KEY:?run make lab-up, which creates lab/.env}
       # The hidden production key, used (its hash) when a domain is set; never shown on the page.

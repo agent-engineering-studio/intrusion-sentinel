@@ -22,14 +22,14 @@ umask 022
 
 if [[ $EUID -ne 0 ]]; then exec sudo -- "$0" "$@"; fi
 
-CONF_DIR=/etc/xrcopilotlab-egress
-STATE_DIR=/var/lib/xrcopilotlab-egress
+CONF_DIR=/etc/sentinel-egress
+STATE_DIR=/var/lib/sentinel-egress
 RAW_DIR=$STATE_DIR/raw
 ALLOW=$CONF_DIR/allow.list
 EGRESS_ENV=$CONF_DIR/egress.env
 STATE_JSON=$STATE_DIR/state.json
 LAST_UPDATE=$STATE_DIR/last-update
-VPN_SETTINGS=/etc/xrcopilotlab-vpn/vpn.env
+VPN_SETTINGS=/etc/sentinel-vpn/vpn.env
 IFACE=wgxrc
 FWD_CHAIN=XRCVPN-FWD
 CHAIN=XRCEGRESS
@@ -39,20 +39,20 @@ SET6=xrc-egress-bad6
 TEST_DOMAIN=xrc-egress-test.invalid
 TEST_IP=192.0.2.1
 CONTROL_DOMAIN=quad9.net
-BIN=/opt/xrcopilotlab-intrusion-mcp/XrCopilotLab.Intrusion.Mcp.Server
-UNBOUND_CONF=/etc/unbound/unbound.conf.d/xrcopilotlab-egress.conf
+BIN=/opt/intrusion-sentinel/IntrusionSentinel.Server
+UNBOUND_CONF=/etc/unbound/unbound.conf.d/sentinel-egress.conf
 # The zone Unbound loads is a copy under its own directory: Ubuntu's AppArmor profile for Unbound allows
 # /var/lib/unbound and /etc/unbound, not this package's state directory.
 UNBOUND_ZONE=/var/lib/unbound/xrc-threats.rpz
-WWW_DIR=/var/www/xrcopilotlab-egress
-NGINX_TLS_DIR=/etc/nginx/xrcopilotlab-egress
-NGINX_SITE=xrcopilotlab-egress-block
-SITE_ENV=/etc/xrcopilotlab-intrusion-mcp/site.env
-LOGO_DIR=/etc/xrcopilotlab-intrusion-mcp
+WWW_DIR=/var/www/sentinel-egress
+NGINX_TLS_DIR=/etc/nginx/sentinel-egress
+NGINX_SITE=sentinel-egress-block
+SITE_ENV=/etc/intrusion-sentinel/site.env
+LOGO_DIR=/etc/intrusion-sentinel
 LOCK=/run/xrc-egress.lock
 PAGE_OFF=$STATE_DIR/page-off
 # tif.mini: about 170 000 domains. tif.medium (about 400 000) made Unbound use 1.4 GB on a 4 GB VPS; set
-# EGRESS_DOMAINS_URL in /etc/xrcopilotlab-egress/egress.env to use it on a bigger server.
+# EGRESS_DOMAINS_URL in /etc/sentinel-egress/egress.env to use it on a bigger server.
 DEFAULT_DOMAINS_URL=https://raw.githubusercontent.com/hagezi/dns-blocklists/main/rpz/tif.mini.txt
 DROP4_URL=https://www.spamhaus.org/drop/drop_v4.json
 DROP6_URL=https://www.spamhaus.org/drop/drop_v6.json
@@ -212,9 +212,9 @@ firewall_hook() {
 # ---- Unbound: the whole file is written again at every apply, with or without the observe override ----
 write_unbound_conf() {
   local mode="$1" tmp
-  tmp="$(mktemp "$(dirname "$UNBOUND_CONF")/.xrcopilotlab-egress.XXXXXX")"
+  tmp="$(mktemp "$(dirname "$UNBOUND_CONF")/.sentinel-egress.XXXXXX")"
   {
-    echo "# Written by xrc-egress (xrcopilotlab-intrusion-mcp) at every apply: edit nothing here, it is replaced."
+    echo "# Written by xrc-egress (intrusion-sentinel) at every apply: edit nothing here, it is replaced."
     echo "# Resolver for the VPN only, threat list as the RPZ zone xrc-threats, Quad9 over TLS. No query log."
     echo "server:"
     echo "    interface: $BLOCK4"
@@ -644,7 +644,7 @@ write_site() {
   systemctl is-enabled --quiet nginx 2>/dev/null || { page_off "nginx is not enabled on this server (left as it is)"; return 1; }
   systemctl is-active --quiet nginx || { page_off "nginx is not running (left as it is)"; return 1; }
   # nginx binds the VPN's address, at boot before WireGuard is up: only with ip_nonlocal_bind (guardians.sh sets it).
-  [[ -f /etc/sysctl.d/60-xrcopilotlab-egress.conf ]] && { sysctl -q -p /etc/sysctl.d/60-xrcopilotlab-egress.conf >/dev/null 2>&1 || true; }
+  [[ -f /etc/sysctl.d/60-sentinel-egress.conf ]] && { sysctl -q -p /etc/sysctl.d/60-sentinel-egress.conf >/dev/null 2>&1 || true; }
   [[ "$(sysctl -n net.ipv4.ip_nonlocal_bind 2>/dev/null)" == 1 ]] \
     || { page_off "net.ipv4.ip_nonlocal_bind is not 1: nginx could not start before the VPN at boot"; return 1; }
   # Ports 80 and 443 of the VPN's address must be free, or nginx's own.
@@ -731,8 +731,8 @@ set_vpn_dns() {
 }
 open_ufw() {
   command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "^Status: active" || return 0
-  ufw allow in on "$IFACE" to any port 53 comment xrcopilotlab-egress >/dev/null
-  ufw allow in on "$IFACE" to any port 80,443 proto tcp comment xrcopilotlab-egress >/dev/null
+  ufw allow in on "$IFACE" to any port 53 comment sentinel-egress >/dev/null
+  ufw allow in on "$IFACE" to any port 80,443 proto tcp comment sentinel-egress >/dev/null
   echo "UFW: DNS (53) and the block page (80, 443) opened on $IFACE only."
 }
 cmd_setup() {

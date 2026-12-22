@@ -22,8 +22,8 @@ By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md) and to [RE
 ## Build and test
 
 ```bash
-dotnet build XrCopilotLab.Intrusion.Mcp.slnx
-dotnet test  XrCopilotLab.Intrusion.Mcp.slnx      # every pull request must keep the tests green
+dotnet build IntrusionSentinel.slnx
+dotnet test  IntrusionSentinel.slnx      # every pull request must keep the tests green
 ```
 
 To see a change against real attacks, use the Docker lab:
@@ -40,8 +40,8 @@ test (see [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md)).
 
 | Folder | What is in it |
 |---|---|
-| `src/XrCopilotLab.Intrusion.Mcp.Core` | Pure logic, no I/O: log parsers, attack catalogue, threat analysis, posture checks, fixes |
-| `src/XrCopilotLab.Intrusion.Mcp.Server` | The server: REST API, MCP endpoint, authentication, log sources, the monitoring page |
+| `src/IntrusionSentinel.Core` | Pure logic, no I/O: log parsers, attack catalogue, threat analysis, posture checks, fixes |
+| `src/IntrusionSentinel.Server` | The server: REST API, MCP endpoint, authentication, log sources, the monitoring page |
 | `tests/` | xUnit tests for the core and the scripts |
 | `deploy/` | The install script, systemd unit, `xrc-*` commands, Docker image |
 | `lab/` | The Docker lab: `lab-01`, the attack console, Metasploit, the tunnel |

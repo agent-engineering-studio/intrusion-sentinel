@@ -298,7 +298,7 @@ exploits, and what they obtained still decides whether it is `dangerous`.
 
 **Text written to take over an AI, in what is sent to the site** (`AiPromptInjection`, High). A chatbot's message, a
 contact form that a model will summarise, a ticket an agent will read: the attack hides in the body of a POST, which
-nginx does not log. `install.sh --with modsecurity` adds three rules to ModSecurity (`/etc/modsecurity/xrcopilotlab/ai.conf`,
+nginx does not log. `install.sh --with modsecurity` adds three rules to ModSecurity (`/etc/modsecurity/sentinel/ai.conf`,
 detection only, before the CRS so they count in the same anomaly score), on the request body and the query string:
 
 | Rule id | Rule | Catches |
@@ -364,9 +364,9 @@ sudo nano /root/investigation.env        # INVESTIGATION_ABUSEIPDB_KEY=…, one 
 sudo ./install.sh --env-file /root/investigation.env --with …   # checked first, written to site.env, never printed
 
 # B. By hand, no reinstall: the same lines install.sh writes, then a restart
-sudo nano /etc/xrcopilotlab-intrusion-mcp/site.env
+sudo nano /etc/intrusion-sentinel/site.env
 #   Investigation__AbuseIpDbKey=…   Investigation__GreyNoiseKey=…   Investigation__CrowdsecCtiKey=…
-sudo systemctl restart xrcopilotlab-intrusion-mcp
+sudo systemctl restart intrusion-sentinel
 ```
 
 Both are kept by later installs; `INVESTIGATION_…_KEY=none` removes one. In Docker they go in `server.env`, in the lab
@@ -396,7 +396,7 @@ out: an invented registry (`abuse@example.net`) shows the whole dossier.
 [letting an agent act](#letting-an-agent-act-after-an-investigation)). The block steps give a command a person runs over SSH:
 
 ```bash
-sudo xrc-crowdsec block 203.0.113.0/24 --hours 168 --reason "xrcopilotlab AS64500 WebVulnerabilityScan"
+sudo xrc-crowdsec block 203.0.113.0/24 --hours 168 --reason "sentinel AS64500 WebVulnerabilityScan"
 sudo xrc-crowdsec blocks            # what was blocked by hand, still running, and the history
 sudo xrc-crowdsec unblock 203.0.113.0/24
 ```
@@ -415,7 +415,7 @@ nothing to set: what it may do alone is small and reversible; everything else wa
 
 | Action | What it does | Risk | Undo | Who decides |
 |---|---|---|---|---|
-| `keep-evidence` | copies the original log lines of the address (rotated logs too), unchanged, into `/var/lib/xrcopilotlab-actions/evidence/<id>/`, root only, with `SHA256SUMS` | none | — | the agent |
+| `keep-evidence` | copies the original log lines of the address (rotated logs too), unchanged, into `/var/lib/sentinel-actions/evidence/<id>/`, root only, with `SHA256SUMS` | none | — | the agent |
 | `block-address` | a CrowdSec ban of **one** address, 1-168 hours (a day for an access provider's line, a week otherwise) | low | `sudo xrc-actions undo <id>`; it also expires | the agent, if the address made real connections (SSH, web); **a person** if it was seen only in firewall or IDS packets |
 | `unblock` | removes a ban an action put | low | — | the agent |
 | `block-network` | the ban of the hosting network the toolkit found for the address (never wider than /16) | medium | `undo` | **a person** |
@@ -446,10 +446,10 @@ or *what*:
   the agent's `reason` is kept as its words, shown as untrusted, never used in a command;
 - at most 20 actions an hour per key, bans of at most 7 days; the same `requestId`, or the same action still open on the same address, returns the existing one;
 - the web service only **keeps** the request (`actions.json`, its state directory). A root executor started by a
-  systemd path unit (`xrcopilotlab-actions.path` → `.service`: read-only system, network limited to this host for
+  systemd path unit (`sentinel-actions.path` → `.service`: read-only system, network limited to this host for
   CrowdSec's local API) checks it again with its own copy of the rules (a web service
   taken over cannot pass a network ban or a report off as something an agent may do alone), applies it, and writes the outcome to
-  `/var/lib/xrcopilotlab-actions/decisions.jsonl`. A request not run within an hour expires;
+  `/var/lib/sentinel-actions/decisions.jsonl`. A request not run within an hour expires;
 - each action an agent took alone is said on Telegram (if [alerts](#6-alerts-on-the-phone-telegram-optional) are on)
   with the command that undoes it.
 
@@ -513,7 +513,7 @@ flowchart LR
   ADM[A person on the server<br/>over SSH] -->|"sudo xrc-remediate status<br/>approve · reject · confirm · undo"| X[Executor, root<br/>catalogue fixes only<br/>sandbox, no network]
   X -->|"check · apply · verify<br/>roll back"| H[sshd · nginx · ModSecurity · apt]
   X -->|decisions.json| T
-  BOOT[At boot<br/>xrcopilotlab-remediation-boot] -->|rollback-overdue| X
+  BOOT[At boot<br/>sentinel-remediation-boot] -->|rollback-overdue| X
 ```
 
 Why it is built this way:
@@ -522,8 +522,8 @@ Why it is built this way:
   such role. An AI fooled by text an attacker wrote in the logs can at most add a proposal, which a person reads before
   anything happens.
 - **Two owners, two files.** The web service (no privileges, read-only system) writes only the proposals, in its
-  state folder (`/var/lib/xrcopilotlab-intrusion-mcp/proposals.json`). Only the root executor writes the decisions and
-  their outcome (`/var/lib/xrcopilotlab-remediation/decisions.json`, readable by the toolkit's group). A proposal the web
+  state folder (`/var/lib/intrusion-sentinel/proposals.json`). Only the root executor writes the decisions and
+  their outcome (`/var/lib/sentinel-remediation/decisions.json`, readable by the toolkit's group). A proposal the web
   service calls "approved" would count for nothing: the executor's file is the only truth. Each decision records the
   catalogue action it applied, so confirm, undo and the rollbacks read it from the executor's own file, never from
   the proposals: a missing, damaged or changed `proposals.json` cannot disarm or redirect the safety net. The web
@@ -548,10 +548,10 @@ recommendation (text and an optional command) that a person follows by hand.
 | `ssh-disable-root-login` | `ssh-root-login` | lockout | A drop-in of its own, `/etc/ssh/sshd_config.d/05-xrc-ssh-disable-root-login.conf` (`PermitRootLogin no`), `sshd -t`, reload; checked with `sshd -T` / removes the drop-in and reloads. The main `sshd_config` is never edited |
 | `ssh-disable-password-auth` | `ssh-password-auth` | lockout | The same with `PasswordAuthentication no`. **Before** it starts, it wants proof that a member of the `sudo` group (or root, if root may log in with a key) has a usable key in `authorized_keys`, and refuses when it cannot tell (`Match` blocks, `AllowUsers`, keys from a command, PAM still asking for passwords) |
 | `nginx-modern-tls` | `tls-old-protocols` | lockout | `ssl_protocols TLSv1.2 TLSv1.3;` at `http` level in `/etc/nginx/nginx.conf`, `nginx -t`, reload; checked with `nginx -T` (a site that sets old protocols itself fails the check: the change goes back and that file is left to a person) / puts the copy back |
-| `egress-dns-blocking` | `egress-dns-observe-only` | lockout | `block` in `/etc/xrcopilotlab-egress/dns-mode`, then restarts `xrcopilotlab-egress-apply.service`: a site in the threat list gets the block page instead of the real site. Needs `--with egressfilter`. Confirmed by opening the test site `http://xrc-egress-test.invalid` from a device on the VPN (the block page must appear) / `observe` again |
+| `egress-dns-blocking` | `egress-dns-observe-only` | lockout | `block` in `/etc/sentinel-egress/dns-mode`, then restarts `sentinel-egress-apply.service`: a site in the threat list gets the block page instead of the real site. Needs `--with egressfilter`. Confirmed by opening the test site `http://xrc-egress-test.invalid` from a device on the VPN (the block page must appear) / `observe` again |
 | `egress-ip-blocking` | `egress-ip-observe-only` | lockout | The same with `ip-mode`: traffic from the VPN to the listed networks is rejected. Confirmed with `curl -m 5 http://192.0.2.1` (a test address always in the list: it must fail at once) / `observe` again |
-| `crowdsec-enable-bouncer` | `crowdsec-no-bouncer` | lockout | `on` in `/etc/xrcopilotlab-crowdsec/bouncer-mode`, then restarts `xrcopilotlab-crowdsec-bouncer-apply.service` (`xrc-crowdsec apply`, root, outside the sandbox): it enables and starts `crowdsec-firewall-bouncer` and writes `state.json` with what it found (service active, rules in the firewall, addresses blocked), which the check reads. **Before** it starts: the bouncer is the toolkit's (a bouncer the customer installed is refused: *gestito dal cliente*), its package and `.local` configuration are there, it is off, CrowdSec runs, there is a trusted source or a VPN, and the whitelist holds every `TRUSTED_SOURCES` entry. Switching on refreshes the whitelist (and the allowlist, CrowdSec 1.6.8+) with the peers' current addresses and **removes the decisions already taken against a trusted entry** (`trustedDecisionsRemoved` in `state.json`). Blocks only `ban` decisions on `INPUT`, never scans (`scenarios_not_containing` = the scan scenarios the toolkit calls noise); the community blocklist only with `CROWDSEC_BOUNCER_COMMUNITY=on`. Confirmed from a **new** SSH session, from the address you usually work from, and the monitoring page / `off` again: the bouncer stops, its rules, chains and sets are removed, and the undo fails if any is left. After the confirmation a wrong ban does not go back by itself: from the provider's console, `sudo cscli decisions delete --ip <address>` |
-| `waf-enable-blocking` | `waf-detection-only` | lockout | `SecRuleEngine On` instead of `DetectionOnly` in `/etc/modsecurity/xrcopilotlab/main.conf`, `nginx -t`, reload. **Before** it starts, `nginx -T` must show that nginx loads that file and that every block proxying to the toolkit's API (`127.0.0.1:8470`, `localhost:8470`, `[::1]:8470`, or an `upstream` pointing at one of them) has `modsecurity off;` (the monitoring page's site has it); otherwise it refuses and says how to add it / `DetectionOnly` again |
+| `crowdsec-enable-bouncer` | `crowdsec-no-bouncer` | lockout | `on` in `/etc/sentinel-crowdsec/bouncer-mode`, then restarts `sentinel-crowdsec-bouncer-apply.service` (`xrc-crowdsec apply`, root, outside the sandbox): it enables and starts `crowdsec-firewall-bouncer` and writes `state.json` with what it found (service active, rules in the firewall, addresses blocked), which the check reads. **Before** it starts: the bouncer is the toolkit's (a bouncer the customer installed is refused: *gestito dal cliente*), its package and `.local` configuration are there, it is off, CrowdSec runs, there is a trusted source or a VPN, and the whitelist holds every `TRUSTED_SOURCES` entry. Switching on refreshes the whitelist (and the allowlist, CrowdSec 1.6.8+) with the peers' current addresses and **removes the decisions already taken against a trusted entry** (`trustedDecisionsRemoved` in `state.json`). Blocks only `ban` decisions on `INPUT`, never scans (`scenarios_not_containing` = the scan scenarios the toolkit calls noise); the community blocklist only with `CROWDSEC_BOUNCER_COMMUNITY=on`. Confirmed from a **new** SSH session, from the address you usually work from, and the monitoring page / `off` again: the bouncer stops, its rules, chains and sets are removed, and the undo fails if any is left. After the confirmation a wrong ban does not go back by itself: from the provider's console, `sudo cscli decisions delete --ip <address>` |
+| `waf-enable-blocking` | `waf-detection-only` | lockout | `SecRuleEngine On` instead of `DetectionOnly` in `/etc/modsecurity/sentinel/main.conf`, `nginx -t`, reload. **Before** it starts, `nginx -T` must show that nginx loads that file and that every block proxying to the toolkit's API (`127.0.0.1:8470`, `localhost:8470`, `[::1]:8470`, or an `upstream` pointing at one of them) has `modsecurity off;` (the monitoring page's site has it); otherwise it refuses and says how to add it / `DetectionOnly` again |
 
 Left out on purpose: anything on UFW or iptables, Docker, user accounts and their SSH keys, and anything that installs
 a package (the executor has no network). `xrc-remediate catalog`, `intrusion_fix_catalog` and
@@ -617,7 +617,7 @@ answers. So, for those fixes, `approve`:
 For an SSH fix, confirm from a **new** SSH session, not the one you approved from: an open session survives an SSH
 change, a new login proves you can still get in. If nobody confirms within 10 minutes, the timer puts the previous
 files back, reloads the service and records `rolled-back`. The timer is transient, so a reboot cancels it: the boot
-unit `xrcopilotlab-remediation-boot.service` (installed with the executor, same sandbox) runs
+unit `sentinel-remediation-boot.service` (installed with the executor, same sandbox) runs
 `xrc-remediate rollback-overdue`, which puts back every lockout fix past its 10 minutes or interrupted half-way, and
 arms the timer again for one still inside them. A timer that fires early (the clock stepped back) is armed again for
 the time left, never more than 10 minutes, whatever the clock says; a rollback waits up to 10 minutes for a decision in progress to finish. After every decision the host
@@ -653,13 +653,13 @@ write. Each one guards a different door; together they tell the whole story.
 | **sshd** (OpenSSH) | The remote-login door of the server | `/var/log/auth.log` | Wrong passwords, accounts tried, and **who actually got in** |
 | **UFW** | The firewall: closes every port that is not needed | `/var/log/ufw.log` | Knocks on closed doors: port scans, searches for industrial protocols (Modbus, S7…) |
 | **nginx** | The web server | `/var/log/nginx/access.log` | What a web attacker asked for: `.env`, WordPress, SQL injection, Log4Shell… |
-| **CrowdSec** | A community "neighbourhood watch": shared rules that spot attacks fail2ban misses, such as a very slow brute force. Its firewall bouncer is installed **off**: switched on only by the approved fix `crowdsec-enable-bouncer`, it then drops the addresses CrowdSec bans for a real attack (never a scan; the decisions against a trusted source are removed and no new ones are taken). A bouncer the customer installed is left alone | `/var/log/crowdsec.log` | Its alerts and decisions; the bouncer's mode and state (`/etc/xrcopilotlab-crowdsec/bouncer-mode`, `/var/lib/xrcopilotlab-crowdsec/state.json`) |
+| **CrowdSec** | A community "neighbourhood watch": shared rules that spot attacks fail2ban misses, such as a very slow brute force. Its firewall bouncer is installed **off**: switched on only by the approved fix `crowdsec-enable-bouncer`, it then drops the addresses CrowdSec bans for a real attack (never a scan; the decisions against a trusted source are removed and no new ones are taken). A bouncer the customer installed is left alone | `/var/log/crowdsec.log` | Its alerts and decisions; the bouncer's mode and state (`/etc/sentinel-crowdsec/bouncer-mode`, `/var/lib/sentinel-crowdsec/state.json`) |
 | **Suricata** | A network "metal detector": checks **all** traffic, on every port, against tens of thousands of known attack signatures (free ET Open rules) | `/var/log/suricata/eve.json` | Exploits against any service, addresses on public blacklists, industrial protocol commands, and above all **the server itself calling a malware controller**: proof that an intrusion went further than a login |
 | **Falco** | A CCTV camera **inside** the server: watches what programs do, through the kernel (eBPF) | `/var/log/falco/events.json` | What an intruder did **after** getting in: read `/etc/shadow` or private keys, added an SSH key or an account, started a crypto miner, cleared the logs, a shell started by the web server. Tied to the address that got in |
 | **ModSecurity + OWASP CRS** | A web application firewall **inside** nginx: reads the **whole** request, POST bodies included, against the OWASP Core Rule Set | `/var/log/modsecurity/audit.json` | Web attacks the access log cannot show, because they hide in the request body: SQL injection, XSS, command injection, path traversal, with the CRS rule and an anomaly score; and, with the toolkit's own rules, text written to take over an AI (a chatbot's message, a form a model will summarise). In detection only: it never blocks |
-| **WireGuard** (the VPN) | The staff entrance: the customer's people and branch routers reach the internal network, each with its own key; to anyone else it does not even answer | `/run/xrcopilotlab-vpn/state.json` (written every minute by `xrc-vpn state`, no key in it) | Which users exist, who is connected now, from which address and city, when each one last connected. A VPN logs no failed attempts (a packet without a known key is dropped in silence), so it adds no attacks to the map |
-| **The egress filter** (`xrc-egress`, the toolkit's own) | A bouncer at the **exit** of the VPN: what the customer's people, on the VPN, ask for on the internet. A resolver of its own on the VPN address (Unbound, Quad9 over TLS) with a threat list (hagezi `tif`: phishing, malware, command and control), and two lists of malicious networks (Spamhaus DROP, Feodo Tracker) in the VPN's firewall chain | `/var/log/xrcopilotlab-egress.log` (rotated daily, 30 days), written by rsyslog from Unbound and the kernel; `/var/lib/xrcopilotlab-egress/state.json` for the modes | Which VPN user or site asked for a bad site or reached a bad network, and when: a phishing click, a PC that calls its malware controller. It starts in **observe**: what would be blocked is only logged. Blocking is approved over SSH |
-| **The host audit** (`xrc-audit`, the toolkit's own) | A roll call of the server itself: who can log in, which SSH keys open it, what starts by itself, what runs from where no program belongs, compared with the day the customer said "this is how it should be" | `/var/lib/xrcopilotlab-audit/state.json` (written every 15 minutes by a root, read-only program; no password hash and no key in it, only fingerprints of public keys) | What an intrusion **leaves behind**, even one no log shows: a new account or one that can now become root, a second root, an account with no password, a new SSH key, a new or changed scheduled job or service, a library loaded into every program, a program running from `/tmp` or only in memory. And **how the server is kept**, which no log says either: security updates that wait, what the firewall really lets in, a port Docker opens behind it, a container that can take over the host, a certificate about to expire |
+| **WireGuard** (the VPN) | The staff entrance: the customer's people and branch routers reach the internal network, each with its own key; to anyone else it does not even answer | `/run/sentinel-vpn/state.json` (written every minute by `xrc-vpn state`, no key in it) | Which users exist, who is connected now, from which address and city, when each one last connected. A VPN logs no failed attempts (a packet without a known key is dropped in silence), so it adds no attacks to the map |
+| **The egress filter** (`xrc-egress`, the toolkit's own) | A bouncer at the **exit** of the VPN: what the customer's people, on the VPN, ask for on the internet. A resolver of its own on the VPN address (Unbound, Quad9 over TLS) with a threat list (hagezi `tif`: phishing, malware, command and control), and two lists of malicious networks (Spamhaus DROP, Feodo Tracker) in the VPN's firewall chain | `/var/log/sentinel-egress.log` (rotated daily, 30 days), written by rsyslog from Unbound and the kernel; `/var/lib/sentinel-egress/state.json` for the modes | Which VPN user or site asked for a bad site or reached a bad network, and when: a phishing click, a PC that calls its malware controller. It starts in **observe**: what would be blocked is only logged. Blocking is approved over SSH |
+| **The host audit** (`xrc-audit`, the toolkit's own) | A roll call of the server itself: who can log in, which SSH keys open it, what starts by itself, what runs from where no program belongs, compared with the day the customer said "this is how it should be" | `/var/lib/sentinel-audit/state.json` (written every 15 minutes by a root, read-only program; no password hash and no key in it, only fingerprints of public keys) | What an intrusion **leaves behind**, even one no log shows: a new account or one that can now become root, a second root, an account with no password, a new SSH key, a new or changed scheduled job or service, a library loaded into every program, a program running from `/tmp` or only in memory. And **how the server is kept**, which no log says either: security updates that wait, what the firewall really lets in, a port Docker opens behind it, a container that can take over the host, a certificate about to expire |
 
 A detector the host does not have is simply absent from the answers.
 
@@ -671,7 +671,7 @@ nothing there. But to come back they must leave something on the server: a key, 
 itself. The audit looks for exactly that.
 
 `install.sh --with audit` adds a timer that starts the toolkit's own program as root every 15 minutes
-(`xrcopilotlab-audit.service`: no network, the whole system read-only but its state directory, only the capabilities
+(`sentinel-audit.service`: no network, the whole system read-only but its state directory, only the capabilities
 to **read**). The first run takes the **baseline**: the host as it is. Every later run is compared with it, and
 `intrusion_posture` lists the differences under the area `integrity` (`intrusion_audit` gives the whole picture):
 
@@ -789,11 +789,11 @@ sudo ./install.sh --with fail2ban,crowdsec,suricata,falco,modsecurity,wireguard,
 |---|---|---|---|---|---|---|
 | **fail2ban** | Bans an address after too many wrong passwords | The distribution's archive (`apt`) | `--with fail2ban` | The `sshd` jail with the distribution's defaults. Our only file switches that jail on where the distribution did not | `apt` | Bans for a while: its normal job |
 | **CrowdSec** | Recognises attack patterns across many requests, with rules shared by a community | CrowdSec's own repository (`packagecloud.io/crowdsec`), because Ubuntu's package is years old | `--with crowdsec` | The scenarios CrowdSec's own installer picks for the services it finds on the server | CrowdSec's hub and `apt` | Watches. Its firewall bouncer is installed **off**; only the approved fix `crowdsec-enable-bouncer` switches it on |
-| **Suricata** | Checks all network traffic against known attack signatures | Ubuntu: the OISF stable PPA, its two signing keys checked by full fingerprint. Debian: the distribution's archive | `--with suricata` | **ET Open** (Emerging Threats, free), downloaded by `suricata-update` | A timer of ours, every night at 04:20 (`xrcopilotlab-suricata-update.timer`) | Watches (IDS). It never drops a packet |
-| **Falco** | Watches what programs do inside the server, through the kernel | Falco's own repository (`download.falco.org`), modern eBPF probe: no kernel module, no compiler | `--with falco` | Falco's default rules, plus [ten of ours](#the-falco-rules-the-toolkit-adds) in `/etc/falco/rules.d/xrcopilotlab.yaml`: a way back in, a miner, and the steps of an intruder or an AI attack agent in the minutes after a break-in. Alerts from priority *notice* up | `apt` | Watches |
+| **Suricata** | Checks all network traffic against known attack signatures | Ubuntu: the OISF stable PPA, its two signing keys checked by full fingerprint. Debian: the distribution's archive | `--with suricata` | **ET Open** (Emerging Threats, free), downloaded by `suricata-update` | A timer of ours, every night at 04:20 (`sentinel-suricata-update.timer`) | Watches (IDS). It never drops a packet |
+| **Falco** | Watches what programs do inside the server, through the kernel | Falco's own repository (`download.falco.org`), modern eBPF probe: no kernel module, no compiler | `--with falco` | Falco's default rules, plus [ten of ours](#the-falco-rules-the-toolkit-adds) in `/etc/falco/rules.d/sentinel.yaml`: a way back in, a miner, and the steps of an intruder or an AI attack agent in the minutes after a break-in. Alerts from priority *notice* up | `apt` | Watches |
 | **ModSecurity v3 + OWASP CRS** | Reads whole web requests inside nginx, bodies included | The distribution's archive (`libnginx-mod-http-modsecurity`, `modsecurity-crs`) | `--with modsecurity` | The **OWASP Core Rule Set**, plus one rule of ours for text written to take over an AI (prompt injection) | `apt` | Watches (`SecRuleEngine DetectionOnly`). Blocking is switched on only by an approved fix |
 | **WireGuard** | The company's VPN | The distribution's archive (`wireguard-tools`, `qrencode`) | `--with wireguard` | None: a VPN has keys, not rules | `apt` | Lets in only who holds a key the customer created with `xrc-vpn` |
-| **Unbound, ipset, rsyslog** (the egress filter) | Checks what VPN users ask for on the internet | The distribution's archive | `--with egressfilter` | Three public lists: **HaGeZi Threat Intelligence Feeds** (bad domains), **Spamhaus DROP** v4 and v6 and **Feodo Tracker** (bad networks) | A timer of ours, every day (`xrcopilotlab-egress-update.timer`) | Observes: what it would block is only logged. Blocking is approved over SSH |
+| **Unbound, ipset, rsyslog** (the egress filter) | Checks what VPN users ask for on the internet | The distribution's archive | `--with egressfilter` | Three public lists: **HaGeZi Threat Intelligence Feeds** (bad domains), **Spamhaus DROP** v4 and v6 and **Feodo Tracker** (bad networks) | A timer of ours, every day (`sentinel-egress-update.timer`) | Observes: what it would block is only logged. Blocking is approved over SSH |
 | **The host audit**, **the fixes**, **the agents' actions** | The toolkit's own programs (`xrc-audit`, `xrc-remediate`, `xrc-actions`) | This package | `--with audit`, `--with remediation` | Our own checks and our own catalogue of fixes | A new release of the toolkit | Read the host; change it only after a person approves on the server |
 | **sshd, UFW, nginx** | The login door, the firewall, the web server | Already on the server: the customer's | Never by us (nginx only to publish the page) | The customer's own | The customer | The toolkit reads their logs and **never** switches UFW on |
 
@@ -962,7 +962,7 @@ and each one gets an invented city so that the map has something to show.
 **`lab-01` is built to be attacked: never use it for a real network.** On top of the real package it has what the
 attacks need to find: the account `operatore` with a password the scenarios guess, the sample site with `/admin/`
 behind a known password, fail2ban and rate limits shortened, and the VPN user `anna-portatile`, whose key is left
-where the attacker reads it (the "lost laptop"). Its image writes a marker, `/etc/xrcopilotlab-intrusion-mcp/lab.json`
+where the attacker reads it (the "lost laptop"). Its image writes a marker, `/etc/intrusion-sentinel/lab.json`
 (`lab/server/files/`), and only the marker makes the toolkit say so: the page shows a red **LABORATORIO** banner and
 marks `anna-portatile` as a lab test user, and `intrusion_posture` puts the critical finding `lab-image` first.
 Running in Docker is not the sign: the toolkit in a container on a VPS, or on a Docker network on your laptop, is a
@@ -1118,18 +1118,18 @@ processor (`uname -m` on the server: `x86_64` → x64, `aarch64` → arm64):
 
 | File | Server |
 |---|---|
-| `xrcopilotlab-intrusion-mcp-<version>-linux-x64.tar.gz` | Intel/AMD (most servers and cloud VMs) |
-| `xrcopilotlab-intrusion-mcp-<version>-linux-arm64.tar.gz` | ARM (Azure Ampere, AWS Graviton, Raspberry Pi 64-bit) |
+| `intrusion-sentinel-<version>-linux-x64.tar.gz` | Intel/AMD (most servers and cloud VMs) |
+| `intrusion-sentinel-<version>-linux-arm64.tar.gz` | ARM (Azure Ampere, AWS Graviton, Raspberry Pi 64-bit) |
 | `SHA256SUMS` | Fingerprints, to check the download: `sha256sum -c SHA256SUMS --ignore-missing` |
 
 From the command line, and straight to the server:
 
 ```bash
-gh release download v0.8.0 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
-scp xrcopilotlab-intrusion-mcp-0.8.0-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
+gh release download v0.9.0 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
+scp intrusion-sentinel-0.9.0-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
 ```
 
-Or build it from this repository: `make package VERSION=0.8.0` (add `RID=linux-arm64` for ARM); the file lands in
+Or build it from this repository: `make package VERSION=0.9.0` (add `RID=linux-arm64` for ARM); the file lands in
 `out/`.
 
 ### 2. Install it
@@ -1139,8 +1139,8 @@ On the server (Debian or Ubuntu, with fail2ban already running):
 ```bash
 cd /tmp
 sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf xrcopilotlab-intrusion-mcp-0.8.0-linux-x64.tar.gz
-cd xrcopilotlab-intrusion-mcp-0.8.0-linux-x64
+tar -xzf intrusion-sentinel-0.9.0-linux-x64.tar.gz
+cd intrusion-sentinel-0.9.0-linux-x64
 sudo ./install.sh
 ```
 
@@ -1149,9 +1149,9 @@ The script asks for the **key** the AI agent will send (at least 24 characters; 
 
 - checks that the package is for this server's processor, before touching anything;
 - installs `libicu` if missing (the only system library it needs);
-- copies the program to `/opt/xrcopilotlab-intrusion-mcp/`, the key's fingerprint to `/etc/xrcopilotlab-intrusion-mcp/env`;
-- creates the user `xrcopilot-intrusion`, who can read `/var/log` and nothing else (read-only system);
-- starts the service `xrcopilotlab-intrusion-mcp` and waits until it answers.
+- copies the program to `/opt/intrusion-sentinel/`, the key's fingerprint to `/etc/intrusion-sentinel/env`;
+- creates the user `intrusion-sentinel`, who can read `/var/log` and nothing else (read-only system);
+- starts the service `intrusion-sentinel` and waits until it answers.
 
 **Run it again whenever you like: it is idempotent.** A second run, or a newer version, gives the same result as a first
 install and never asks twice:
@@ -1178,10 +1178,10 @@ sudo PUBLIC_URL=https://sentinel.example.com/intrusion-mcp ./install.sh
 |---|---|
 | `PUBLIC_URL` | The address the AI agent uses, on the customer's domain (`https://…`): the DNS name, nginx with TLS and the firewall must already be in place (see [Where it answers](#3-where-it-answers)) |
 | `SITE_TITLE` | The monitoring page's title for this installation (default *Intrusion Sentinel*), at most 60 characters |
-| `SITE_LOGO` | An image (svg, png, webp, jpg) for the page's logo, copied to `/etc/xrcopilotlab-intrusion-mcp/`; without it, the default logo |
+| `SITE_LOGO` | An image (svg, png, webp, jpg) for the page's logo, copied to `/etc/intrusion-sentinel/`; without it, the default logo |
 | `TRUSTED_SOURCES` | The addresses and networks the administrators work from, IPv4/IPv6 or CIDR, separated by spaces or commas (`"203.0.113.10 10.88.0.0/24 192.168.10.0/24"`); `none` forgets them. Nothing wider than a /8 (IPv4) or a /32 (IPv6); an IPv4-mapped IPv6 address only without a prefix. Anything else stops the install with the entry's name |
 
-It goes to `/etc/xrcopilotlab-intrusion-mcp/site.env`; a later run without it keeps the file. Remove the file to forget it.
+It goes to `/etc/intrusion-sentinel/site.env`; a later run without it keeps the file. Remove the file to forget it.
 
 **Trusted sources and the toolkit's own work.** Without `TRUSTED_SOURCES`, a day of maintenance makes the office's IP
 and the administrator's VPN address look like attackers: hundreds of SSH logins with a key, Suricata's "SSH scan" on the
@@ -1192,13 +1192,13 @@ in `/api/summary`, which the public Mappa reads). A fail2ban ban stays a ban, an
 Falco alert in their SSH session stays an alert, labelled `admin-session` (a trusted PC can be compromised too) — only
 `incident-ssh-login` no longer fires on it. That incident, and the attack type `LoginAfterFailures`, also need a login
 **with a password** (or keyboard-interactive) after the failures: a key after a mistyped password is not an intrusion.
-Every run of `install.sh` also records, as root, in `/var/lib/xrcopilotlab-toolkit/`, when it ran (`maintenance.log`)
+Every run of `install.sh` also records, as root, in `/var/lib/sentinel-toolkit/`, when it ran (`maintenance.log`)
 and the units, drop-ins, links and sudoers rule it wrote, with their SHA-256 (`managed.tsv`): the audit does not report
 them as *something new that starts by itself* as long as they are as the toolkit wrote them (same path **and** same
 hash; a name is never enough), and Falco's alerts on accounts, sudoers and units raised while it ran (two minutes either
 side) are marked *manutenzione del toolkit*: shown, never an incident or the *compromesso* badge. Only alerts with no
 address or in an administrator's session, only on what the installer writes (`/etc/systemd/system`, `/etc/sudoers.d`,
-the account files, `/etc/cron.d/xrcopilotlab*`), and, when Falco names the process, only from the installer or the tools
+the account files, `/etc/cron.d/sentinel*`), and, when Falco names the process, only from the installer or the tools
 it runs (`useradd`, `visudo`, `systemctl`, `dpkg`, `apt`, `xrc-*`…): a web shell or an untrusted SSH session is never
 maintenance. A window lasts at most an hour.
 
@@ -1220,14 +1220,14 @@ sudo ./install.sh --with fail2ban,crowdsec,suricata,falco,modsecurity,wireguard,
 | Package | What `--with` does (and does again, the same way, on every run) |
 |---|---|
 | `fail2ban` | Installs it from the distribution, with the `sshd` jail on |
-| `crowdsec` | Installs it from CrowdSec's own repository (the distribution's is years old), **detection only**; makes its log readable by the group `adm`. Also installs its firewall bouncer (`crowdsec-firewall-bouncer-iptables`) **off**, with the toolkit's settings in `crowdsec-firewall-bouncer.yaml.local` (`INPUT` only, bans only, no scan scenario, community blocklist only with `CROWDSEC_BOUNCER_COMMUNITY=on`), written before the package together with a systemd drop-in (`crowdsec-firewall-bouncer.service.d/xrcopilotlab.conf`, `ConditionPathExists=/etc/xrcopilotlab-crowdsec/bouncer-enabled`): the package's own script starts it, and systemd skips that start, as any other (at boot, by hand), until `xrc-crowdsec apply` writes that file after an approved fix (and removes it when off); the command **`xrc-crowdsec`** (`status`, `whitelist`) and `xrcopilotlab-crowdsec-bouncer-apply.service`. A bouncer already there without the toolkit's mode file (`-iptables` or `-nftables`) is the customer's: not configured, not switched on or off. It is switched on only by `xrc-remediate approve` of `crowdsec-enable-bouncer` (needs `remediation`); a reinstall never switches an approved bouncer off. CrowdSec's whitelist (`/etc/crowdsec/parsers/s02-enrich/xrcopilotlab-trusted.yaml`, and the allowlist `xrcopilotlab-trusted` on CrowdSec 1.6.8+) holds `TRUSTED_SOURCES`, the VPN's networks, the networks behind its routers, the addresses its peers connect from and loopback; rewritten by every `install.sh` run and when the bouncer is switched on |
-| `suricata` | Installs Suricata 8 from the OISF repository (Ubuntu's 7.0 is out of support) as an **IDS**: it watches, it never drops traffic. Downloads the ET Open rules and updates them every night (timer `xrcopilotlab-suricata-update`); listens on the interface of the default route, or without one on the first interface with an address (`SURICATA_INTERFACE=…` to choose another); puts the server's own addresses in `HOME_NET`, without which most rules never fire on a public server; writes **only alerts** to `eve.json` (the package default logs every connection, DNS query and TLS handshake in the same file); rotates the logs every day for a week; lets the toolkit read them. The OISF repository is added by hand, with its keys checked by fingerprint: `add-apt-repository` depends on Launchpad's API, which can fail for hours |
-| `falco` | Installs Falco from its own repository with the **modern eBPF probe** (no kernel module, no compiler, nothing to rebuild at a kernel upgrade). Writes alerts as JSON to `/var/log/falco/events.json` (readable by the group `adm`, rotated daily for a week), adds to each alert the SSH client address, the `sudo` user and the process tree (so the toolkit can tie it to the attacker), and adds ten rules Falco has not got for a plain server (`/etc/falco/rules.d/xrcopilotlab.yaml`, listed in [The rules](#the-falco-rules-the-toolkit-adds)): three for a way back in and a miner, seven for the minutes after a break-in. It watches; it never kills a process |
-| `modsecurity` | Needs nginx. Installs the ModSecurity v3 nginx module and the OWASP Core Rule Set, in **detection only** (`SecRuleEngine DetectionOnly`): it reads every request, bodies included, and writes the ones the CRS would block to `/var/log/modsecurity/audit.json` (JSON, readable by `adm`, rotated with `copytruncate`), but blocks nothing. Switched on for every site with one file in `conf.d` (a site with `modsecurity off;` stays off); the toolkit's own API and the monitoring page are excluded. `nginx -t` is run before and after: if it fails, the file is removed and nginx is left untouched. The package's own rule loader uses a directive ModSecurity v3 rejects, so the CRS files are included one by one. It also adds `/etc/modsecurity/xrcopilotlab/ai.conf`: three rules (ids 200101-200103) for text written to take over an AI in a request body or query string, see [Guarding the customer's own AI](#guarding-the-customers-own-ai) |
-| `wireguard` | Installs WireGuard, `qrencode` (QR codes for the phone app) and the command **`xrc-vpn`**, with which **the customer** manages the users: no user is created by the script, nor ever by Hevolus. The server's key is made at the **first start** (`xrcopilotlab-vpn-init`), never during the install, so an image built with `--no-start` does not give every customer the same key. The VPN (interface `wgxrc`, UDP 51820, networks `10.88.0.0/24` and an IPv6 ULA /64) reaches **only the internal network** (the one of the default route, printed at the end of the install, or `VPN_LAN`; IPv4 and IPv6) and the sites behind routers, never the internet through this server. With `VPN_LAN=none` it is a central server (a VPS) that connects the sites. Creates the group `vpn-admin`, whose members may run `xrc-vpn` (and nothing else) through `sudo` with their own password. Every minute it writes who is connected for the toolkit, without any key. UFW is not touched: if it is on, the script prints the rule to add |
+| `crowdsec` | Installs it from CrowdSec's own repository (the distribution's is years old), **detection only**; makes its log readable by the group `adm`. Also installs its firewall bouncer (`crowdsec-firewall-bouncer-iptables`) **off**, with the toolkit's settings in `crowdsec-firewall-bouncer.yaml.local` (`INPUT` only, bans only, no scan scenario, community blocklist only with `CROWDSEC_BOUNCER_COMMUNITY=on`), written before the package together with a systemd drop-in (`crowdsec-firewall-bouncer.service.d/sentinel.conf`, `ConditionPathExists=/etc/sentinel-crowdsec/bouncer-enabled`): the package's own script starts it, and systemd skips that start, as any other (at boot, by hand), until `xrc-crowdsec apply` writes that file after an approved fix (and removes it when off); the command **`xrc-crowdsec`** (`status`, `whitelist`) and `sentinel-crowdsec-bouncer-apply.service`. A bouncer already there without the toolkit's mode file (`-iptables` or `-nftables`) is the customer's: not configured, not switched on or off. It is switched on only by `xrc-remediate approve` of `crowdsec-enable-bouncer` (needs `remediation`); a reinstall never switches an approved bouncer off. CrowdSec's whitelist (`/etc/crowdsec/parsers/s02-enrich/sentinel-trusted.yaml`, and the allowlist `sentinel-trusted` on CrowdSec 1.6.8+) holds `TRUSTED_SOURCES`, the VPN's networks, the networks behind its routers, the addresses its peers connect from and loopback; rewritten by every `install.sh` run and when the bouncer is switched on |
+| `suricata` | Installs Suricata 8 from the OISF repository (Ubuntu's 7.0 is out of support) as an **IDS**: it watches, it never drops traffic. Downloads the ET Open rules and updates them every night (timer `sentinel-suricata-update`); listens on the interface of the default route, or without one on the first interface with an address (`SURICATA_INTERFACE=…` to choose another); puts the server's own addresses in `HOME_NET`, without which most rules never fire on a public server; writes **only alerts** to `eve.json` (the package default logs every connection, DNS query and TLS handshake in the same file); rotates the logs every day for a week; lets the toolkit read them. The OISF repository is added by hand, with its keys checked by fingerprint: `add-apt-repository` depends on Launchpad's API, which can fail for hours |
+| `falco` | Installs Falco from its own repository with the **modern eBPF probe** (no kernel module, no compiler, nothing to rebuild at a kernel upgrade). Writes alerts as JSON to `/var/log/falco/events.json` (readable by the group `adm`, rotated daily for a week), adds to each alert the SSH client address, the `sudo` user and the process tree (so the toolkit can tie it to the attacker), and adds ten rules Falco has not got for a plain server (`/etc/falco/rules.d/sentinel.yaml`, listed in [The rules](#the-falco-rules-the-toolkit-adds)): three for a way back in and a miner, seven for the minutes after a break-in. It watches; it never kills a process |
+| `modsecurity` | Needs nginx. Installs the ModSecurity v3 nginx module and the OWASP Core Rule Set, in **detection only** (`SecRuleEngine DetectionOnly`): it reads every request, bodies included, and writes the ones the CRS would block to `/var/log/modsecurity/audit.json` (JSON, readable by `adm`, rotated with `copytruncate`), but blocks nothing. Switched on for every site with one file in `conf.d` (a site with `modsecurity off;` stays off); the toolkit's own API and the monitoring page are excluded. `nginx -t` is run before and after: if it fails, the file is removed and nginx is left untouched. The package's own rule loader uses a directive ModSecurity v3 rejects, so the CRS files are included one by one. It also adds `/etc/modsecurity/sentinel/ai.conf`: three rules (ids 200101-200103) for text written to take over an AI in a request body or query string, see [Guarding the customer's own AI](#guarding-the-customers-own-ai) |
+| `wireguard` | Installs WireGuard, `qrencode` (QR codes for the phone app) and the command **`xrc-vpn`**, with which **the customer** manages the users: no user is created by the script, nor ever by Hevolus. The server's key is made at the **first start** (`sentinel-vpn-init`), never during the install, so an image built with `--no-start` does not give every customer the same key. The VPN (interface `wgxrc`, UDP 51820, networks `10.88.0.0/24` and an IPv6 ULA /64) reaches **only the internal network** (the one of the default route, printed at the end of the install, or `VPN_LAN`; IPv4 and IPv6) and the sites behind routers, never the internet through this server. With `VPN_LAN=none` it is a central server (a VPS) that connects the sites. Creates the group `vpn-admin`, whose members may run `xrc-vpn` (and nothing else) through `sudo` with their own password. Every minute it writes who is connected for the toolkit, without any key. UFW is not touched: if it is on, the script prints the rule to add |
 | `egressfilter` | Needs `wireguard` with the egress on (`VPN_EGRESS=on` or `xrc-vpn egress on`: the people's traffic must go through the server), and `install.sh` says so and stops when it is not. Installs Unbound, ipset and the command **`xrc-egress`**; makes the threat list and the two network lists (daily timer, a list that fails its checks is not loaded and the previous one stays); an Unbound on the VPN address only (`10.88.0.1`), which sends what it does not block to Quad9 over TLS; a chain `XRCEGRESS` in the VPN's firewall, before any ACCEPT; a block page (nginx, HTTP and HTTPS with a self-signed certificate, on the VPN address only). **Observing only**: `dns-mode` and `ip-mode` start at `observe`, and nothing in this command changes them: blocking is switched on only by `xrc-remediate approve egress-dns-blocking` / `egress-ip-blocking` (needs `remediation`), with a live test and the 10-minute rollback. `xrc-egress status`, `update`, `allow <domain or network>` (and `unallow`), `test <domain>`. If `WG_DNS` was empty it is set to the VPN address. UFW only if it is on: DNS and 80/443 on the VPN interface |
 | `audit` | Installs nothing from outside: the command **`xrc-audit`** and a timer that starts the toolkit's own program as root every 15 minutes, read-only and with no network ([the host audit](#the-host-audit-what-the-logs-do-not-show)). The first run takes the baseline; what changes later is shown in "what to fix" until the customer accepts it (`xrc-audit accept`). Every run also reads how the host is kept (security updates, UFW's rules, nginx's certificates, Docker's containers), from files only. Not for the Docker install: in a container it would audit the container, not the host |
-| `remediation` | Installs nothing from outside: the command **`xrc-remediate`**, its state folder `/var/lib/xrcopilotlab-remediation` (root, readable by the toolkit's group) and a boot-time unit that only puts back the fixes a reboot left on trial. Nothing applies a fix by itself: a person on the server approves or rejects the fixes proposed over MCP or REST, and the executor applies only the fixes of its compiled catalogue, in a sandbox with no network, with a 10-minute rollback for the fixes that could lock someone out ([Fixes](#fixes-propose-over-mcp-decide-over-ssh)). Without it, proposals are still stored and shown, with the commands to run by hand |
+| `remediation` | Installs nothing from outside: the command **`xrc-remediate`**, its state folder `/var/lib/sentinel-remediation` (root, readable by the toolkit's group) and a boot-time unit that only puts back the fixes a reboot left on trial. Nothing applies a fix by itself: a person on the server approves or rejects the fixes proposed over MCP or REST, and the executor applies only the fixes of its compiled catalogue, in a sandbox with no network, with a 10-minute rollback for the fixes that could lock someone out ([Fixes](#fixes-propose-over-mcp-decide-over-ssh)). Without it, proposals are still stored and shown, with the commands to run by hand |
 
 **Privacy of the egress filter.** The log holds **only the hits on the lists**: a bad site or network that someone on
 the VPN reached or tried to reach (and, while observing, would have been blocked). It does not hold the sites people
@@ -1372,8 +1372,8 @@ temporary test tunnel if one is open, and the page says so.
 ```bash
 curl -s http://127.0.0.1:8470/healthz                                      # on the server
 curl -s https://<server>/intrusion-mcp/api/status -H "X-API-Key: <key>"     # from outside
-systemctl status xrcopilotlab-intrusion-mcp                                 # the service
-journalctl -u xrcopilotlab-intrusion-mcp -f                                 # its log
+systemctl status intrusion-sentinel                                 # the service
+journalctl -u intrusion-sentinel -f                                 # its log
 ```
 
 ### 5. The monitoring page
@@ -1406,7 +1406,7 @@ settings live:
 - **The lab:** in `lab/.env`; `make up` generates the password and prints both.
 
 Without a password given, one is generated at the first install and printed once. nginx keeps only its hash
-(`/etc/nginx/xrcopilotlab-dashboard/htpasswd`). "Public" means no login, not "on the internet": the page still answers
+(`/etc/nginx/sentinel-dashboard/htpasswd`). "Public" means no login, not "on the internet": the page still answers
 only the networks in `DASHBOARD_ALLOW`. To show the map to anyone (`DASHBOARD_ALLOW=all`), remember that it names the
 addresses that attack the server and says when one of them got in.
 
@@ -1425,8 +1425,8 @@ nothing — its API proxy allows only GET.
 ![The «Da sistemare» tab: the advice a SOC analyst approved, each with the command to run on the server and whether it is still active](docs/images/advice.jpg)
 
 **Cities on the map (optional):** download the free DB-IP "IP to City Lite" file (https://db-ip.com/db/lite.php),
-save it as `/opt/xrcopilotlab-intrusion-mcp/geo/dbip-city-lite.csv.gz` and run
-`sudo systemctl restart xrcopilotlab-intrusion-mcp`. Without it everything works, but without places.
+save it as `/opt/intrusion-sentinel/geo/dbip-city-lite.csv.gz` and run
+`sudo systemctl restart intrusion-sentinel`. Without it everything works, but without places.
 
 Tried in the Docker lab (first install and repeated runs), not yet on a customer's server. Two things to check there: that `/var/log/crowdsec.log` is
 readable by the group `adm`, and the exact line format of the server's CrowdSec version.
@@ -1468,7 +1468,7 @@ them to `alerts.env` with `xrc-alerts from-env`; the token is never printed and 
 installer runs. In Docker the same four variables go in `deploy/docker/server.env` (applied at every start), in the lab
 in `lab/.env` (`make lab-up`).
 
-The token stays in `/etc/xrcopilotlab-intrusion-mcp/alerts.env` (root and the service only); the service reaches
+The token stays in `/etc/intrusion-sentinel/alerts.env` (root and the service only); the service reaches
 `https://api.telegram.org` only, and never writes the token in its log. A Telegram outage is logged once and the
 message is tried again at the next minute; the service carries on.
 
@@ -1788,7 +1788,7 @@ An alert none of these explains (a cron job, a backup agent, an administrator at
 is in `intrusion_host_activity` and in the summary, not in an attacker's row. A service started by systemd runs as
 `root` without anyone having logged in: the process owner is shown, but never tied to `root`'s last SSH login. Falco's
 informational rules, a terminal opened in a container (an administrator's `docker exec`) and what the guardians do
-themselves (Suricata's capture socket, and the toolkit's own `audit` in `/opt/xrcopilotlab-intrusion-mcp/`, which reads
+themselves (Suricata's capture socket, and the toolkit's own `audit` in `/opt/intrusion-sentinel/`, which reads
 `/etc/shadow` and `/etc/sudoers` every 15 minutes) are not read.
 
 Severity: `Critical` (login after failures, the server calling a malware controller, an address that attacked **and**
@@ -1888,11 +1888,11 @@ records the key's id as its source (`mcp:propose`, `api:propose`).
 | `Server:Mode` | `logs` | `logs` or `simulated`; `collector` and `agent` are [experimental](#a-server-nobody-can-call-collector-and-agent-experimental) |
 | `ApiKeys:Hash` | — | SHA-256 of the key |
 | `ApiKeys:Keys:n:Hash`, `:Id`, `:Roles` | — | Further keys; `Roles` is `query` (default) or `propose` (see [Authentication](#authentication)) |
-| `Remediation:ProposalsPath` | `proposals.json` in the service's state folder | Where the proposed fixes are kept (`/var/lib/xrcopilotlab-intrusion-mcp/proposals.json` on a server). Written only by the web service; the executor reads it |
-| `Remediation:DecisionsPath` | `/var/lib/xrcopilotlab-remediation/decisions.json` | The executor's decisions and outcomes. Read only by the web service: only the root executor writes it |
+| `Remediation:ProposalsPath` | `proposals.json` in the service's state folder | Where the proposed fixes are kept (`/var/lib/intrusion-sentinel/proposals.json` on a server). Written only by the web service; the executor reads it |
+| `Remediation:DecisionsPath` | `/var/lib/sentinel-remediation/decisions.json` | The executor's decisions and outcomes. Read only by the web service: only the root executor writes it |
 | `Remediation:ExecutorPath` | `/usr/local/sbin/xrc-remediate` | Its presence is what `executorInstalled` reports |
 | `Remediation:MaxItems` | 500 | How many proposals are kept; past it the oldest go first |
-| `Alerts:Telegram:BotToken` | — | The Telegram bot's token (**secret**: never logged, never on a command line). Written by `sudo xrc-alerts telegram`, or by `install.sh` from `TELEGRAM_BOT_TOKEN` (environment, `--env-file`, Docker's `server.env`, the lab's `.env`), in `/etc/xrcopilotlab-intrusion-mcp/alerts.env` (0640, root and the service). Without it, or without the chat, no alert is sent |
+| `Alerts:Telegram:BotToken` | — | The Telegram bot's token (**secret**: never logged, never on a command line). Written by `sudo xrc-alerts telegram`, or by `install.sh` from `TELEGRAM_BOT_TOKEN` (environment, `--env-file`, Docker's `server.env`, the lab's `.env`), in `/etc/intrusion-sentinel/alerts.env` (0640, root and the service). Without it, or without the chat, no alert is sent |
 | `Alerts:Telegram:ChatId` | — | The chat the alerts go to: found by `xrc-alerts telegram` from the message you send the bot (`getUpdates`), after you confirm the name; or `TELEGRAM_CHAT_ID` at install |
 | `Alerts:Language` | `it` | `it` or `en` (`xrc-alerts language en`) |
 | `Alerts:IntervalSeconds` | 60 | How often the last 24 hours are read again (at least 15) |
@@ -1907,9 +1907,9 @@ records the key's id as its source (`mcp:propose`, `api:propose`).
 | `Logs:SuricataFiles` | `/var/log/suricata/eve.json*` | Suricata EVE logs: only `event_type: alert`, priority 1 and 2 |
 | `Logs:FalcoFiles` | `/var/log/falco/events.json*` | Falco JSON file output: alerts of priority Notice and above |
 | `Logs:ModSecurityFiles` | `/var/log/modsecurity/audit.json*` | ModSecurity JSON audit log: web attacks the CRS would block |
-| `Logs:VpnStateFile` | `/run/xrcopilotlab-vpn/state.json` | Who is connected to the VPN, written every minute by `xrc-vpn state` (no key in it) |
-| `Logs:AuditStateFile` | `/var/lib/xrcopilotlab-audit/state.json` | The host as the audit saw it and its baseline, written every 15 minutes by `xrcopilotlab-audit.service` (no secret in it) |
-| `Logs:ToolkitStateDir` | `/var/lib/xrcopilotlab-toolkit` | What `install.sh` recorded as root: `managed.tsv` (the files it wrote, with their SHA-256) and `maintenance.log` (when it ran) |
+| `Logs:VpnStateFile` | `/run/sentinel-vpn/state.json` | Who is connected to the VPN, written every minute by `xrc-vpn state` (no key in it) |
+| `Logs:AuditStateFile` | `/var/lib/sentinel-audit/state.json` | The host as the audit saw it and its baseline, written every 15 minutes by `sentinel-audit.service` (no secret in it) |
+| `Logs:ToolkitStateDir` | `/var/lib/sentinel-toolkit` | What `install.sh` recorded as root: `managed.tsv` (the files it wrote, with their SHA-256) and `maintenance.log` (when it ran) |
 | `Site:LocationUrls` | `https://ipwho.is/`, `https://ipapi.co/json/` | Services that return the server's own public-IP location, tried in order, to place it on the map (city/country, no name). `Site:LocationFile` reads the location from a file instead, for a server with no outbound access or the lab |
 | `Connection:PublicUrl` | — | The customer's own public address for the AI agent (`https://sentinel.example.com/intrusion-mcp`; `PUBLIC_URL` at install). When set, it is the address; without it a test tunnel gives a temporary one |
 | `Site:Title` | *Intrusion Sentinel* | The monitoring page's title (`SITE_TITLE` at install) |
@@ -2009,7 +2009,7 @@ There are four places where something can be set. Most people only ever touch th
 flowchart LR
   A["lab/.env<br/>the lab on your laptop"] --> L[Docker lab]
   B[Variables and options<br/>of install.sh] --> S[Customer's server]
-  S --> C["Files install.sh writes<br/>/etc/xrcopilotlab-intrusion-mcp, /etc/xrcopilotlab-vpn"]
+  S --> C["Files install.sh writes<br/>/etc/intrusion-sentinel, /etc/sentinel-vpn"]
   S --> D[appsettings.Production.json<br/>what the toolkit reads]
   E[Environment of make<br/>developers] --> R[make run, package, deploy]
 ```
@@ -2109,33 +2109,33 @@ is where.
 
 | File | Contains | Readable by |
 |---|---|---|
-| `/opt/xrcopilotlab-intrusion-mcp/` | The program, `appsettings.Production.json`, `geo/` (the optional DB-IP file), `VERSION` | everyone (no secrets) |
-| `/etc/xrcopilotlab-intrusion-mcp/env` | `ApiKeys__Hash`: the SHA-256 of the AI agent's key; optionally a propose key's `ApiKeys__Keys__1__*` (see [Connect Claude Desktop](#connect-claude-desktop)) | root and the service |
-| `/etc/xrcopilotlab-intrusion-mcp/dashboard.env` | `ApiKeys__Keys__0__Id=dashboard`, `ApiKeys__Keys__0__Hash`: the fingerprint of the page's own key (the page reads the API through nginx, which adds that key; the browser never sees it) | root and the service |
-| `/etc/xrcopilotlab-intrusion-mcp/site.env` | `Connection__PublicUrl`, `Site__Title`, `Site__LogoFile`, `Site__TrustedSources__N`, from `PUBLIC_URL`, `SITE_TITLE`, `SITE_LOGO`, `TRUSTED_SOURCES` (and the logo file beside it) | root and the service |
-| `/var/lib/xrcopilotlab-toolkit/` | `managed.tsv` (path, SHA-256 and time of each unit, drop-in, link and sudoers rule `install.sh` wrote) and `maintenance.log` (`start`/`end` of each run, with the version). Root's, outside the service's own state directory, which the service could rewrite | everyone reads, root writes |
-| `/etc/nginx/xrcopilotlab-dashboard/` | The page's certificate, the user and password hash of its protected tabs (`htpasswd`) and the page's key for nginx (`key.conf`) | root, nginx |
-| `/etc/systemd/system/xrcopilotlab-intrusion-mcp.service` | The service: runs as the user `xrcopilot-intrusion`, read-only system, `/var/log` read-only, no privileges | everyone |
-| `/etc/xrcopilotlab-vpn/vpn.env` | With `--with wireguard`: `WG_ENDPOINT`, `WG_PORT`, `WG_SUBNET`, `WG_SUBNET6`, `WG_LAN`, `WG_DNS` (the `VPN_*` values above, and what `xrc-vpn endpoint` and `xrc-vpn lan` change) | root |
-| `/etc/xrcopilotlab-vpn/peers/` | One file per VPN user: name, kind, address, **public** key, preshared key, networks behind it, creation date | root only |
+| `/opt/intrusion-sentinel/` | The program, `appsettings.Production.json`, `geo/` (the optional DB-IP file), `VERSION` | everyone (no secrets) |
+| `/etc/intrusion-sentinel/env` | `ApiKeys__Hash`: the SHA-256 of the AI agent's key; optionally a propose key's `ApiKeys__Keys__1__*` (see [Connect Claude Desktop](#connect-claude-desktop)) | root and the service |
+| `/etc/intrusion-sentinel/dashboard.env` | `ApiKeys__Keys__0__Id=dashboard`, `ApiKeys__Keys__0__Hash`: the fingerprint of the page's own key (the page reads the API through nginx, which adds that key; the browser never sees it) | root and the service |
+| `/etc/intrusion-sentinel/site.env` | `Connection__PublicUrl`, `Site__Title`, `Site__LogoFile`, `Site__TrustedSources__N`, from `PUBLIC_URL`, `SITE_TITLE`, `SITE_LOGO`, `TRUSTED_SOURCES` (and the logo file beside it) | root and the service |
+| `/var/lib/sentinel-toolkit/` | `managed.tsv` (path, SHA-256 and time of each unit, drop-in, link and sudoers rule `install.sh` wrote) and `maintenance.log` (`start`/`end` of each run, with the version). Root's, outside the service's own state directory, which the service could rewrite | everyone reads, root writes |
+| `/etc/nginx/sentinel-dashboard/` | The page's certificate, the user and password hash of its protected tabs (`htpasswd`) and the page's key for nginx (`key.conf`) | root, nginx |
+| `/etc/systemd/system/intrusion-sentinel.service` | The service: runs as the user `intrusion-sentinel`, read-only system, `/var/log` read-only, no privileges | everyone |
+| `/etc/sentinel-vpn/vpn.env` | With `--with wireguard`: `WG_ENDPOINT`, `WG_PORT`, `WG_SUBNET`, `WG_SUBNET6`, `WG_LAN`, `WG_DNS` (the `VPN_*` values above, and what `xrc-vpn endpoint` and `xrc-vpn lan` change) | root |
+| `/etc/sentinel-vpn/peers/` | One file per VPN user: name, kind, address, **public** key, preshared key, networks behind it, creation date | root only |
 | `/etc/wireguard/wgxrc.key`, `wgxrc.conf` | The VPN server's private key (made at the first start) and its configuration, rebuilt by `xrc-vpn` | root only |
-| `/run/xrcopilotlab-vpn/state.json` | Who is connected to the VPN, every minute, **without any key** | root, group `adm` (the toolkit) |
-| `/etc/systemd/system/xrcopilotlab-audit.service`, `.timer` | With `--with audit`: the audit, every 15 minutes, as root with read-only capabilities, no network, nothing writable but its state | everyone |
-| `/var/lib/xrcopilotlab-audit/state.json` | The host as the audit saw it, and the baseline: accounts, fingerprints of the SSH **public** keys, hashes of what starts by itself; the names of the packages with a security update waiting, UFW's rules, the certificates' names and expiry, the containers' names and images. **No password hash, no key** | root, group `xrcopilot-intrusion` (the toolkit) |
+| `/run/sentinel-vpn/state.json` | Who is connected to the VPN, every minute, **without any key** | root, group `adm` (the toolkit) |
+| `/etc/systemd/system/sentinel-audit.service`, `.timer` | With `--with audit`: the audit, every 15 minutes, as root with read-only capabilities, no network, nothing writable but its state | everyone |
+| `/var/lib/sentinel-audit/state.json` | The host as the audit saw it, and the baseline: accounts, fingerprints of the SSH **public** keys, hashes of what starts by itself; the names of the packages with a security update waiting, UFW's rules, the certificates' names and expiry, the containers' names and images. **No password hash, no key** | root, group `intrusion-sentinel` (the toolkit) |
 | `/usr/local/sbin/xrc-remediate` | With `--with remediation`: the command a person uses to read the proposed fixes and decide them (it re-runs itself with `sudo`) | everyone |
-| `/etc/systemd/system/xrcopilotlab-remediation-boot.service` | With `--with remediation`: at boot, puts back the lockout fixes a reboot left on trial (`xrc-remediate rollback-overdue`), in the executor's sandbox; it can only put things back | everyone |
-| `/var/lib/xrcopilotlab-intrusion-mcp/proposals.json` | The proposed fixes, written by the toolkit's service (who proposed, what, why). **No key** | root and the service |
-| `/var/lib/xrcopilotlab-remediation/` | With `--with remediation`: `decisions.json` (every decision and outcome: who, when, what the check said), written only by the executor; `backups/` (the files a fix replaced, to put them back; root only); `lock` | root, group `xrcopilot-intrusion` reads `decisions.json` |
-| `/etc/xrcopilotlab-intrusion-mcp/alerts.env` | Written by `sudo xrc-alerts telegram`, or from `TELEGRAM_*` and `ALERTS_*` (environment or `--env-file`): `Alerts__Telegram__BotToken` (**secret**), `Alerts__Telegram__ChatId`, and `Alerts__Language`, `Alerts__PageUrl` when set. Kept by `install.sh` | root and the service (0640) |
-| `/var/lib/xrcopilotlab-intrusion-mcp/alerts-state.json` | What the alerts already said (addresses and when, incidents, the hourly count), so a restart does not repeat it. **No token** | root and the service |
+| `/etc/systemd/system/sentinel-remediation-boot.service` | With `--with remediation`: at boot, puts back the lockout fixes a reboot left on trial (`xrc-remediate rollback-overdue`), in the executor's sandbox; it can only put things back | everyone |
+| `/var/lib/intrusion-sentinel/proposals.json` | The proposed fixes, written by the toolkit's service (who proposed, what, why). **No key** | root and the service |
+| `/var/lib/sentinel-remediation/` | With `--with remediation`: `decisions.json` (every decision and outcome: who, when, what the check said), written only by the executor; `backups/` (the files a fix replaced, to put them back; root only); `lock` | root, group `intrusion-sentinel` reads `decisions.json` |
+| `/etc/intrusion-sentinel/alerts.env` | Written by `sudo xrc-alerts telegram`, or from `TELEGRAM_*` and `ALERTS_*` (environment or `--env-file`): `Alerts__Telegram__BotToken` (**secret**), `Alerts__Telegram__ChatId`, and `Alerts__Language`, `Alerts__PageUrl` when set. Kept by `install.sh` | root and the service (0640) |
+| `/var/lib/intrusion-sentinel/alerts-state.json` | What the alerts already said (addresses and when, incidents, the hourly count), so a restart does not repeat it. **No token** | root and the service |
 | `/usr/local/sbin/xrc-alerts` | Always: the command that sets up, tests and switches off the alerts | everyone |
-| `/etc/xrcopilotlab-crowdsec/` | With `--with crowdsec`: `bouncer-mode` (`off` or `on`: written `off` only when missing, `on` only by the approved fix), `community`, and `bouncer-enabled`, the consent the bouncer's unit waits for (written only by `xrc-crowdsec apply` for `on`) | everyone reads, root writes |
-| `/etc/systemd/system/crowdsec-firewall-bouncer.service.d/xrcopilotlab.conf` | With `--with crowdsec` (the toolkit's bouncer only): `ConditionPathExists=/etc/xrcopilotlab-crowdsec/bouncer-enabled` | everyone |
-| `/var/lib/xrcopilotlab-crowdsec/state.json` | What `xrc-crowdsec apply` found: mode, bouncer active, rules in the firewall, addresses blocked | everyone reads, root writes |
-| `/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml.local`, `/etc/crowdsec/parsers/s02-enrich/xrcopilotlab-trusted.yaml` | With `--with crowdsec`: the toolkit's settings of the bouncer (the package's own file keeps its API key) and the whitelist of the trusted sources | root (the `.local` file 0600) |
-| `/etc/sudoers.d/xrcopilotlab-vpn` | The group `vpn-admin` may run `xrc-vpn` (and nothing else) with its own password | root |
+| `/etc/sentinel-crowdsec/` | With `--with crowdsec`: `bouncer-mode` (`off` or `on`: written `off` only when missing, `on` only by the approved fix), `community`, and `bouncer-enabled`, the consent the bouncer's unit waits for (written only by `xrc-crowdsec apply` for `on`) | everyone reads, root writes |
+| `/etc/systemd/system/crowdsec-firewall-bouncer.service.d/sentinel.conf` | With `--with crowdsec` (the toolkit's bouncer only): `ConditionPathExists=/etc/sentinel-crowdsec/bouncer-enabled` | everyone |
+| `/var/lib/sentinel-crowdsec/state.json` | What `xrc-crowdsec apply` found: mode, bouncer active, rules in the firewall, addresses blocked | everyone reads, root writes |
+| `/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml.local`, `/etc/crowdsec/parsers/s02-enrich/sentinel-trusted.yaml` | With `--with crowdsec`: the toolkit's settings of the bouncer (the package's own file keeps its API key) and the whitelist of the trusted sources | root (the `.local` file 0600) |
+| `/etc/sudoers.d/sentinel-vpn` | The group `vpn-admin` may run `xrc-vpn` (and nothing else) with its own password | root |
 
-The toolkit's own settings are in `/opt/xrcopilotlab-intrusion-mcp/appsettings.Production.json`, kept across updates;
+The toolkit's own settings are in `/opt/intrusion-sentinel/appsettings.Production.json`, kept across updates;
 every key is in [Configuration](#configuration). Any of them can also be given as an environment variable in the
 service, with `__` for each level: `Policy__AllowedCountries__0=IT`, `Logs__TimeZone=Europe/Rome`.
 
@@ -2144,7 +2144,7 @@ service, with `__` for each level: `Policy__AllowedCountries__0=IT`, `Logs__Time
 | Variable | Used by | What it is |
 |---|---|---|
 | `INTRUSION_MCP_API_KEY` | `make run` | A key of your choice for the local server, read from the environment and never written in a file |
-| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.8.0`) |
+| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.9.0`) |
 | `RID` | `make package` | `linux-x64` (default) or `linux-arm64` |
 | `TAG` | `make docker-build`, `docker-push`, `deploy` | The demo image's tag (default `dev`) |
 | `SVC` | `make lab-logs`, `make lab-shell` | The lab container: `server` (default for the shell), `attacker`, `tunnel`, `metasploit` |
@@ -2242,7 +2242,7 @@ Twenty-one tools, the same on MCP (`/mcp`) and REST (`/api`), all read-only but 
 |---|---|
 | `install.sh` stops: *this package is for linux-x64, this server is linux-arm64* | Download the other package (`uname -m`: `x86_64` → x64, `aarch64` → arm64) |
 | `curl http://127.0.0.1:8470/healthz` answers **503** | No key stored: run `sudo ./install.sh` again (it asks for it) |
-| The service does not start | `journalctl -u xrcopilotlab-intrusion-mcp -n 50` |
+| The service does not start | `journalctl -u intrusion-sentinel -n 50` |
 | A guardian shows **log non leggibile** on the page | Run `sudo ./install.sh --with <that guardian>`: it makes the log readable by the group `adm` |
 | The AI agent gets **401** | The key it sends is not the one installed: `sudo ./install.sh --new-key` and register the new one |
 | The map has no cities | The DB-IP file is missing: [Cities on the map](#5-the-monitoring-page) |
@@ -2311,7 +2311,7 @@ are set where the agent's connections are configured, never in the agent's instr
 ## Repository layout
 
 ```
-src/XrCopilotLab.Intrusion.Mcp.Core/     pure logic, no I/O
+src/IntrusionSentinel.Core/     pure logic, no I/O
   Parsing/      fail2ban, auth.log, ufw.log, nginx access.log, crowdsec.log, Suricata eve.json, Falco, ModSecurity parsers; web attack patterns
   Analysis/     attack catalogue, threat analyzer, Falco alert linker, policy
   Guard/        host facts, posture checks, guardians + connection + VPN state for the agent and the page
@@ -2325,7 +2325,7 @@ src/XrCopilotLab.Intrusion.Mcp.Core/     pure logic, no I/O
   Sources/      log source interface, simulated source
   Queries/      the answers behind the tools
   Collector/    (experimental) the ingest request and its rules, stored lines, store paths
-src/XrCopilotLab.Intrusion.Mcp.Server/   ASP.NET host: MCP tools, REST face, API key, file source, DB-IP loader,
+src/IntrusionSentinel.Server/   ASP.NET host: MCP tools, REST face, API key, file source, DB-IP loader,
   Sources/      file log source, host inspector (dpkg/systemd/proc, no privileges)
   Audit/        the audit collector: the same binary started as "… audit" by root
   Fixes/        the proposals' store and the fixes' queries (proposals + the executor's decisions)
@@ -2338,7 +2338,7 @@ deploy/linux/                            systemd unit, install script, guardians
                                          xrc-vpn (the customer's VPN users: add, revoke, reissue, lan, endpoint; state for the toolkit),
                                          xrc-audit (the host audit: status, run, accept),
                                          xrc-remediate (the proposed fixes: status, show, approve, confirm, reject, undo, done, catalog,
-                                         rollback-overdue, run at boot by xrcopilotlab-remediation-boot.service)
+                                         rollback-overdue, run at boot by sentinel-remediation-boot.service)
 deploy/docker/                           the server in Docker: Dockerfile (targets server and lab), compose.yml for a real host,
                                          server.env.example, xrc-docker-start (the container's start: install.sh again, then systemd)
 lab/                                     the Docker lab: lab-01's files on top of the server image, the attacker, the tunnel

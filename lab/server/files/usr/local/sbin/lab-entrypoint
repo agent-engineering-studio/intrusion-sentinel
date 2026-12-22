@@ -10,12 +10,12 @@ set -euo pipefail
 ACTIVE_KEY="${LAB_API_KEY:-}"
 [[ -n "${PUBLIC_DOMAIN:-}" && -n "${PROD_API_KEY:-}" ]] && ACTIVE_KEY="$PROD_API_KEY"
 if [[ -n "$ACTIVE_KEY" ]]; then
-  install -d -m 0750 -g xrcopilot-intrusion /etc/xrcopilotlab-intrusion-mcp
+  install -d -m 0750 -g intrusion-sentinel /etc/intrusion-sentinel
   # Only the main key's line: the propose key's lines, written by xrc-docker-start, stay.
-  env=/etc/xrcopilotlab-intrusion-mcp/env
+  env=/etc/intrusion-sentinel/env
   { grep -v '^ApiKeys__Hash=' "$env" 2>/dev/null || true
     printf 'ApiKeys__Hash=%s\n' "$(printf '%s' "$ACTIVE_KEY" | sha256sum | cut -d' ' -f1)"; } > "$env.tmp"
-  chgrp xrcopilot-intrusion "$env.tmp" && chmod 0640 "$env.tmp" && mv -f "$env.tmp" "$env"
+  chgrp intrusion-sentinel "$env.tmp" && chmod 0640 "$env.tmp" && mv -f "$env.tmp" "$env"
 fi
 # operatore (sudo) also gets an SSH key, as a careful administrator would have: the approved fix that turns SSH
 # passwords off checks that such a key exists before it starts. The private half stays in lab-01, root only
@@ -36,6 +36,6 @@ chown operatore:operatore /home/operatore/.ssh/authorized_keys && chmod 0600 /ho
   printf 'Site__LocationFile=/var/lib/lab-tunnel/location.json\n'
   printf 'Connection__TunnelUrlFile=/var/lib/lab-tunnel/url\n'
   if [[ -n "${PUBLIC_DOMAIN:-}" ]]; then printf 'Connection__PublicUrl=https://%s\n' "$PUBLIC_DOMAIN"; fi
-} > /etc/xrcopilotlab-intrusion-mcp/site.env
-chgrp xrcopilot-intrusion /etc/xrcopilotlab-intrusion-mcp/site.env && chmod 0640 /etc/xrcopilotlab-intrusion-mcp/site.env
+} > /etc/intrusion-sentinel/site.env
+chgrp intrusion-sentinel /etc/intrusion-sentinel/site.env && chmod 0640 /etc/intrusion-sentinel/site.env
 exec /sbin/init

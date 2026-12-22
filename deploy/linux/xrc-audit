@@ -17,8 +17,8 @@ umask 027
 
 if [[ $EUID -ne 0 ]]; then exec sudo -- "$0" "$@"; fi
 
-BIN=/opt/xrcopilotlab-intrusion-mcp/XrCopilotLab.Intrusion.Mcp.Server
-STATE_DIR=/var/lib/xrcopilotlab-audit
+BIN=/opt/intrusion-sentinel/IntrusionSentinel.Server
+STATE_DIR=/var/lib/sentinel-audit
 
 case "${1:-status}" in
   status) exec "$BIN" audit --status ;;
