@@ -19,7 +19,7 @@ run_pandoc() {
 links() {
   sed -E \
     -e "s#\]\((\.\./)?(lab|deploy|src|tests|infra)/#](${REPO_URL}/blob/main/\2/#g" \
-    -e "s#\]\((\.\./)?LICENSE\.md#](${REPO_URL}/blob/main/LICENSE.md#g" \
+    -e "s#\]\((\.\./)?(LICENSE|NOTICE|SECURITY\.md|RESPONSIBLE_USE\.md|CONTRIBUTING\.md|CODE_OF_CONDUCT\.md|CHANGELOG\.md)([)\#])#](${REPO_URL}/blob/main/\2\3#g" \
     -e "s#\]\(\.\./README\.md#](../index.html#g" \
     -e "s#\]\(((docs/)?[a-z0-9-]+)\.md#](\1.html#g" \
     "$1"
