@@ -11,6 +11,12 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
   files, for light and dark backgrounds, are in `docs/images/loghi/`.
 - README: a short section on Anthropic's Cyber Verification Program and how Intrusion Sentinel follows what it asks.
 
+### Fixed
+- Upgrading from 0.8.0 or earlier with the VPN: `migrate-names.sh` no longer stops the one-shot units the VPN requires
+  (`vpn-init`, `egress-sets`), it only renames them. Stopping them took the VPN down until the installer reached it,
+  and with it an SSH session that came in through the VPN, which could cut the upgrade off halfway. The VPN now stays
+  up; the installer still restarts it once, in under a second, as every `install.sh --with wireguard` does.
+
 ## [0.9.1] - 2026-12-23
 
 ### Fixed

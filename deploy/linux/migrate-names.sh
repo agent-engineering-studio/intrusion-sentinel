@@ -53,7 +53,12 @@ if command -v systemctl >/dev/null 2>&1; then
   for u in "${units[@]}"; do
     systemctl is-enabled --quiet "$u" 2>/dev/null && enabled+=("$(newname "$u")")
     systemctl is-active --quiet "$u" 2>/dev/null && active+=("$(newname "$u")")
-    systemctl disable --now "$u" >/dev/null 2>&1 || true
+    systemctl disable "$u" >/dev/null 2>&1 || true
+    # A one-shot that stays "active" (vpn-init, egress-sets) is not stopped, only renamed: the VPN requires it, so
+    # stopping it would take the VPN down, and with it an SSH session that came in through the VPN.
+    if [[ "$(systemctl show -p RemainAfterExit --value "$u" 2>/dev/null)" != yes ]]; then
+      systemctl stop "$u" >/dev/null 2>&1 || true
+    fi
   done
 fi
 
