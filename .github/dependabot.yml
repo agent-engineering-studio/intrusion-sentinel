@@ -8,12 +8,13 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
-  # A new major Ubuntu is a change to test by hand, not an automatic bump: the server image installs CrowdSec, Suricata
-  # and Falco from their own repositories, which support a new release only some time after it ships, and the lab's
-  # images name packages of their release (libicu74).
+  # The images stay on an Ubuntu LTS. A new Ubuntu release is a change to test by hand, not an automatic bump: the
+  # server image installs CrowdSec, Suricata and Falco from their own repositories, which support a new release only
+  # some time after it ships, the lab's images name packages of their release (libicu74), and an interim release
+  # (24.10) is out of support after nine months, when its package archive disappears.
   - package-ecosystem: docker
     directories: [/deploy/docker, /lab/attacker, /lab/tunnel]
     schedule: { interval: weekly }
     ignore:
       - dependency-name: ubuntu
-        update-types: ["version-update:semver-major"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
