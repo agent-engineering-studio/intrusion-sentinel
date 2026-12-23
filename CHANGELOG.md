@@ -6,6 +6,8 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-23
+
 ### Added
 - The Intrusion Sentinel logo: in the README, on the website (header and favicon) and on the monitoring page. The
   files, for light and dark backgrounds, are in `docs/images/loghi/`.
@@ -109,7 +111,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.2...HEAD
+[0.9.2]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.7.2...v0.8.0
