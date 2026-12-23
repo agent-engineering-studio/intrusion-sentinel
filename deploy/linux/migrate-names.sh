@@ -21,16 +21,21 @@ if [[ "${1:-}" == --finish ]]; then
     if nginx -t >/dev/null 2>&1; then systemctl reload nginx; else echo "  nginx -t fails after the rename: nginx -t shows why" >&2; fi
   fi
   systemctl is-active --quiet crowdsec 2>/dev/null && { systemctl reload crowdsec >/dev/null 2>&1 || true; }
+  # Their configuration names the new paths now: rsyslog (the egress log), unbound (the VPN's resolver), fail2ban, Falco.
+  for svc in rsyslog unbound fail2ban falco-modern-bpf falco-bpf falco-kmod falco; do
+    systemctl is-active --quiet "$svc" 2>/dev/null || continue
+    systemctl restart "$svc" >/dev/null 2>&1 || echo "  $svc did not restart: systemctl status $svc" >&2
+  done
   rm -f "$PENDING"
   exit 0
 fi
 
 OLD_USER=xrcopilot-intrusion
 NEW_USER=intrusion-sentinel
-ROOTS=(/etc /opt /var/lib /var/log /var/cache /usr/local/sbin /usr/local/bin)
+ROOTS=(/etc /opt /var/lib /var/log /var/cache /var/www /run /usr/local/sbin /usr/local/bin)
 
 newname() {
-  sed -e 's/XrCopilotLab\.Intrusion\.Mcp/IntrusionSentinel/g' -e 's/xrcopilotlab-intrusion-mcp/intrusion-sentinel/g' -e 's/xrcopilot-intrusion/intrusion-sentinel/g' \
+  sed -e 's/XrCopilotLab\.Intrusion\.Mcp/IntrusionSentinel/g' -e 's/xrcopilotlab-intrusion-mcp/intrusion-sentinel/g' -e 's/xrcopilotlab-intrusion/intrusion-sentinel/g' -e 's/xrcopilot-intrusion/intrusion-sentinel/g' \
       -e 's/xrcopilotlab-/sentinel-/g' -e 's/xrcopilotlab/sentinel/g' <<<"$1"
 }
 
@@ -73,18 +78,18 @@ for path in "${OLD[@]}"; do
 done
 
 # 4. The text of the toolkit's configuration files: paths, unit names, the user.
-mapfile -t texts < <(grep -rlIs -e xrcopilotlab -e xrcopilot-intrusion \
-  /etc/systemd/system /etc/nginx /etc/modsecurity /etc/crowdsec /etc/falco /etc/suricata /etc/fail2ban \
-  /etc/logrotate.d /etc/cron.d /etc/sudoers.d /etc/intrusion-sentinel /etc/sentinel-* /etc/wireguard \
-  /usr/local/sbin /usr/local/bin 2>/dev/null || true)
+#    Every text file under /etc that names them (nginx, unbound, rsyslog, Suricata, Falco, CrowdSec, fail2ban, units,
+#    sudoers...), except the account files, which usermod and groupmod already changed.
+mapfile -t texts < <(grep -rlIs -e xrcopilotlab -e xrcopilot-intrusion /etc /usr/local/sbin /usr/local/bin 2>/dev/null || true)
 for f in "${texts[@]}"; do
   [[ -f "$f" && ! -L "$f" ]] || continue
+  case "$f" in /etc/passwd*|/etc/shadow*|/etc/group*|/etc/gshadow*|/etc/subuid*|/etc/subgid*) continue ;; esac
   if [[ "$f" == /etc/sudoers.d/* ]]; then
     tmp="$(mktemp)"; newname "$(cat "$f")" > "$tmp"
     if visudo -cqf "$tmp" >/dev/null 2>&1; then cat "$tmp" > "$f"; else echo "  $f: not rewritten (visudo refused it)" >&2; fi
     rm -f "$tmp"
   else
-    perl -pi -e 's/XrCopilotLab\.Intrusion\.Mcp/IntrusionSentinel/g; s/XRCopilotLab/Intrusion Sentinel/g; s/xrcopilotlab-intrusion-mcp/intrusion-sentinel/g; s/xrcopilot-intrusion/intrusion-sentinel/g; s/xrcopilotlab-/sentinel-/g; s/xrcopilotlab/sentinel/g' "$f"
+    perl -pi -e 's/XrCopilotLab\.Intrusion\.Mcp/IntrusionSentinel/g; s/XRCopilotLab/Intrusion Sentinel/g; s/xrcopilotlab-intrusion-mcp/intrusion-sentinel/g; s/xrcopilotlab-intrusion/intrusion-sentinel/g; s/xrcopilot-intrusion/intrusion-sentinel/g; s/xrcopilotlab-/sentinel-/g; s/xrcopilotlab/sentinel/g' "$f"
   fi
 done
 
