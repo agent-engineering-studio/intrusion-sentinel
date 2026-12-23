@@ -6,6 +6,11 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- The Intrusion Sentinel logo: in the README, on the website (header and favicon) and on the monitoring page. The
+  files, for light and dark backgrounds, are in `docs/images/loghi/`.
+- README: a short section on Anthropic's Cyber Verification Program and how Intrusion Sentinel follows what it asks.
+
 ## [0.9.1] - 2026-12-23
 
 ### Fixed
