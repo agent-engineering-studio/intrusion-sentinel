@@ -848,7 +848,7 @@ function drawMap(summary, bannedIps) {
       html: `<div class="dot${isNew ? " new" : ""}${ai ? " ai" : ""}" style="width:${size}px;height:${size}px;background:${color};color:${color}${noise ? ";border-width:1px" : ""}"></div>` });
     const why = reports.has(p.ip) ? explain(reports.get(p.ip)) : "";
     const m = L.marker([p.latitude, p.longitude], { icon, zIndexOffset: noise ? -1000 : lv === "dangerous" ? 1000 : 0 }).addTo(layer).bindPopup(
-      `<b>${esc(p.ip)}</b> ${levelBadge(lv)}${ai ? aiTag(reports.get(p.ip)) : ""}<br>${esc(p.city)}, ${esc(p.country)}<br>${esc(types(p.attackTypes))}<br>` +
+      `<b>${esc(p.ip)}</b> ${levelBadge(lv)}${ai ? aiTag(reports.get(p.ip)) : ""}<br>${esc([p.city, p.country].filter(Boolean).join(", "))} <span class="muted" title="${esc(t("invPlaceNote"))}">(${Number(p.latitude).toFixed(3)}, ${Number(p.longitude).toFixed(3)})</span><br>${esc(types(p.attackTypes))}<br>` +
       (why ? `${why}<br>` : "") +
       `${t("attempts", p.attempts)} · ${t("severity")} ${esc(sev(p.severity))}${bannedIps.has(p.ip) ? "<br><b>" + t("bannedBy") + "</b>" : ""}`);
     if (p.city && !noise) m.bindTooltip(`<span class="city-atk" style="color:${ai ? aiColor : color}">${ai ? esc(t("aiTag")) + " · " : ""}${esc(p.city)}</span>`,
