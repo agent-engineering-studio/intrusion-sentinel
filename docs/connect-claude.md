@@ -107,6 +107,11 @@ sudo xrc-remediate approve <id>      # apply one (it asks first)
 sudo xrc-remediate reject <id>       # or say no
 ```
 
+**What Claude sees is personal data.** The answers contain the logs' addresses, user names and times: the attackers',
+but also your colleagues'. They go to the AI's provider, which keeps them as its terms say; with some plans (for
+example Anthropic's Cyber Verification Program) zero data retention is not available. Connect only servers whose
+logs you may share, and tell the people whose activity is logged, as your privacy rules require.
+
 ## Try it with the test lab
 
 The [test lab](lab.md) makes a propose key by itself (`LAB_PROPOSE_KEY` in `lab/.env`) and shows it on the lab's

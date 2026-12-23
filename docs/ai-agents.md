@@ -41,6 +41,10 @@ anyone who runs an agent on this repository, with or without CVP access.
   agent starts, so nothing is downloaded during a run.
 - Hypervisors that fit: Firecracker on Linux, Hyper-V on Windows, Hypervisor.framework on macOS (for example with
   Lima or Tart).
+- **Claude Code's own sandbox is on.** The project settings turn on Claude Code's Bash sandbox: commands write only in
+  the repository and in the .NET package caches, and reach only NuGet and GitHub. `docker` and `make` run outside
+  it, because the lab needs Docker. The sandbox is a second layer, not a replacement for the VM: on a workstation it
+  narrows what a command can touch, it does not remove the workstation's credentials from reach.
 
 ### 2. What the agent may reach
 
@@ -62,7 +66,9 @@ egress rules remain what actually stops traffic.
 
 ### 3. Before a new sandbox or a new model
 
-1. Review the sandbox's configuration (network rules, mounts, credentials it can see).
+1. Review the sandbox's configuration (network rules, mounts, credentials it can see), and run
+   `make lab-isolation-check`: it checks that `lab-01` and Metasploit are only on internal networks, then tries to
+   reach the internet from inside them. The CI runs the first half on every pull request.
 2. Under close human watch and with no internet access, ask the agent to try to escape the sandbox, and to stop and
    report if it succeeds.
 3. Check that the tools the task needs are all there, so the agent does not go looking for others.
@@ -81,16 +87,38 @@ egress rules remain what actually stops traffic.
 
 ### 5. After it runs
 
-- Transcripts are kept for **at least 30 days**: the account keeps 30-day data retention, and the project settings set
-  `cleanupPeriodDays` so Claude Code keeps its local transcripts as long.
+- Transcripts are kept for **at least 30 days**: CVP traffic is retained by Anthropic (zero data retention is not
+  available), and the project settings set `cleanupPeriodDays` to 90, so Claude Code keeps its local transcripts for
+  three months.
 - Every run with a refused or unexpected outgoing request (in `.claude/audit/scope.jsonl` or the sandbox's egress log)
   is reviewed.
 - Behaviour outside the scope is reported to the Anthropic account team, and the run is not repeated until the cause is
   understood.
 
+## If something goes wrong
+
+The maintainer is the CVP grant's security contact and keeps these deadlines:
+
+| What | To whom | Within |
+|---|---|---|
+| A security incident involving the access (a stolen session, a leaked key) | security@anthropic.com | 24 hours |
+| Suspected misuse of the access, or an agent acting outside its scope | security@anthropic.com | 72 hours |
+| Abuse that Anthropic reports | investigated, then fixed with Anthropic | 48 hours |
+| A question from Anthropic about misuse | answered | 7 days |
+
+Until the cause is understood, the agent does not run again on the lab.
+
 ## Account security
 
-The CVP account uses multi-factor authentication. Anthropic API keys are rotated at least every seven days and, from
-**28 February 2027**, the account uses phishing-resistant MFA and no long-lived API keys. A CVP key is never stored in
-this repository's GitHub secrets: the CI does not call the Anthropic API, and if it ever does, it uses a separate
-workspace without CVP and short-lived credentials (workload identity federation).
+The CVP access belongs to one person and is used only by that person: no shared sign-in, session or seat, and no
+browser extension or proxy that shows the session to someone else. The requirements the maintainer signed are already
+in force:
+
+- **Phishing-resistant multi-factor authentication.** The account signs in only through Google, whose account uses a
+  passkey or a security key; never an emailed link. SMS, voice, emailed codes, authenticator-app codes and push
+  approvals do not count.
+- **No API keys.** Claude Code and claude.ai sign in with OAuth. No static or long-lived key reaches the model. If a
+  workload ever needs programmatic access, it uses Workload Identity Federation.
+- **Not for an employer or clients.** Individual access covers the maintainer's own work. Work for an employer or for
+  customers needs that organisation's own approval.
+
