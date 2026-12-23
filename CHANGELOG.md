@@ -6,6 +6,13 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- README and lab guide: new screenshots and animations from the lab, in English, with the new logo: the monitoring
+  page, the attack console during the full night, and the map's filters.
+
+### Removed
+- Screenshots that showed a person's name, a work e-mail address, the old brand or the real place of a test machine.
+
 ## [0.9.2] - 2026-12-23
 
 ### Added

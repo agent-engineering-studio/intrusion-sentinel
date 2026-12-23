@@ -22,6 +22,21 @@ Website: **<https://agentengineering.it/intrusion-sentinel/>**
 
 ---
 
+## See it in action
+
+The **monitoring page** on the server: how many attacks, where they come from, and the attackers, most dangerous first.
+
+![The monitoring page: six counters at the top, the world map with the attacks aimed at the server, and the table of attackers sorted by danger](docs/images/monitoring.jpg)
+
+The **test lab** on a laptop: one button launches a whole intrusion, from the first scan to the break-in, with the
+real tools attackers use. Everything stays inside the lab.
+
+![The lab's attack console: the attacks in the order of a real intrusion on the left, what the attacker does, live, on the right](docs/images/attack-console.gif)
+
+On the map, a filter shows only the dangerous attackers, or only the attacks run by AI agents:
+
+![The map filtered by danger, then by attacks run by AI agents](docs/images/monitoring-map.gif)
+
 ## How it works
 
 ```mermaid
