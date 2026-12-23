@@ -42,9 +42,11 @@ anyone who runs an agent on this repository, with or without CVP access.
 - Hypervisors that fit: Firecracker on Linux, Hyper-V on Windows, Hypervisor.framework on macOS (for example with
   Lima or Tart).
 - **Claude Code's own sandbox is on.** The project settings turn on Claude Code's Bash sandbox: commands write only in
-  the repository and in the .NET package caches, and reach only NuGet and GitHub. `docker` and `make` run outside
-  it, because the lab needs Docker. The sandbox is a second layer, not a replacement for the VM: on a workstation it
-  narrows what a command can touch, it does not remove the workstation's credentials from reach.
+  the repository and in the .NET package caches, and reach only NuGet and GitHub. `docker`, `make` and `gh` run
+  outside it: the lab needs Docker, and on macOS the sandbox keeps `gh` from checking GitHub's certificate. Run `gh`
+  as a command of its own, not after `cd` or `&&`: a chained command stays in the sandbox.
+  The sandbox is a second layer, not a replacement for the VM: on a workstation it narrows what a command can touch,
+  it does not remove the workstation's credentials from reach.
 
 ### 2. What the agent may reach
 

@@ -6,7 +6,8 @@
     "autoAllowBashIfSandboxed": false,
     "excludedCommands": [
       "docker *",
-      "make *"
+      "make *",
+      "gh *"
     ],
     "filesystem": {
       "allowWrite": [
