@@ -18,6 +18,7 @@
 #   make lab-ps                                # state and health of the lab's containers
 #   make lab-logs     [SVC=tunnel]             # follows the logs (all containers, or one: server|attacker|tunnel|metasploit)
 #   make lab-shell    [SVC=server]             # shell in a lab container
+#   make lab-isolation-check                   # checks that lab-01 and Metasploit cannot reach the internet
 #   make lab-open                              # opens the console in the browser
 #   make lab-reset                             # stops the lab and deletes all its state, tunnel login included
 #   make key                                   # prints the SHA-256 of a key read from the terminal (never the key)
@@ -40,7 +41,7 @@ LAB     := docker compose -f lab/docker-compose.yml $(if $(strip $(PUBLIC_DOMAIN
 
 .PHONY: help build test run docker-build package key up down \
         lab-build lab-up lab-down lab-restart lab-rebuild lab-ps lab-logs lab-shell lab-open lab-reset \
-        lab-up-msf lab-down-msf lab-env
+        lab-up-msf lab-down-msf lab-env lab-isolation-check
 
 help:
 	@grep -E '^#   make' Makefile | sed 's/^#   //'
@@ -126,6 +127,10 @@ lab-logs: lab/.env
 
 lab-shell: lab/.env
 	$(LAB) exec $(SVC) bash
+
+# Checks that lab-01 and Metasploit have no way out to the internet (compose file, then the running containers).
+lab-isolation-check:
+	lab/isolation-check.sh
 
 lab-open:
 	open http://localhost:8090

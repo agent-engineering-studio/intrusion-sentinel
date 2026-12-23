@@ -7,6 +7,17 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- `make lab-isolation-check`: checks that `lab-01` and Metasploit are only on internal networks and cannot reach the
+  internet. The CI checks the compose file on every pull request.
+
+### Changed
+- Agents working on the repository: Claude Code's Bash sandbox is on (writes only in the repository and the .NET
+  caches, network only to NuGet and GitHub), transcripts are kept 90 days, and the scope guard checks only commands
+  that can open a connection, so a link in a commit message or a PR is no longer refused.
+- `docs/ai-agents.md`: the CVP requirements already in force (phishing-resistant MFA, no API keys) and the deadlines
+  for reporting an incident. `docs/connect-claude.md`: the logs Claude reads are personal data.
+
+### Added
 - `CLAUDE.md`, a guide [AI agents on this project](docs/ai-agents.md) and shared Claude Code settings: agents that
   work on the repository run in a sandbox, reach only the lab, and never write exploits or offensive tools. The
   maintainer's use of Claude with Defense Access of Anthropic's Cyber Verification Program is stated in the README and
