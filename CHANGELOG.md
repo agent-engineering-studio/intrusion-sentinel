@@ -6,6 +6,15 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-23
+
+### Fixed
+- Upgrading from 0.8.0 or earlier with the VPN's egress filter: `migrate-names.sh` now also renames the block page
+  (`/var/www`) and the run-time folders (`/run`), rewrites every toolkit file under `/etc` (unbound, rsyslog and
+  sysctl included), and restarts rsyslog, unbound, fail2ban and Falco. Before, the VPN's resolver kept the old
+  paths and the egress log kept going to the old file. Tested on a 0.8.0 host with CrowdSec, Suricata, ModSecurity,
+  WireGuard, the egress filter, audit and remediation.
+
 ### Added
 - `make lab-isolation-check`: checks that `lab-01` and Metasploit are only on internal networks and cannot reach the
   internet. The CI checks the compose file on every pull request.
@@ -89,6 +98,7 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.7.2...v0.8.0
