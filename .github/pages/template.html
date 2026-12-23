@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>$pagetitle$</title>
+<link rel="icon" type="image/svg+xml" href="$root$docs/images/loghi/sentinel-favicon.svg">
 <meta name="description" content="A small program on a company's Linux server that tells an AI agent who is trying to break in, from the logs of open-source security tools.">
 <style>
   :root {
@@ -27,7 +28,15 @@
     position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line);
     display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.25rem; padding: .6rem 16px;
   }
-  header.top .name { font-weight: 650; color: var(--text); text-decoration: none; margin-right: auto; }
+  header.top .name { font-weight: 650; color: var(--text); text-decoration: none; margin-right: auto;
+    display: inline-flex; align-items: center; gap: .5rem; }
+  header.top .mark { width: 28px; height: 28px; border: 0; border-radius: 0; }
+  header.top .mark.dark { display: none; }
+  @media (prefers-color-scheme: dark) {
+    header.top .mark.light { display: none; }
+    header.top .mark.dark { display: inline; }
+  }
+  main > p[align="center"] img { border: 0; }
   header.top nav { display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: .92rem; }
   header.top nav a { text-decoration: none; }
   header.top nav a:hover { text-decoration: underline; }
@@ -71,7 +80,7 @@
 </head>
 <body>
 <header class="top">
-  <a class="name" href="$root$index.html">Intrusion Sentinel</a>
+  <a class="name" href="$root$index.html"><img class="mark light" src="$root$docs/images/loghi/sentinel-simbolo-fondo-chiaro.svg" alt=""><img class="mark dark" src="$root$docs/images/loghi/sentinel-simbolo-fondo-scuro.svg" alt="">Intrusion Sentinel</a>
   <nav>
     <a href="$root$docs/install.html">Install</a>
     <a href="$root$docs/connect-claude.html">Connect Claude</a>
