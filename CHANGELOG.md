@@ -6,6 +6,8 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-23
+
 ### Changed
 - README, RESPONSIBLE_USE.md, CONTRIBUTING.md and the AI agents guide no longer say who holds Cyber Verification
   Program access or at what level: the rules are written for anyone who works on the project with such access.
@@ -13,6 +15,9 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 ### Added
 - README and lab guide: new screenshots and animations from the lab, in English, with the new logo: the monitoring
   page, the attack console during the full night, and the map's filters.
+
+### Fixed
+- Monitoring page: clicking an address on the map now also shows its coordinates, next to the city and the country.
 
 ### Removed
 - Screenshots that showed a person's name, a work e-mail address, the old brand or the real place of a test machine.
@@ -121,7 +126,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.2...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.3...HEAD
+[0.9.3]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.8.0...v0.9.0
