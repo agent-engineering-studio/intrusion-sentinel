@@ -144,8 +144,7 @@ Intrusion Sentinel is built the way the program asks:
 
 Intrusion Sentinel works with any Claude account. It does not give access to the program and is not endorsed by
 Anthropic: each person or company applies for it themselves. With the program, what Claude reads is kept by
-Anthropic for safety review. The project's maintainer works on it with the program's Defense Access, for defensive
-work only and inside a sandbox: [AI agents](docs/ai-agents.md).
+Anthropic for safety review. How AI agents are contained while working on this project: [AI agents](docs/ai-agents.md).
 
 ## Guides
 

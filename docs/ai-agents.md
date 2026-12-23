@@ -6,19 +6,18 @@ Intrusion Sentinel, see [Connect Claude](connect-claude.md) instead.
 
 ## The Cyber Verification Program
 
-The project's maintainer uses Claude with **Defense Access** of Anthropic's
-[Cyber Verification Program](https://support.claude.com/en/articles/14604842) (CVP): verified security work runs into
-fewer of Claude's cyber safeguards. Three things follow from it.
+Anthropic's [Cyber Verification Program](https://support.claude.com/en/articles/14604842) (CVP) lets verified people
+and companies do security work with fewer of Claude's cyber safeguards. If you work on this project with CVP access of
+your own, three things hold.
 
-- **It belongs to one personal account, not to the repository.** Cloning, forking or contributing to the project gives
-  nobody CVP access, and the project is not endorsed or certified by Anthropic. Contributors use Claude with their own
-  account and its normal safeguards.
-- **Defensive work only.** Defense Access covers security operations, incident response, malware analysis, detection
-  engineering, triage and vulnerability validation. Exploit development, offensive tooling, penetration testing and red
-  teaming are **not** covered: the lab's scenarios stay detection triggers (see
-  [RESPONSIBLE_USE.md](../RESPONSIBLE_USE.md)).
-- **Internal use only.** The access is used for this open-source project. It is not used to do security work for
-  customers or inside a product customers use: that would need Anthropic's separate approval for external use.
+- **Access belongs to an account, not to the repository.** Cloning, forking or contributing to the project gives
+  nobody CVP access, and the project is not endorsed or certified by Anthropic. Everyone uses Claude with their own
+  account and whatever access that account has.
+- **Defensive work only.** This project needs only defensive work: detection engineering, log triage, incident
+  response, code review. Exploit development, offensive tooling, penetration testing and red teaming are out of scope
+  here: the lab's scenarios stay detection triggers (see [RESPONSIBLE_USE.md](../RESPONSIBLE_USE.md)).
+- **Your own work only.** Access granted to a person covers that person's own work, not work done for an employer or
+  for customers, which needs that organisation's own approval.
 
 Whatever the access, Anthropic's [Usage Policy](https://www.anthropic.com/legal/aup) applies in full, and these are
 never done: mass destruction of data or devices, denial of service, harm in the physical world, extortion, election
@@ -99,7 +98,7 @@ egress rules remain what actually stops traffic.
 
 ## If something goes wrong
 
-The maintainer is the CVP grant's security contact and keeps these deadlines:
+Whoever holds a CVP grant is its security contact. The program's deadlines:
 
 | What | To whom | Within |
 |---|---|---|
@@ -112,15 +111,16 @@ Until the cause is understood, the agent does not run again on the lab.
 
 ## Account security
 
-The CVP access belongs to one person and is used only by that person: no shared sign-in, session or seat, and no
-browser extension or proxy that shows the session to someone else. The requirements the maintainer signed are already
-in force:
+CVP access granted to a person is used only by that person: no shared sign-in, session or seat, and no browser
+extension or proxy that shows the session to someone else. For individual access, Anthropic asks for:
 
 - **Phishing-resistant multi-factor authentication.** The account signs in only through Google, whose account uses a
   passkey or a security key; never an emailed link. SMS, voice, emailed codes, authenticator-app codes and push
   approvals do not count.
 - **No API keys.** Claude Code and claude.ai sign in with OAuth. No static or long-lived key reaches the model. If a
   workload ever needs programmatic access, it uses Workload Identity Federation.
-- **Not for an employer or clients.** Individual access covers the maintainer's own work. Work for an employer or for
+- **Not for an employer or clients.** Individual access covers the person's own work. Work for an employer or for
   customers needs that organisation's own approval.
+
+Check the exact requirements and dates in your own agreement with Anthropic: they can differ between grants.
 

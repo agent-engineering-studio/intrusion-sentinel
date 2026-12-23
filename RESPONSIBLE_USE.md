@@ -73,11 +73,10 @@ An agent that writes code for this project or drives the lab (Claude Code, for e
 lab's containers, it never writes exploits or offensive tools (lab scenarios stay detection triggers), and a person
 arms anything aimed outside `lab-01`.
 
-The maintainer uses Claude with **Defense Access** of Anthropic's Cyber Verification Program. That access belongs to
-one personal account: it covers defensive work on this project only, it is not used for work done for customers, and
-it passes to nobody who clones or contributes to the repository. It does not make the project endorsed by Anthropic.
-Anthropic's [Usage Policy](https://www.anthropic.com/legal/aup) applies in full, and the activities in *Never* above
-stay forbidden whatever the access.
+Access to Anthropic's Cyber Verification Program, for whoever has it, belongs to their own account: it passes to nobody
+who clones or contributes to the repository, and it does not make the project endorsed by Anthropic. On this project
+it is used for defensive work only. Anthropic's [Usage Policy](https://www.anthropic.com/legal/aup) applies in full,
+and the activities in *Never* above stay forbidden whatever the access.
 
 ## Reporting
 
