@@ -6,6 +6,10 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- README, RESPONSIBLE_USE.md, CONTRIBUTING.md and the AI agents guide no longer say who holds Cyber Verification
+  Program access or at what level: the rules are written for anyone who works on the project with such access.
+
 ### Added
 - README and lab guide: new screenshots and animations from the lab, in English, with the new logo: the monitoring
   page, the attack console during the full night, and the map's filters.
@@ -48,9 +52,8 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ### Added
 - `CLAUDE.md`, a guide [AI agents on this project](docs/ai-agents.md) and shared Claude Code settings: agents that
-  work on the repository run in a sandbox, reach only the lab, and never write exploits or offensive tools. The
-  maintainer's use of Claude with Defense Access of Anthropic's Cyber Verification Program is stated in the README and
-  in RESPONSIBLE_USE.md.
+  work on the repository run in a sandbox, reach only the lab, and never write exploits or offensive tools. How
+  Anthropic's Cyber Verification Program relates to the project is stated in the README and in RESPONSIBLE_USE.md.
 
 ## [0.9.0] - 2026-12-22
 

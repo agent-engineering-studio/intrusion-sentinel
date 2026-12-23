@@ -62,7 +62,7 @@ test (see [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md)).
 - Keep the style of the code around you; the build treats warnings as errors.
 - **AI agents are welcome, inside the rules.** If an agent helps you, it follows [`CLAUDE.md`](CLAUDE.md) and
   [AI agents on this project](docs/ai-agents.md): sandboxed, lab-only, no exploits or offensive tools. You use your
-  own account: the maintainer's Cyber Verification Program access does not extend to contributors. You remain
+  own account: nobody's Cyber Verification Program access extends to contributors. You remain
   responsible for every line you submit.
 
 ## Pull requests
