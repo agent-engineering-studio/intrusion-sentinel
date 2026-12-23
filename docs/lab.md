@@ -36,9 +36,13 @@ On the console, the attacks follow the steps of a real intrusion, from top to bo
 4. **Attacks on the AI** — text written in the logs to trick the AI that reads them. Intrusion Sentinel flags it and
    the AI quotes it as evidence, without obeying it.
 
+![The attack console during the full night: the attacks on the left, the live feed of the attacker on the right](images/attack-console.gif)
+
 Press **The full night** to run them all in sequence (about four minutes), then look at the monitoring page or ask
 Claude: *"What happened in the last hour?"*. To connect Claude to the lab, see
 [Connect Claude](connect-claude.md#try-it-with-the-test-lab).
+
+![The monitoring page after the full night: the counters, the map of the attacks and the attackers, most dangerous first](images/monitoring.jpg)
 
 ## Stop it
 

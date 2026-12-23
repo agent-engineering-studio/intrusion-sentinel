@@ -948,7 +948,7 @@ To see the toolkit at work without a customer's server, `make up` starts a small
   [below](#a-public-test-address-for-the-ai-agent-dynamic-url)), and forwards `lab-01`'s monitoring page to
   **http://localhost:8089** on your laptop.
 
-![The attack console, in three parts: the server to connect to at the top, the attacks by phase of an intrusion on the left, the live feed on the right](docs/images/console.jpg)
+![The attack console, in three parts: the server to connect to at the top, the attacks by phase of an intrusion on the left, the live feed on the right](images/console.jpg)
 
 The console is in three parts: the **server to connect to** at the top, the **attacks** grouped by phase of an
 intrusion on the left, and the **live feed** on the right. **Lancia tutti** launches every available attack at once, in
@@ -981,7 +981,7 @@ which opens the Dev Tunnel and shows the addresses and the key to give the AI ag
 
 ### The numbers
 
-![The six numbers at the top of the monitoring page](docs/images/stats.png)
+![The six numbers at the top of the monitoring page](images/stats.png)
 
 | Number | What it means |
 |---|---|
@@ -994,7 +994,7 @@ which opens the Dev Tunnel and shows the addresses and the key to give the AI ag
 
 Under the numbers, a red box appears when something serious happens:
 
-![The red box: server compromised, what the intruder did inside, suspicious login](docs/images/inside-alert.jpg)
+![The red box: server compromised, what the intruder did inside, suspicious login](images/inside-alert.jpg)
 
 - **Server compromesso**: Suricata saw `lab-01` itself calling a malware controller. The intrusion went further than a
   login: someone left a program that takes orders from outside.
@@ -1009,7 +1009,7 @@ Under the numbers, a red box appears when something serious happens:
 
 ### The attacks
 
-![The attack buttons and what the attacker is doing](docs/images/scenarios.jpg)
+![The attack buttons and what the attacker is doing](images/scenarios.jpg)
 
 Each card is a real attack, run against `lab-01` when you click it; the box *"Cosa sta facendo l'attaccante"* shows,
 line by line, the commands the attacker runs (nmap, ssh, curl…) and what happens.
@@ -1038,7 +1038,7 @@ line by line, the commands the attacker runs (nmap, ssh, curl…) and what happe
 
 ### The map
 
-![Map of the attackers, zoomed on Europe](docs/images/map-europe.jpg)
+![Map of the attackers, zoomed on Europe](images/map-europe.jpg)
 
 The blue square is `lab-01` (Turin). Every dot is an attacking address, placed on its city; the line goes from the
 attacker to the server. The colour is the [threat level](#noise-targeted-dangerous): **red** dangerous (solid line),
@@ -1050,7 +1050,7 @@ drag and zoom it as any online map.
 
 ### The table
 
-![Table of the attackers, most serious first](docs/images/table.jpg)
+![Table of the attackers, most serious first](images/table.jpg)
 
 One row per attacking address, dangerous first, then targeted, then noise. The chips above it (*tutti*, *pericoloso*,
 *mirato*, *rumore*, each with its count) filter it.
@@ -1315,7 +1315,7 @@ Inside the tunnel every user gets an IPv6 address too, from a ULA /64 made at th
 switches on IPv6 forwarding, after telling the server's interfaces to keep accepting router advertisements
 (`accept_ra=2`), so the server does not lose its own IPv6 address.
 
-![The VPN users on the monitoring page, and what to fix](docs/images/vpn.jpg)
+![The VPN users on the monitoring page, and what to fix](images/vpn.jpg)
 
 *The monitoring page in the simulated mode: four VPN users, `anna-portatile` connected from an unexpected country and
 `luca-vecchio-pc` unused for months, each with the command that revokes it.*
@@ -1378,7 +1378,7 @@ journalctl -u intrusion-sentinel -f                                 # its log
 
 ### 5. The monitoring page
 
-![The monitoring page, Mappa tab: the numbers with a red label on the cards hit, the full-width map and the table of attacks received](docs/images/monitoring.jpg)
+![The monitoring page, Map tab: the numbers with a red label on the cards hit, the full-width map and the table of attacks received](images/monitoring.jpg)
 
 `install.sh` also publishes a **read-only monitoring page** (unless you pass `--no-dashboard`): nginx serves it on
 **`https://<server>:8471`**, reachable from the internal network only (`DASHBOARD_ALLOW` to change). It shows the map,
@@ -1421,8 +1421,6 @@ VPN, how the AI agent reaches the server, "what to fix" and the full red summary
 the inbox of advice a SOC analyst approved and sent to the toolkit (`POST /api/advice`): each one shows the exact
 command to run on the server, a "copy" button, and whether the problem is still there. The page runs nothing and marks
 nothing — its API proxy allows only GET.
-
-![The «Da sistemare» tab: the advice a SOC analyst approved, each with the command to run on the server and whether it is still active](docs/images/advice.jpg)
 
 **Cities on the map (optional):** download the free DB-IP "IP to City Lite" file (https://db-ip.com/db/lite.php),
 save it as `/opt/intrusion-sentinel/geo/dbip-city-lite.csv.gz` and run
@@ -1596,8 +1594,6 @@ the AI agent will: if it fails, the DNS, the proxy or the firewall is not ready 
 Without `PUBLIC_DOMAIN` (the default), the lab gets a temporary public address for tests. The lab runs on your laptop, but the AI agent runs in the cloud: it needs a public address to reach `lab-01`. The
 `tunnel` container creates one with **Microsoft Dev Tunnels**, free, and you do everything from the console: nothing to
 install on the Mac.
-
-![The box "Indirizzo pubblico" on lab-01's page, with the public addresses](docs/images/tunnel.jpg)
 
 *Addresses and account in this picture are examples.*
 
