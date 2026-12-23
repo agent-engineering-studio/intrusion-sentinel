@@ -25,7 +25,7 @@ In the examples the server is called `sentinel.example.com`: use your own name.
 
 ```bash
 curl -LO https://github.com/agent-engineering-studio/intrusion-sentinel/releases/latest/download/SHA256SUMS
-curl -LO https://github.com/agent-engineering-studio/intrusion-sentinel/releases/download/v0.9.1/intrusion-sentinel-0.9.1-linux-x64.tar.gz
+curl -LO https://github.com/agent-engineering-studio/intrusion-sentinel/releases/download/v0.9.2/intrusion-sentinel-0.9.2-linux-x64.tar.gz
 sha256sum -c SHA256SUMS --ignore-missing      # must say OK
 tar -xzf *-linux-x64.tar.gz && cd *-linux-x64
 ```
