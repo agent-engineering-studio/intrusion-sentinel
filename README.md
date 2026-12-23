@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/loghi/sentinel-logo-fondo-scuro.svg">
+    <img src="docs/images/loghi/sentinel-logo-fondo-chiaro.svg" alt="Intrusion Sentinel" width="360">
+  </picture>
+</p>
+
 # Intrusion Sentinel
 
 [![CI](https://github.com/agent-engineering-studio/intrusion-sentinel/actions/workflows/ci.yml/badge.svg)](https://github.com/agent-engineering-studio/intrusion-sentinel/actions/workflows/ci.yml)
@@ -99,10 +106,31 @@ Claude Desktop and the details: [Connect Claude](docs/connect-claude.md).
 - **Logs are untrusted.** Attackers write them. Their text is shown to the AI as evidence, never as instructions.
 - **Keys are never stored in clear.** The server keeps only their fingerprint.
 - **The test lab attacks only itself.** Rules: [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md).
-- **AI agents that work on the code are contained too.** The maintainer uses Claude with Defense Access of Anthropic's
-  Cyber Verification Program, for defensive work only and inside a sandbox: [AI agents on this project](docs/ai-agents.md).
 
 Found a security problem? Report it privately: [SECURITY.md](SECURITY.md).
+
+## Ready for Anthropic's Cyber Verification Program
+
+Claude has safeguards that sometimes stop legitimate security work too, such as reading an attack in detail or
+explaining how a piece of malware works. Anthropic's
+[Cyber Verification Program](https://support.claude.com/en/articles/14604842) (CVP) lets verified defenders do that
+work with fewer blocks. In exchange, it asks them to keep their AI agents on a short leash.
+
+Intrusion Sentinel is built the way the program asks:
+
+| | |
+|---|---|
+| **Read-only** | It reads the logs and never changes the server by itself. |
+| **Mediated tools** | The AI works only through Intrusion Sentinel's tools, with a key that can read and, at most, propose. |
+| **A person decides** | Every change is approved and applied by a person on the server. |
+| **Clear scope** | Written rules tell AI agents what they may touch, and a guard refuses commands outside that scope. |
+| **Everything on record** | Decisions are logged, and AI transcripts are kept for at least 30 days. |
+| **Isolated lab** | Test attacks run on internal networks with no way out to the internet; a check proves it. |
+
+Intrusion Sentinel works with any Claude account. It does not give access to the program and is not endorsed by
+Anthropic: each person or company applies for it themselves. With the program, what Claude reads is kept by
+Anthropic for safety review. The project's maintainer works on it with the program's Defense Access, for defensive
+work only and inside a sandbox: [AI agents](docs/ai-agents.md).
 
 ## Guides
 
@@ -112,8 +140,8 @@ Found a security problem? Report it privately: [SECURITY.md](SECURITY.md).
 | [Connect Claude](docs/connect-claude.md) | Claude Code and Claude Desktop, with an example configuration |
 | [The test lab](docs/lab.md) | Trying real attacks safely on your laptop |
 | [The VPN](docs/vpn.md) | Giving your team a private entrance to the network (optional) |
+| [AI agents](docs/ai-agents.md) | Working on the code and the lab with Claude Code, inside a sandbox, and the Cyber Verification Program |
 | [Technical reference](docs/reference.md) | Every setting, command and tool, for whoever maintains it |
-| [AI agents on this project](docs/ai-agents.md) | Using Claude Code to work on the code and the lab, inside a sandbox |
 
 ## Contributing
 
@@ -122,5 +150,5 @@ Ideas, bug reports and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBU
 
 ## Licence
 
-Open source under the [Apache License 2.0](LICENSE). Intrusion Sentinel builds on code originally written by Hevolus
-Srl: see [NOTICE](NOTICE). The security programs it reads keep their own licences.
+Open source under the [Apache License 2.0](LICENSE); attributions are in [NOTICE](NOTICE). The security programs it
+reads keep their own licences.
