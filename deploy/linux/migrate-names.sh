@@ -39,10 +39,20 @@ newname() {
       -e 's/xrcopilotlab-/sentinel-/g' -e 's/xrcopilotlab/sentinel/g' <<<"$1"
 }
 
+# The service's settings live in /opt, not /etc, and install.sh keeps the customer's file as it is: the old paths in it
+# (the geolocation databases, the egress log) would name files that have moved, and the addresses would lose their place.
+# Only those two paths change. Called also when nothing else is left to migrate: 0.9.0-0.9.3 left them behind.
+migrate_settings() {
+  local f="${1:-/opt/intrusion-sentinel/appsettings.Production.json}"
+  [[ -f "$f" ]] && grep -qE '/opt/xrcopilotlab-intrusion-mcp/|/var/log/xrcopilotlab-' "$f" || return 0
+  perl -pi -e 's{/opt/xrcopilotlab-intrusion-mcp/}{/opt/intrusion-sentinel/}g; s{/var/log/xrcopilotlab-}{/var/log/sentinel-}g' "$f"
+  echo "  $f: old paths updated (geolocation databases, egress log)"
+}
+
 # Everything with an old name, deepest first, so a folder is renamed after what it contains.
 mapfile -t OLD < <(find "${ROOTS[@]}" -xdev \( -name '*xrcopilotlab*' -o -name '*xrcopilot-intrusion*' \) 2>/dev/null \
   | awk '{ print gsub("/", "/"), $0 }' | sort -rn | cut -d' ' -f2-)
-if [[ ${#OLD[@]} -eq 0 ]] && ! id -u "$OLD_USER" >/dev/null 2>&1; then exit 0; fi
+if [[ ${#OLD[@]} -eq 0 ]] && ! id -u "$OLD_USER" >/dev/null 2>&1; then migrate_settings; exit 0; fi
 
 echo "migrating from the old names (xrcopilotlab) to Intrusion Sentinel's"
 
@@ -97,6 +107,7 @@ for f in "${texts[@]}"; do
     perl -pi -e 's/XrCopilotLab\.Intrusion\.Mcp/IntrusionSentinel/g; s/XRCopilotLab/Intrusion Sentinel/g; s/xrcopilotlab-intrusion-mcp/intrusion-sentinel/g; s/xrcopilotlab-intrusion/intrusion-sentinel/g; s/xrcopilot-intrusion/intrusion-sentinel/g; s/xrcopilotlab-/sentinel-/g; s/xrcopilotlab/sentinel/g' "$f"
   fi
 done
+migrate_settings
 
 # 5. Enable again what was enabled. What was running starts with `--finish`, which install.sh runs once the new program
 #    is in place: started now, a unit would run the old program's path, which no longer exists.

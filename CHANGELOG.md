@@ -10,11 +10,17 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 - Alerts on the phone for the critical signs on the host that no address explains: what the audit finds (an SSH key, an
   account or a job added, a second root…), a guardian that stays stopped, a critical Falco alert of unknown origin (a
   miner, logs cleared). Before, they were only on the page. After the upgrade, the signs already there are said once.
+- Monitoring page: the table shows each address's coordinates next to its city, noise included.
 
 ### Fixed
 - Alerts: a break-in is always said. The server COMPROMISED, an incident and an address that got in no longer wait for
   the cap of 10 messages an hour: with the hour already full of attacks they were marked as said and only counted in
   "… and N more", so an attacker could hide a break-in behind noise.
+- Upgrading from 0.8.0 or earlier: the addresses lost their city and coordinates, and left the map, because the kept
+  `appsettings.Production.json` still named the geolocation databases in the old folder; the egress log had the same
+  problem. `migrate-names.sh` now updates those paths, also on a host already upgraded to 0.9.0-0.9.3: run
+  `install.sh` again.
+- Monitoring page: when the geolocation database is missing the page says so, instead of showing no places.
 
 ## [0.9.3] - 2026-12-23
 
