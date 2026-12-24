@@ -6,6 +6,16 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Alerts on the phone for the critical signs on the host that no address explains: what the audit finds (an SSH key, an
+  account or a job added, a second root…), a guardian that stays stopped, a critical Falco alert of unknown origin (a
+  miner, logs cleared). Before, they were only on the page. After the upgrade, the signs already there are said once.
+
+### Fixed
+- Alerts: a break-in is always said. The server COMPROMISED, an incident and an address that got in no longer wait for
+  the cap of 10 messages an hour: with the hour already full of attacks they were marked as said and only counted in
+  "… and N more", so an attacker could hide a break-in behind noise.
+
 ## [0.9.3] - 2026-12-23
 
 ### Changed

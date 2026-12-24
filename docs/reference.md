@@ -81,7 +81,7 @@ flowchart TB
       FIX[Proposed fixes<br/>stored and shown, never applied here<br/>status from the executor's decisions]
       AQ[Agents' actions<br/>checked: act role · level · real attacker · caps<br/>kept in actions.json, never applied here]
       API[REST /api · MCP /mcp · A2A /a2a · monitoring page<br/>X-API-Key, roles query, propose and act]
-      ALR[Alerts, opt-in: xrc-alerts<br/>every minute, the last 24 hours<br/>new dangerous address · COMPROMISED · incident<br/>at most 10 an hour, plain text]
+      ALR[Alerts, opt-in: xrc-alerts<br/>every minute, the last 24 hours<br/>new dangerous address · COMPROMISED · incident · critical sign on the host<br/>at most 10 an hour, a break-in always, plain text]
     end
     REM[Executor, opt-in: xrc-remediate<br/>root, started by a person over SSH<br/>catalogue fixes only, sandbox, no network<br/>check · apply · verify · roll back<br/>10-minute rollback timer for lockout fixes<br/>boot unit: puts back what a reboot left on trial]
     AEX[Actions executor: xrc-actions<br/>root, started by a path unit<br/>re-checks with the level in site.env<br/>keep evidence · ban one attacker · unban<br/>network bans and reports: a person approves<br/>xrc-actions off --undo-all]
@@ -174,8 +174,9 @@ In order:
 
 8. **Alerts** (optional, `sudo xrc-alerts telegram`): every minute the toolkit reads the last 24 hours as the page does
    and sends a short Telegram message when a **dangerous** address appears (once a day per address), when the server
-   turns **COMPROMISED** and for each new **incident**; at most 10 an hour, then one "… and N more". Plain text with the
-   address, its place and why, never a path or a command an attacker wrote.
+   turns **COMPROMISED**, for each new **incident** and for each new **critical sign on the host** (an SSH key added, a
+   miner, a guardian that stopped); at most 10 an hour, then one "… and N more", but a break-in is always said. Plain
+   text with the address, its place and why, never a path or a command an attacker wrote.
 
 Nothing is installed on the server unless asked (`install.sh --with …`), nothing ever blocks traffic on the
 toolkit's initiative (CrowdSec's bouncer is installed off and switched on only by an approved fix), and nothing on the
@@ -1434,9 +1435,25 @@ readable by the group `adm`, and the exact line format of the server's CrowdSec 
 The page shows everything, but only to whoever opens it. For the few things that cannot wait, the toolkit sends a
 short Telegram message: a **dangerous** address (something got through: an attack answered with success, a login
 after many failed passwords or from an unexpected country, activity inside the server), the server turning
-**COMPROMISED** (the same red badge as the page), a new **incident**. One message per event, an address at most once a
-day, at most 10 messages an hour (then one "… and N more"). Plain text: the address, its place, why in plain words, the
-time and the page's link; never a path, an account or a command an attacker wrote.
+**COMPROMISED** (the same red badge as the page), a new **incident**, a new **critical sign on the host**. One message
+per event, an address at most once a day, at most 10 messages an hour (then one "… and N more"). Plain text: the address,
+its place, why in plain words, the time and the page's link; never a path, an account or a command an attacker wrote.
+
+**What never waits for the hourly cap:** the server COMPROMISED, an incident, an address that got in (a login after
+failures or from an unexpected country, activity inside the server, a malware controller) and the signs on the host.
+They leave first and do not use up the 10, so nobody can hide a break-in by filling the hour with attacks.
+
+**The signs on the host** have no attacker's address, so they are not in the list of dangerous ones. The message
+(*Server da controllare*) lists the new ones together:
+
+| Sign | When it is said |
+|---|---|
+| From the audit (`--with audit`): a second root, an account with no password, an account, `sudo` right or SSH key added, a library loaded into every program, something new or changed that starts by itself | When it appears, and again if something else of the same kind changes (at most once an hour for each kind). If you made the change, `sudo xrc-audit accept` |
+| From the audit: a program running from `/tmp` or from memory; the audit stopped | When it appears |
+| A guardian installed but not running (Falco, Suricata, fail2ban…) | After 3 minutes, so an update that restarts it says nothing |
+| A **critical** Falco alert with no known origin (a miner, logs cleared…), not the toolkit's own install | Once a day for each kind |
+
+A sign that goes and comes back unchanged within a day is not repeated. After an upgrade, the signs already there are said once.
 
 ```bash
 # 1. on Telegram: open @BotFather, send /newbot, follow it: at the end it gives you the bot's token
@@ -1892,7 +1909,7 @@ records the key's id as its source (`mcp:propose`, `api:propose`).
 | `Alerts:Telegram:ChatId` | — | The chat the alerts go to: found by `xrc-alerts telegram` from the message you send the bot (`getUpdates`), after you confirm the name; or `TELEGRAM_CHAT_ID` at install |
 | `Alerts:Language` | `it` | `it` or `en` (`xrc-alerts language en`) |
 | `Alerts:IntervalSeconds` | 60 | How often the last 24 hours are read again (at least 15) |
-| `Alerts:MaxPerHour` | 10 | The most messages in an hour; past it, one "… and N more" at the next free slot |
+| `Alerts:MaxPerHour` | 10 | The most messages in an hour; past it, one "… and N more" at the next free slot. A break-in and the signs on the host are always said and do not count |
 | `Alerts:PageUrl` | — | The monitoring page's address, added to each message (`xrc-alerts page https://…`) |
 | `Alerts:StatePath` | `alerts-state.json` in the service's state folder | What was already said, so a restart does not repeat it |
 | `Logs:Fail2banFiles` | `/var/log/fail2ban.log*` | fail2ban logs; `*` takes the rotated copies, `.gz` included |

@@ -9,7 +9,8 @@ namespace IntrusionSentinel.Server.Alerts;
 /// <summary>
 /// Every <see cref="AlertOptions.IntervalSeconds"/>, reads the last 24 hours as the page does and sends what
 /// <see cref="AlertPlanner"/> says is new, at most <see cref="AlertOptions.MaxPerHour"/> messages an hour: past the cap,
-/// one "… and N more". What was said is kept in a JSON file, so a restart does not repeat it. A message that fails is
+/// one "… and N more"; the urgent messages (someone is inside, or the host shows it) leave first and never wait for the
+/// cap. What was said is kept in a JSON file, so a restart does not repeat it. A message that fails is
 /// not marked as said: it is tried again at the next run. A failure is logged once per streak, never with the token, and
 /// never stops the service. Not configured: nothing is read and nothing is sent.
 /// </summary>
@@ -20,7 +21,8 @@ public sealed class AlertService(
     Func<DateTimeOffset, IReadOnlyList<PostureFinding>> findings,
     TimeProvider clock,
     ILogger<AlertService> log,
-    string? statePath = null) : BackgroundService
+    string? statePath = null,
+    Func<DateTimeOffset, IReadOnlyList<HostAlert>>? hostAlerts = null) : BackgroundService
 {
     public static readonly TimeSpan Window = TimeSpan.FromHours(24);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = false };
@@ -38,7 +40,8 @@ public sealed class AlertService(
         return new AlertService(sp.GetRequiredService<AlertOptions>(), sp.GetRequiredService<IAlertSender>(),
             now => queries.Summary(now, new Period(now - Window, now), IntrusionQueries.MaxTop, ThreatLevel.Dangerous),
             now => guard.Posture(now, new Period(now - Window, now)).Findings,
-            sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<AlertService>>());
+            sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<AlertService>>(),
+            hostAlerts: now => queries.CriticalHostAlerts(now, new Period(now - Window, now)));
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -73,18 +76,24 @@ public sealed class AlertService(
         var now = clock.GetUtcNow();
         var state = _state ??= Load();
         var picture = summary(now);
-        var snapshot = AlertPlanner.Plan(picture, findings(now), state, now, options.Lang, options.PageUrl);
+        var snapshot = AlertPlanner.Plan(picture, findings(now), state, now, options.Lang, options.PageUrl, hostAlerts?.Invoke(now));
         AlertPlanner.Settle(state, snapshot, now);
 
         var sent = 0;
         var ok = true;
+        foreach (var m in snapshot.Messages.Where(m => m.Urgent))
+        {
+            if (!(ok = await Send(m, ct))) break;
+            AlertPlanner.Sent(state, m, now);
+            sent++;
+        }
         // Held back earlier by the cap: said first, once there is room.
-        if (state.Suppressed > 0 && state.Sent.Count < options.Cap)
+        if (ok && state.Suppressed > 0 && state.Sent.Count < options.Cap)
         {
             var more = AlertPlanner.More(state.Suppressed, options.Lang, picture.Host, options.PageUrl);
             if (ok = await Send(more, ct)) { state.Sent.Add(now); state.Suppressed = 0; sent++; }
         }
-        var messages = snapshot.Messages;
+        var messages = snapshot.Messages.Where(m => !m.Urgent).ToList();
         for (var i = 0; ok && i < messages.Count; i++)
         {
             var room = options.Cap - state.Sent.Count;

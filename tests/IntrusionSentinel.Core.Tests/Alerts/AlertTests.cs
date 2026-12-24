@@ -4,6 +4,7 @@ using IntrusionSentinel.Core.Alerts;
 using IntrusionSentinel.Core.Analysis;
 using IntrusionSentinel.Core.Geo;
 using IntrusionSentinel.Core.Guard;
+using IntrusionSentinel.Core.Models;
 using IntrusionSentinel.Core.Queries;
 using IntrusionSentinel.Core.Tests.Remediation;
 using IntrusionSentinel.Server.Alerts;
@@ -167,15 +168,175 @@ public sealed class AlertTests : IDisposable
         Assert.Equal("ALTRI AVVISI · web-01\n… e altri 6 avvisi nell'ultima ora: apri la pagina di monitoraggio.\nPagina: https://monitor.example.com:8471", _sender.Texts[^1]);
 
         // Still inside the hour: a new one is held back and counted.
-        _reports.Add(Report("192.0.2.200", ThreatLevels.Dangerous, ["c2"], last: Start));
+        _reports.Add(Report("192.0.2.200", ThreatLevels.Dangerous, ["exploit-succeeded"], last: Start));
         _clock.Now = Start.AddMinutes(30);
         Assert.Equal(0, await Run(s));
 
         // The next hour: the count first, then nothing old is repeated.
         _clock.Now = Start.AddMinutes(61);
         Assert.Equal(1, await Run(s));
-        Assert.Contains("… e altri 2 avvisi", _sender.Texts[^1]); // the compromised badge and the new address
+        Assert.Contains("… e altri 1 avvisi", _sender.Texts[^1]);
         Assert.Equal(11, _sender.Texts.Count);
+    }
+
+    [Theory]
+    [InlineData("host-activity", true)]
+    [InlineData("c2", true)]
+    [InlineData("login-after-failures", false)]
+    [InlineData("login-unexpected-country", false)]
+    public async Task An_intruder_is_said_at_once_even_when_noise_has_used_up_the_hour(string code, bool compromised)
+    {
+        _reports = Enumerable.Range(1, 30).Select(i => Report($"203.0.113.{i}", ThreatLevels.Dangerous, ["exploit-succeeded"])).ToList();
+        var s = Service();
+        Assert.Equal(10, await Run(s));
+
+        _clock.Now = Start.AddMinutes(5);
+        _reports.Add(Report("198.51.100.7", ThreatLevels.Dangerous, [code]));
+        _findings = [new("incident-ssh-login", "Critical", "incident", "x", "e", "y", null)];
+        _sender.Texts.Clear();
+
+        Assert.Equal(compromised ? 3 : 2, await Run(s));
+        Assert.Equal(compromised, _sender.Texts.Any(t => t.StartsWith("SERVER COMPROMESSO", StringComparison.Ordinal)));
+        Assert.Contains(_sender.Texts, t => t.StartsWith("INCIDENTE", StringComparison.Ordinal));
+        Assert.Contains(_sender.Texts, t => t.StartsWith("PERICOLO", StringComparison.Ordinal) && t.Contains("198.51.100.7"));
+
+        _clock.Now = Start.AddMinutes(6);
+        Assert.Equal(0, await Run(s)); // said once
+    }
+
+    [Fact]
+    public async Task The_urgent_ones_leave_first_and_do_not_use_up_the_cap()
+    {
+        _reports = [.. Enumerable.Range(1, 5).Select(i => Report($"203.0.113.{i}", ThreatLevels.Dangerous, ["exploit-succeeded"], last: Start)),
+                    Report("198.51.100.7", ThreatLevels.Dangerous, ["host-activity"], last: Start.AddHours(-2))];
+
+        Assert.Equal(5, await Run(Service(Options(cap: 3)))); // compromised, the intruder, then two and "3 more"
+        Assert.StartsWith("SERVER COMPROMESSO", _sender.Texts[0]);
+        Assert.Contains("198.51.100.7", _sender.Texts[1]);
+        Assert.Contains("… e altri 3 avvisi", _sender.Texts[^1]);
+    }
+
+    [Fact]
+    public async Task An_urgent_message_that_fails_is_tried_again()
+    {
+        _reports = [Report("198.51.100.7", ThreatLevels.Dangerous, ["host-activity"])];
+        _sender.Fail = "HTTP 500";
+        var s = Service();
+        Assert.Equal(0, await Run(s));
+        _sender.Fail = null;
+        Assert.Equal(2, await Run(s));
+    }
+
+    private static PostureFinding Finding(string id, string evidence = "e") => new(id, "High", "integrity", "x", evidence, "y", null);
+
+    [Fact]
+    public async Task New_signs_on_the_host_are_one_message_without_the_evidence()
+    {
+        _findings = [Finding("audit-new-ssh-key", "operatore: ssh-ed25519 SHA256:abc"), Finding("audit-ld-preload"), Finding("ssh-password-auth")];
+        var s = Service();
+        Assert.Equal(1, await Run(s));
+        Assert.Equal("SERVER DA CONTROLLARE · web-01\n- È stata aggiunta una chiave SSH.\n- Una libreria viene caricata in ogni programma."
+            + "\nPagina: https://monitor.example.com:8471", Assert.Single(_sender.Texts));
+
+        _clock.Now = Start.AddDays(3);
+        Assert.Equal(0, await Run(Service())); // still there, already said, also after a restart
+    }
+
+    [Fact]
+    public async Task A_second_key_is_said_too_after_the_hour()
+    {
+        _findings = [Finding("audit-new-ssh-key", "first key")];
+        var s = Service();
+        await Run(s);
+        _findings = [Finding("audit-new-ssh-key", "first key; second key")];
+        _clock.Now = Start.AddMinutes(20);
+        Assert.Equal(0, await Run(s));
+        _clock.Now = Start.AddMinutes(61);
+        Assert.Equal(1, await Run(s));
+        Assert.Equal(0, await Run(s));
+    }
+
+    [Fact]
+    public async Task A_suspicious_process_is_said_once_though_its_evidence_changes_at_every_audit()
+    {
+        var s = Service();
+        for (var i = 0; i < 12; i++)
+        {
+            _clock.Now = Start.AddMinutes(15 * i);
+            _findings = [Finding("audit-suspicious-process", $"pid {i}, seen at {i}")];
+            await Run(s);
+        }
+        Assert.Single(_sender.Texts);
+    }
+
+    [Fact]
+    public async Task A_guardian_is_said_when_it_stays_stopped_not_when_it_restarts()
+    {
+        var s = Service();
+        _findings = [Finding("guardian-stopped-falco")];
+        Assert.Equal(0, await Run(s));
+        _findings = [];
+        _clock.Now = Start.AddMinutes(1);
+        await Run(s); // back: an update restarted it
+
+        _findings = [Finding("guardian-stopped-falco")];
+        _clock.Now = Start.AddMinutes(10);
+        Assert.Equal(0, await Run(s));
+        _clock.Now = Start.AddMinutes(13);
+        Assert.Equal(1, await Run(s));
+        Assert.Contains("falco è installato ma fermo", _sender.Texts[^1]);
+
+        // One that keeps stopping is said once a day.
+        for (var m = 14; m < 120; m++)
+        {
+            _findings = m % 10 < 5 ? [] : [Finding("guardian-stopped-falco")];
+            _clock.Now = Start.AddMinutes(m);
+            Assert.Equal(0, await Run(s));
+        }
+    }
+
+    private static HostAlert Falco(DateTimeOffset at, string type = "CryptoMining", string severity = "Critical", string? ip = null, bool maintenance = false) =>
+        new(at, "rule", type, severity, 1, "root", "xmrig -o https://evil.example", null, null, ip, null, null, maintenance);
+
+    [Fact]
+    public async Task A_critical_falco_alert_with_no_origin_is_said_without_its_command()
+    {
+        List<HostAlert> alerts = [Falco(Start.AddMinutes(-2)), Falco(Start.AddMinutes(-1)), Falco(Start, "Persistence", "High"),
+            Falco(Start, "LogTampering", ip: "203.0.113.9"), Falco(Start, "Persistence", maintenance: true)];
+        var s = new AlertService(Options(), _sender, Summary, _ => _findings, _clock, NullLogger<AlertService>.Instance, StatePath, _ => alerts);
+
+        Assert.Equal(1, await Run(s));
+        Assert.Equal("SERVER DA CONTROLLARE · web-01\n- È partito un programma che genera criptovalute, di origine sconosciuta. (Ora: 2026-12-02 09:59 UTC)"
+            + "\nPagina: https://monitor.example.com:8471", Assert.Single(_sender.Texts));
+
+        _clock.Now = Start.AddHours(25);
+        Assert.Equal(0, await Run(s)); // the same old alert
+        alerts.Add(Falco(Start.AddHours(25)));
+        Assert.Equal(1, await Run(s)); // a new one, a day later
+    }
+
+    [Fact]
+    public void A_flood_of_lesser_falco_alerts_does_not_hide_a_critical_one()
+    {
+        LogEvent Alert(int second, string rule, int priority) => new(Start.AddMinutes(-10).AddSeconds(second), LogEventKind.HostAlert, LogOrigin.Falco, "",
+            Rule: rule, Detail: "host,process", Priority: priority);
+        var events = new List<LogEvent> { Alert(0, "XRC Crypto miner started", 1) };
+        events.AddRange(Enumerable.Range(1, 50).Select(i => Alert(i, "Some notice", 3)));
+        var q = new IntrusionQueries(new Sources.EventListSource(new Sources.HostInfo("web-01", false), 30, [], events), new NoGeoLocator(), new IntrusionPolicy());
+        var day = new Period(Start.AddHours(-24), Start);
+
+        Assert.DoesNotContain(q.Summary(Start, day, 10).HostAlerts, a => a.AttackType == "CryptoMining");
+        Assert.Equal("CryptoMining", Assert.Single(q.CriticalHostAlerts(Start, day)).AttackType);
+    }
+
+    [Fact]
+    public void Every_host_sign_has_a_sentence_in_both_languages()
+    {
+        foreach (var t in new[] { AlertTexts.Italian, AlertTexts.English })
+        {
+            Assert.Equal(AlertPlanner.HostFindings.Keys.Order(), t.HostFindings.Keys.Order());
+            Assert.Equal(Enum.GetValues<AttackType>().Where(AttackCatalog.IsHostActivity).Select(a => a.ToString()).Order(), t.HostAlerts.Keys.Order());
+        }
     }
 
     [Fact]
