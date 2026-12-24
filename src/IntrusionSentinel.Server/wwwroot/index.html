@@ -1368,9 +1368,12 @@ async function refresh() {
     drawStats(summary); drawMap(summary, bannedIps); drawView(summary, bannedIps);
     $("updated").textContent = t("updated", new Date().toLocaleTimeString(LOCALE()));
     const attr = summary.geoAttribution;
+    // Not from the attribution: the network owners' database has one too, and may be there without the cities.
+    const publicOnes = (summary.topAttackers || []).filter(r => r.location?.scope === "public");
+    const noPlaces = publicOnes.length > 0 && publicOnes.every(r => r.location.latitude == null);
     $("attribution").textContent = /documentation addresses|RFC 5737|Simulated/i.test(attr || "")
       ? t("labData")
-      : attr || ((summary.topAttackers || []).some(r => r.location?.scope === "public") ? t("noGeo") : "");
+      : [noPlaces ? t("noGeo") : "", attr].filter(Boolean).join(" · ");
     $("error").textContent = "";
   } catch (e) {
     $("error").textContent = t("down", e);
