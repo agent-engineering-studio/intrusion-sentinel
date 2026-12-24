@@ -6,6 +6,16 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Upgrading from 0.8.0 or earlier: the addresses lost their city and coordinates, and left the map, because the kept
+  `appsettings.Production.json` still named the geolocation databases in the old folder; the egress log had the same
+  problem. `migrate-names.sh` now updates those paths, also on a host already upgraded to 0.9.0-0.9.3: run
+  `install.sh` again.
+- Monitoring page: when the geolocation database is missing the page says so, instead of showing no places.
+
+### Added
+- Monitoring page: the table shows each address's coordinates next to its city, noise included.
+
 ## [0.9.3] - 2026-12-23
 
 ### Changed
