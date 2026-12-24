@@ -202,6 +202,18 @@ public sealed class IntrusionQueries(ILogSource source, IGeoLocator geo, Intrusi
             inPeriod.Count > 0 ? inPeriod.Min(e => e.Time) : null);
     }
 
+    /// <summary>The critical Falco alerts of the period tied to no address and not the toolkit's own install, the latest of
+    /// each attack type: all of them are read, so a flood of lesser alerts cannot push one out as in the summary's latest
+    /// <see cref="MaxSummaryHostAlerts"/>.</summary>
+    public IReadOnlyList<HostAlert> CriticalHostAlerts(DateTimeOffset now, Period period) =>
+        Window(now, period)
+            .Where(e => e.Time >= period.From && e.Kind == LogEventKind.HostAlert && !e.HasAddress && !e.Maintenance
+                && ThreatAnalyzer.HostAlertSeverity(e) == Severity.Critical)
+            .Select(ThreatAnalyzer.ToHostAlert)
+            .GroupBy(a => a.AttackType)
+            .Select(g => g.MaxBy(a => a.Time)!)
+            .ToList();
+
     /// <summary>The actors of the period (<see cref="ActorGrouper"/>) at <paramref name="minLevel"/> or above.</summary>
     public ActorsResult Actors(DateTimeOffset now, Period period, int top, ThreatLevel minLevel = ThreatLevel.Noise)
     {

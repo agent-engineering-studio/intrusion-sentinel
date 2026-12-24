@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # xrc-alerts: the toolkit's alerts on the phone (Telegram), installed by install.sh. A message for each new dangerous
-# address, when the server turns COMPROMISED, and for each new incident; at most 10 an hour.
+# address, when the server turns COMPROMISED, for each new incident and critical sign on the host (an SSH key added, a
+# miner, a guardian stopped); at most 10 an hour, but a break-in is always said.
 #
 #   xrc-alerts telegram        set up Telegram: asks the bot's token (hidden: create the bot with @BotFather), asks you
 #                              to write to the bot, finds your chat, saves, restarts the service, sends a test
@@ -35,7 +36,7 @@ PAGE_RE='^https?://[A-Za-z0-9.:/_~%+-]+$'
 WAIT_SECONDS=120
 
 die() { echo "xrc-alerts: $*" >&2; exit 1; }
-usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 # One private folder for the whole run, made here and not inside a $( ) (a subshell's variable would never reach the
 # trap): the curl configuration with the token lives in it for the length of one call, and the folder goes at exit.

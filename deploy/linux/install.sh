@@ -48,7 +48,7 @@
 #                   off (default) or on, with --with crowdsec: whether CrowdSec's firewall bouncer, once switched on by
 #                   an approved fix (xrc-remediate approve, crowdsec-enable-bouncer), also blocks the community blocklist
 #   Each is kept by later runs that do not give it.
-# Alerts on the phone (Telegram) for a new dangerous address, a COMPROMISED server or a new incident: off until
+# Alerts on the phone (Telegram) for a new dangerous address, a COMPROMISED server, a new incident or a critical sign on the host: off until
 # sudo xrc-alerts telegram (asks the bot's token, hidden, and finds the chat); xrc-alerts test, status, off. Or, without
 # asking, from the environment or the --env-file (written to /etc/intrusion-sentinel/alerts.env, 0640):
 #   TELEGRAM_BOT_TOKEN  the bot's token (@BotFather), with TELEGRAM_CHAT_ID; TELEGRAM_BOT_TOKEN=none switches them off
