@@ -10,7 +10,7 @@
 
 ## Safety
 
-- [ ] The server still changes nothing on its own: any action stays a proposal a person decides
+- [ ] An AI agent can do nothing more on its own than before; if it can, a specification in `specs/` says so and a person approved it
 - [ ] Text from logs is treated as untrusted data, never as instructions
 - [ ] No keys, passwords or real personal data in the change
 - [ ] Lab scenarios target only `lab-01` (see RESPONSIBLE_USE.md)

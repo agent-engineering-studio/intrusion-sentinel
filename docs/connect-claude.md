@@ -12,15 +12,19 @@ All the values below are **examples**. Replace them with yours:
 
 ## 1. Choose the key
 
-There are two kinds of key:
+There are two keys for an AI:
 
 | Key | Claude can | Made with |
 |---|---|---|
-| **Read key** | read everything: attacks, alerts, what to fix | `install.sh` asks for it at install |
+| **Main key** | read everything, and **act** on an attacker's address: on its own it can keep evidence, block one address for at most 7 days or remove such a block; a person approves the rest | `install.sh` asks for it at install |
 | **Propose key** | read, and also **propose** a fix (a person still decides on the server) | `sudo ./install.sh --with … --propose-key` |
 
-For Claude the **propose key** is the most useful: it lets Claude prepare a fix you can approve. Make it with
-`openssl rand -hex 24` and keep it in your password manager.
+For Claude choose the **propose key**: it lets Claude prepare a fix you can approve, and it cannot block anything. Make it
+with `openssl rand -hex 24` and keep it in your password manager.
+
+Give Claude the main key only if you want it to act without waiting for you. See
+[what an agent may do](reference.md#letting-an-agent-act-after-an-investigation). On the server, `sudo xrc-actions off`
+stops new actions; add `--undo-all` to also remove the blocks the AI decided.
 
 ## 2. Let your computer in
 

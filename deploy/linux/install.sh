@@ -276,7 +276,7 @@ set_key_lines() {
 if [[ -f "$ETC_DIR/env" && $NEW_KEY -eq 0 ]]; then
   echo "key: kept the one already stored (--new-key to replace it)"
 elif [[ $START -eq 1 || $NEW_KEY -eq 1 || -n "${INTRUSION_MCP_API_KEY:-}" ]]; then
-  if [[ -n "${INTRUSION_MCP_API_KEY:-}" ]]; then KEY="$INTRUSION_MCP_API_KEY"; else read -rsp "API key the AI agent will send (X-API-Key): " KEY; echo; fi
+  if [[ -n "${INTRUSION_MCP_API_KEY:-}" ]]; then KEY="$INTRUSION_MCP_API_KEY"; else read -rsp "Main key (X-API-Key; an AI that has it can also block attackers): " KEY; echo; fi
   [[ ${#KEY} -ge 24 ]] || { echo "the key must be at least 24 characters" >&2; exit 1; }
   HASH=$(printf '%s' "$KEY" | sha256sum | cut -d' ' -f1)
   set_key_lines 'ApiKeys__Hash=' "ApiKeys__Hash=$HASH"

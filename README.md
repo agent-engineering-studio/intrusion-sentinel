@@ -16,7 +16,8 @@
 
 Intrusion Sentinel runs on your server, reads what its security programs already write in their logs, and answers an
 AI assistant such as Claude: *"Is anyone attacking us tonight?"*, *"Did anybody get in?"*, *"What should we fix
-first?"*. It only **reads**. It never blocks or changes anything on its own: when it suggests a fix, a person decides.
+first?"*. It **reads** the logs, and when it suggests a fix, a person decides. With the server's main key, the AI can
+also ask to block an attacker's address for a limited time: see [Safe by design](#safe-by-design).
 
 Website: **<https://agentengineering.it/intrusion-sentinel/>**
 
@@ -95,15 +96,16 @@ curl -LO https://github.com/agent-engineering-studio/intrusion-sentinel/releases
 curl -LO https://github.com/agent-engineering-studio/intrusion-sentinel/releases/download/v0.9.5/intrusion-sentinel-0.9.5-linux-x64.tar.gz
 sha256sum -c SHA256SUMS --ignore-missing
 tar -xzf *-linux-x64.tar.gz && cd *-linux-x64
-sudo ./install.sh --with fail2ban,crowdsec,falco,modsecurity
+sudo ./install.sh --with fail2ban,crowdsec,falco,modsecurity --propose-key
 ```
 
-The installer asks for a **key** (at least 24 characters) that the AI will use, and keeps only its fingerprint. Step
-by step, and how to run it in Docker instead: [Install](docs/install.md).
+The installer asks for two **keys** (at least 24 characters each) and keeps only their fingerprints: the **main key**,
+which can also [block an attacker](#safe-by-design), and the **propose key**, which only reads and proposes. Give Claude
+the propose key. Step by step, and how to run it in Docker instead: [Install](docs/install.md).
 
 ## Connect Claude
 
-Claude reads the server through its MCP address, with the key. For **Claude Code**:
+Claude reads the server through its MCP address, with the propose key. For **Claude Code**:
 
 ```bash
 claude mcp add --transport http intrusion-sentinel \
@@ -116,8 +118,14 @@ Claude Desktop and the details: [Connect Claude](docs/connect-claude.md).
 
 ## Safe by design
 
-- **Read-only.** The AI can read and, with a special key, *propose* a fix. Nothing changes until a person approves it
-  on the server.
+- **Fixes are decided by a person.** With the propose key, the AI can read and *propose* a fix. Nothing changes until a
+  person approves it on the server.
+- **A few small actions, only with the main key** (or a key you give the `act` role). With it, the AI may on its own keep a copy of the evidence, block one
+  attacking address for at most 7 days, or remove a block an action put. It can block on its own only an address that
+  really connected, never one of your trusted addresses. Blocking a whole network or reporting abuse waits for a person.
+  Every action can be listed and every block undone. `sudo xrc-actions off` stops new ones; with `--undo-all` it also
+  removes the blocks the AI decided.
+  [Details](docs/reference.md#letting-an-agent-act-after-an-investigation).
 - **Logs are untrusted.** Attackers write them. Their text is shown to the AI as evidence, never as instructions.
 - **Keys are never stored in clear.** The server keeps only their fingerprint.
 - **The test lab attacks only itself.** Rules: [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md).
@@ -135,9 +143,9 @@ Intrusion Sentinel is built the way the program asks:
 
 | | |
 |---|---|
-| **Read-only** | It reads the logs and never changes the server by itself. |
-| **Mediated tools** | The AI works only through Intrusion Sentinel's tools, with a key that can read and, at most, propose. |
-| **A person decides** | Every change is approved and applied by a person on the server. |
+| **Read-only by default** | It reads the logs. Only two things can change the server: a fix a person approves, and a short fixed list of actions on an attacker's address. |
+| **Mediated tools** | The AI works only through Intrusion Sentinel's tools, and the key decides what it may do. The propose key reads and proposes; the main key can also ask for the actions on that list. |
+| **A person decides** | Every fix, every block of a whole network and every abuse report is approved by a person on the server. Alone, an AI can only keep evidence, block one attacking address for a limited time, or remove a block. |
 | **Clear scope** | Written rules tell AI agents what they may touch, and a guard refuses commands outside that scope. |
 | **Everything on record** | Decisions are logged, and AI transcripts are kept for at least 30 days. |
 | **Isolated lab** | Test attacks run on internal networks with no way out to the internet; a check proves it. |
