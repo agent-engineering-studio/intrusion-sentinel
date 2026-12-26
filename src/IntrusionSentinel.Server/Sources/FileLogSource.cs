@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Net.NetworkInformation;
 using IntrusionSentinel.Core.Models;
+using IntrusionSentinel.Core.Parsing;
 using IntrusionSentinel.Core.Sources;
 
 namespace IntrusionSentinel.Server.Sources;
@@ -27,6 +28,10 @@ public sealed class LogFileOptions
 
     /// <summary>nginx access logs, <c>combined</c> format. Only the requests that match an attack pattern are kept.</summary>
     public List<string> WebAccessFiles { get; set; } = ["/var/log/nginx/access.log*"];
+
+    /// <summary>Decoy web paths (<c>/old-admin/</c>): no page of the sites links them, so a request for one is a scan, whatever
+    /// the answer. Empty (the default): off. <c>install.sh --with decoys</c> writes them in <c>site.env</c>.</summary>
+    public List<string> DecoyPaths { get; set; } = [];
 
     /// <summary>CrowdSec logs: alerts and decisions.</summary>
     public List<string> CrowdsecFiles { get; set; } = ["/var/log/crowdsec.log*"];
@@ -98,6 +103,8 @@ public sealed class FileLogSource(LogFileOptions options, ILogger<FileLogSource>
     private readonly TimeZoneInfo _zone = string.IsNullOrWhiteSpace(options.TimeZone)
         ? TimeZoneInfo.Local
         : TimeZoneInfo.FindSystemTimeZoneById(options.TimeZone);
+
+    private readonly DecoyPaths _decoys = DecoyPaths.Parse(options.DecoyPaths);
 
     public string Hostname => string.IsNullOrWhiteSpace(options.Hostname) ? Environment.MachineName : options.Hostname;
 
@@ -172,7 +179,7 @@ public sealed class FileLogSource(LogFileOptions options, ILogger<FileLogSource>
             Lines(options.ModSecurityFiles, since),
             Lines(options.EgressFiles, since));
         var host = Hostname;
-        var events = LogLines.Parse(logs, _zone, now, Local)
+        var events = LogLines.Parse(logs, _zone, now, Local, _decoys)
             .Where(e => e.Time >= since && e.Time <= now)
             .Select(e => e with { Host = host })
             .ToList();

@@ -45,6 +45,7 @@ sudo ./install.sh --with fail2ban,crowdsec,falco,modsecurity
 | `modsecurity` | Attacks hidden in web requests (detection only, it does not block) |
 | `suricata` | The network traffic (needs more memory) |
 | `wireguard` | A private entrance for your team: see [The VPN](vpn.md) |
+| `decoys` | Traps: fake secrets nobody should open. Needs `falco`. See [below](#traps-optional) |
 
 The installer asks for the **key**, starts the service and prints two things to keep:
 
@@ -115,6 +116,16 @@ file (copy `install.env.example`) and use `sudo ./install.sh --env-file /root/se
 | `SITE_TITLE`, `SITE_LOGO` | The title and logo of the monitoring page |
 
 All the settings are in the [technical reference](reference.md#every-setting-explained).
+
+## Traps (optional)
+
+`--with falco,decoys` puts up to three files that look like forgotten passwords on the server, and hold none. Whoever opens one
+is looking around: you get a critical alert at once. It also watches for web pages that do not exist and that nobody links.
+
+- **Your backup reads every file.** restic and borg are already allowed. For any other program give its full path, or you will
+  get a false alarm at every backup: `sudo DECOY_READERS=/opt/mybackup/agent ./install.sh --with falco,decoys`.
+- **Your files are safe.** The installer never touches a file that is already there.
+- **See or remove them:** `sudo xrc-decoys status`, `sudo xrc-decoys remove`.
 
 ## Updating and removing
 

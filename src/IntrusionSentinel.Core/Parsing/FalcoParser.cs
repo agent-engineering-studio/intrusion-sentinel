@@ -21,6 +21,10 @@ public static class FalcoParser
     /// <summary>Kept: Emergency, Alert, Critical (1), Error, Warning (2), Notice (3).</summary>
     public const int MaxPriority = 3;
 
+    /// <summary>The rule on the decoy files (<c>xrc-decoys</c> writes it). The backup programs are left out by the rule
+    /// itself, by the path of their executable.</summary>
+    public const string DecoyRule = "XRC Decoy file read";
+
     private static readonly HashSet<string> Ignored = new(StringComparer.Ordinal) { "Terminal shell in container" };
 
     private static readonly HashSet<string> Guardians = new(StringComparer.Ordinal)
@@ -47,7 +51,8 @@ public static class FalcoParser
             if (!DateTimeOffset.TryParse(Nanos(Text(root, "time")), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time)) return false;
 
             var fields = root.TryGetProperty("output_fields", out var f) && f.ValueKind == JsonValueKind.Object ? f : default;
-            if (Field(fields, "proc.name") is { } process && Guardians.Contains(process)) return false;
+            // A name proves nothing (any program can take it): on a decoy, which no guardian reads, it excuses no one.
+            if (rule != DecoyRule && Field(fields, "proc.name") is { } process && Guardians.Contains(process)) return false;
             if (Field(fields, "proc.exepath") is { } exe && exe.StartsWith(ToolkitDir, StringComparison.Ordinal)) return false;
             var tags = root.TryGetProperty("tags", out var t) && t.ValueKind == JsonValueKind.Array
                 ? string.Join(",", t.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()))

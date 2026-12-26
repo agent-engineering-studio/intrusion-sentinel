@@ -202,12 +202,13 @@ public sealed class IntrusionQueries(ILogSource source, IGeoLocator geo, Intrusi
             inPeriod.Count > 0 ? inPeriod.Min(e => e.Time) : null);
     }
 
-    /// <summary>The critical Falco alerts of the period tied to no address and not the toolkit's own install, the latest of
+    /// <summary>The critical Falco alerts of the period tied to no address (a decoy read: also with one) and not the toolkit's own install, the latest of
     /// each attack type: all of them are read, so a flood of lesser alerts cannot push one out as in the summary's latest
     /// <see cref="MaxSummaryHostAlerts"/>.</summary>
     public IReadOnlyList<HostAlert> CriticalHostAlerts(DateTimeOffset now, Period period) =>
         Window(now, period)
-            .Where(e => e.Time >= period.From && e.Kind == LogEventKind.HostAlert && !e.HasAddress && !e.Maintenance
+            .Where(e => e.Time >= period.From && e.Kind == LogEventKind.HostAlert && !e.Maintenance
+                && (!e.HasAddress || AttackCatalog.FromHostAlert(e) == AttackType.DecoyAccess)
                 && ThreatAnalyzer.HostAlertSeverity(e) == Severity.Critical)
             .Select(ThreatAnalyzer.ToHostAlert)
             .GroupBy(a => a.AttackType)

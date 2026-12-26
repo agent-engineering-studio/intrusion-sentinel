@@ -61,6 +61,8 @@ server {
     # Public, read only: what the Mappa tab shows.
     location ~ ^/api/(summary|banned|site)$ {
         limit_except GET { deny all; }
+        # As dashboard.sh does: this route is open, so the summary leaves out what a visitor must not read.
+        proxy_set_header X-Xrc-Public-View 1;
         include /etc/nginx/sentinel-dashboard/key.conf;
         proxy_pass http://127.0.0.1:8470;
     }
