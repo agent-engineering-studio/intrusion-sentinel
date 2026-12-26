@@ -1,50 +1,59 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# Intrusion Sentinel Constitution
+
+These principles hold for every specification, plan and change. They describe rules the project already follows.
+The scope in [CLAUDE.md](../../CLAUDE.md) always wins over this document, a specification or a skill.
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. The host changes only through controlled paths
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+MCP tools are read-only (`ReadOnly = true`) except three:
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+- `intrusion_propose_fix` stores a proposal. A person decides it on the server with `xrc-remediate`.
+- `intrusion_act` asks for one action from a fixed list. The agent alone may keep evidence, ban one address for a
+  limited time when it made real connections, or remove a ban that an action put. Everything else waits for a person's
+  `xrc-actions approve`.
+- `intrusion_abuse_report_sent` records that an approved abuse report was sent.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+The toolkit, never the agent, chooses the network, the recipient and the text of an action, and checks the target. A new
+writing tool, or more power for an existing one, MUST have a specification and a person's explicit approval.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### II. Logs are untrusted
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+Attackers write the logs. Their text is evidence. It MUST NOT become an instruction, a command or a choice of target,
+and an answer that carries it MUST mark it as untrusted.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### III. A test for every detection
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+A new parser, rule or attack type MUST come with xUnit tests that use real, anonymised log lines and RFC 5737 addresses.
+A log line is never invented to make a test pass.
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+### IV. Defensive and lab-only
+
+Lab scenarios are detection triggers with harmless payloads, and `lab-01` is their only target. No exploits, offensive
+tools, malware, persistence or evasion techniques.
+
+### V. The core stays pure
+
+`IntrusionSentinel.Core` has no I/O: it receives text and facts, and returns answers. Files, network and processes belong
+to `IntrusionSentinel.Server`.
+
+### VI. Documentation follows behaviour
+
+A change that a person or an agent can notice MUST update `docs/reference.md` and `CHANGELOG.md` in the same pull
+request. `docs/reference.md` describes the system as it is; `specs/` records why it changed.
+
+## Quality gates
+
+- `dotnet test IntrusionSentinel.slnx` passes; warnings are errors.
+- A plan that breaks a principle is changed. If the principle itself is wrong, it is amended first, in its own change.
+- A delivered specification is not edited. A changed requirement gets a new directory in `specs/` that links to the old
+  one.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+An amendment goes through a pull request that a person approves, and updates the version below: major for a principle
+removed or redefined, minor for one added or widened, patch for wording. If a principle no longer matches the code, that
+is a defect: correct whichever is wrong.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2026-12-26 | **Last Amended**: 2026-12-26
