@@ -6,6 +6,12 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- The documents say what an AI agent can really do alone. README and RESPONSIBLE_USE.md promised that a person approves
+  every change, and the guide to connect Claude called the main key a "read key"; since the agents' actions exist, the main
+  key can also block an attacker's address for a limited time. For an AI that must not act, use the propose key: the
+  installation guides now create it.
+
 ## [0.9.5] - 2026-12-26
 
 ### Added

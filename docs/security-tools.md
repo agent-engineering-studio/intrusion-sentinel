@@ -2,7 +2,7 @@
 
 Research note for Intrusion Sentinel, November 2026: which open-source security tools the toolkit could read next. Facts marked "not verified" in section 6 must be checked on a real host.
 
-**Today the toolkit reads** fail2ban, sshd `auth.log`, UFW, nginx `access.log` and the CrowdSec log. It runs as an
+**When this note was written, the toolkit read** fail2ban, sshd `auth.log`, UFW, nginx `access.log` and the CrowdSec log. It runs as an
 unprivileged user in group `adm`, reads only, and never blocks. Its catalogue has 11 attack types (`SshBruteForce` …
 `LoginAfterFailures`), see README "Attack types" and `Core/Analysis/AttackCatalog.cs`.
 

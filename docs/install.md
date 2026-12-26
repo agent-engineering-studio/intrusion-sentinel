@@ -10,13 +10,15 @@ In the examples the server is called `sentinel.example.com`: use your own name.
 - A server with **Ubuntu 22.04 or later**, or Debian, and a user with `sudo`.
 - About **1 GB of free memory**, or 2.5 GB if you add Suricata (it watches the network traffic).
 - **nginx with HTTPS** if an AI outside the server must reach it (Claude Desktop or Claude Code on your computer).
-- A **key** of at least 24 characters. Make one with:
+- Two **keys** of at least 24 characters: the **main key**, and the **propose key** for Claude. The main key can also block
+  an attacker's address; the propose key only reads and proposes ([which key to choose](connect-claude.md#1-choose-the-key)).
+  Make each one with:
 
   ```bash
   openssl rand -hex 24
   ```
 
-  Keep it in your password manager: the server will keep only its fingerprint, never the key itself.
+  Keep them in your password manager: the server will keep only their fingerprints, never the keys themselves.
 
 ## Directly on the server
 
@@ -34,7 +36,7 @@ tar -xzf *-linux-x64.tar.gz && cd *-linux-x64
 optional:
 
 ```bash
-sudo ./install.sh --with fail2ban,crowdsec,falco,modsecurity
+sudo ./install.sh --with fail2ban,crowdsec,falco,modsecurity --propose-key
 ```
 
 | Tool | What it watches |
@@ -47,7 +49,7 @@ sudo ./install.sh --with fail2ban,crowdsec,falco,modsecurity
 | `wireguard` | A private entrance for your team: see [The VPN](vpn.md) |
 | `decoys` | Traps: fake secrets nobody should open. Needs `falco`. See [below](#traps-optional) |
 
-The installer asks for the **key**, starts the service and prints two things to keep:
+The installer asks for the two **keys**, the main one first, starts the service and prints two things to keep:
 
 - the **user and password of the monitoring page** (shown only once);
 - an **nginx block** to publish the address the AI will use.
@@ -90,7 +92,7 @@ server's own network, so nothing else may use ports 80, 443, 8470 and 8471.
 git clone https://github.com/agent-engineering-studio/intrusion-sentinel.git
 cd intrusion-sentinel
 cp deploy/docker/server.env.example deploy/docker/server.env
-nano deploy/docker/server.env            # write your key in INTRUSION_MCP_API_KEY=
+nano deploy/docker/server.env            # the main key in INTRUSION_MCP_API_KEY=, the propose key in INTRUSION_MCP_PROPOSE_KEY=
 docker compose -f deploy/docker/compose.yml up -d --build
 ```
 
@@ -101,7 +103,7 @@ docker compose -f deploy/docker/compose.yml logs server | grep -A1 "Monitoring p
 curl -s http://127.0.0.1:8470/healthz                                                    # "status":"ok"
 ```
 
-After the first start, remove the key from `server.env`: the container has stored its fingerprint.
+After the first start, remove the keys from `server.env`: the container has stored their fingerprints.
 
 ## Useful settings
 

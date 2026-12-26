@@ -21,5 +21,5 @@ body:
     attributes:
       label: Scope
       options:
-        - label: It keeps the toolkit read-only (any change to the host stays a proposal a person decides)
+        - label: It does not widen what an AI agent can do alone, or the idea above says so and why (a person then decides on a specification)
           required: true
