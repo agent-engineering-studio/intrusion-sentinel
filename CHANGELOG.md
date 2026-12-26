@@ -13,6 +13,8 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
   restic and borg may read the files; other backup programs go in `DECOY_READERS`. `xrc-decoys status` and
   `xrc-decoys remove`. Without the option nothing changes.
 - Lab: a scenario that shows both decoys.
+- For contributors: specifications with Spec Kit, a constitution with the project's principles, the skills `new-detection`
+  and `release`, and two read-only reviewer agents. `CLAUDE.md` now names all three MCP tools that can write.
 
 ### Changed
 - Monitoring page: the table no longer fills up with addresses at 0 attempts. The noise that was only refused by the

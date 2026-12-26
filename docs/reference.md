@@ -2415,7 +2415,8 @@ lab/                                     the Docker lab: lab-01's files on top o
 
 ## Out of scope for now
 
-- Writing actions (ban, unban, whitelist): possible later, always with a person's confirmation.
+- Whitelisting an address, or any action beyond the fixed list an agent may ask for (see
+  [letting an agent act](#letting-an-agent-act-after-an-investigation)).
 - Approving a fix from the page, an API, an agent or automatically, even "only the low-risk ones": by design only a
   person on the server approves, with `xrc-remediate`. Fixes that install packages stay manual.
 - The other guardians: analysed in [docs/security-tools.md](docs/security-tools.md); Suricata, Falco, ModSecurity and the WireGuard VPN are done.
@@ -2423,7 +2424,6 @@ lab/                                     the Docker lab: lab-01's files on top o
   agent can only propose a revocation. Site-to-site routing beyond the gateway (a route on the office router towards a
   branch network) is the customer's network setup.
 - Windows hosts (Event Log), Apache access logs, nginx in a custom log format.
-- Reputation data (AbuseIPDB, CrowdSec CTI): commercial plans needed.
 
 ## Licence
 
