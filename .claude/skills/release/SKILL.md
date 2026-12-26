@@ -26,6 +26,8 @@ Requested version: $ARGUMENTS
    `git tag -l "vX.Y.Z"` must print nothing.
 3. **Changelog:** put `## [X.Y.Z] - YYYY-MM-DD`, with today's date, above the current entries, and leave an empty
    `## [Unreleased]` above it. The heading must keep this form: the release workflow takes its notes from it.
+   In the links at the bottom, make `[Unreleased]` compare from `vX.Y.Z` and add an `[X.Y.Z]` line that compares the old
+   version with the new one.
 4. **Version numbers:** run `grep -rnF "<old version>" Makefile README.md docs/*.md`. Read each line and change those that
    name the current version. Leave those that tell history, such as an upgrade note. Run it again and explain every line
    left.
@@ -36,8 +38,14 @@ Requested version: $ARGUMENTS
 
 Do not commit, tag or push. Give the person the next commands, with the version filled in:
 
+Now, on the release branch:
+
 ```bash
 git commit -am "chore: versione X.Y.Z"
-# after the pull request is merged, on an updated main:
-git tag vX.Y.Z && git push origin vX.Y.Z   # publishes the release
+```
+
+Only after the pull request is merged. This publishes the release:
+
+```bash
+git switch main && git pull --ff-only && git tag vX.Y.Z && git push origin vX.Y.Z
 ```

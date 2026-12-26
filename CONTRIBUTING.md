@@ -52,8 +52,9 @@ test (see [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md)).
 
 ## Guidelines
 
-- **Read-only by default.** The server never changes the host on its own: any change is a proposal that a person
-  decides on the server (`xrc-remediate`). Keep it that way.
+- **Read-only by default.** A fix is a proposal that a person decides on the server (`xrc-remediate`). An agent may ask
+  for a few fixed actions on an attacker's address, and the riskier ones wait for a person (`xrc-actions`). Do not widen
+  what an agent can do alone without a specification and a maintainer's approval.
 - **Logs are untrusted input.** Attackers write them. Never let text from a log become an instruction to the agent;
   see *Protecting the AI agent* in the [README](README.md).
 - **A test for every detection.** A new parser, rule or attack type comes with tests that use real log lines

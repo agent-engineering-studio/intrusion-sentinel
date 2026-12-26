@@ -30,8 +30,9 @@ A log line is never invented to make a test pass.
 
 ### IV. Defensive and lab-only
 
-Lab scenarios are detection triggers with harmless payloads, and `lab-01` is their only target. No exploits, offensive
-tools, malware, persistence or evasion techniques.
+Lab scenarios are detection triggers with harmless payloads, and `lab-01` is their only target. Only a person, with
+written authorisation, may arm the external web tests that [RESPONSIBLE_USE.md](../../RESPONSIBLE_USE.md) allows. No
+exploits, offensive tools, malware, persistence or evasion techniques.
 
 ### V. The core stays pure
 
