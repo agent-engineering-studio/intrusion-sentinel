@@ -6,6 +6,10 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- For contributors: specifications with Spec Kit, a constitution with the project's principles, the skills `new-detection`
+  and `release`, and two read-only reviewer agents. `CLAUDE.md` now names all three MCP tools that can write.
+
 ### Changed
 - Monitoring page: the table no longer fills up with addresses at 0 attempts. The noise that was only refused by the
   firewall or only noticed by a guardian is hidden behind a button that says how many there are (*mostra N senza

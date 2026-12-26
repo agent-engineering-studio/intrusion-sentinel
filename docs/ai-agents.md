@@ -96,6 +96,21 @@ egress rules remain what actually stops traffic.
 - Behaviour outside the scope is reported to the Anthropic account team, and the run is not repeated until the cause is
   understood.
 
+## How a change is specified and reviewed
+
+The project uses [Spec Kit](https://github.com/github/spec-kit), so that an agent starts from an agreed specification and
+not from a guess. The files are in the repository; contributors need to install nothing to use them with Claude Code.
+
+- **The principles** are in the [constitution](https://github.com/agent-engineering-studio/intrusion-sentinel/blob/main/.specify/memory/constitution.md).
+  The scope in [`CLAUDE.md`](https://github.com/agent-engineering-studio/intrusion-sentinel/blob/main/CLAUDE.md) always wins over it.
+- **A bigger change** goes through `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`,
+  `/speckit-analyze`, `/speckit-implement` and `/speckit-converge`. A person starts each step and reads its result.
+  `CLAUDE.md` says which changes need it; a bug fix does not.
+- **Two skills** cover the repeated jobs: `new-detection` (test first, from a real log line) and `release` (prepares a
+  version; a person commits, tags and pushes).
+- **Two reviewers**, `detection-reviewer` and `safety-reviewer`, can only read and search files. Give them the diff of a
+  change. They help the person who reviews the pull request; they do not replace them.
+
 ## If something goes wrong
 
 Whoever holds a CVP grant is its security contact. The program's deadlines:

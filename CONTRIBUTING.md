@@ -12,6 +12,9 @@ By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md) and to [RE
 - For a bug or an idea, open an [issue](https://github.com/agent-engineering-studio/intrusion-sentinel/issues/new/choose)
   first, so we can agree on the approach before you write code.
 - Small fixes (typos, a clearer sentence, an obvious bug) can go straight to a pull request.
+- A bigger change starts with a short specification in `specs/`: a new detection family, MCP tool, action, guardian or
+  lab scenario, or a change to who decides what. [`CLAUDE.md`](CLAUDE.md) explains when and how; the principles every
+  change respects are in the [constitution](.specify/memory/constitution.md).
 
 ## What you need
 
