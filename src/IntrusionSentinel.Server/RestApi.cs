@@ -2,6 +2,8 @@ using IntrusionSentinel.Core.Actions;
 using IntrusionSentinel.Core.Advice;
 using IntrusionSentinel.Core.Analysis;
 using IntrusionSentinel.Core.Guard;
+using IntrusionSentinel.Core.Models;
+using IntrusionSentinel.Core.Parsing;
 using IntrusionSentinel.Core.Queries;
 using IntrusionSentinel.Server.Actions;
 using IntrusionSentinel.Server.Advice;
@@ -224,16 +226,26 @@ public static class RestApi
     /// The summary as <c>/api/summary</c> gives it. Never the administrators' activity: that route is the public map's,
     /// whatever proxy is in front, and <c>adminActivity</c> is served by <c>/api/admin-activity</c> only. In the public
     /// view (<see cref="PublicViewHeader"/>) the host alerts of an administrator's session or of the toolkit's install
-    /// keep their rule, time and counts, without address, account or command.
+    /// keep their rule, time and counts, without address, account or command; and nothing says which files and paths are
+    /// decoys, or the map would tell an intruder what not to touch.
     /// </summary>
     public static SummaryResult ForRest(SummaryResult summary, bool publicView)
     {
         var rest = summary with { AdminActivity = null };
         if (!publicView) return rest;
+        const string decoy = nameof(AttackType.DecoyAccess);
         return rest with
         {
             HostAlerts = rest.HostAlerts
                 .Select(a => a.Maintenance || a.LinkedBy == "admin-session" ? a with { Ip = null, User = null, Command = null } : a)
+                .Select(a => a.AttackType == decoy ? a with { Command = null, File = null } : a)
+                .ToList(),
+            TopAttackers = rest.TopAttackers
+                .Select(r => r with
+                {
+                    HostActivity = r.HostActivity.Select(h => h.AttackType == decoy ? h with { Command = null, File = null } : h).ToList(),
+                    WebProbes = r.WebProbes.Select(p => p.Rule == WebProbeRules.DecoyPathRule ? p with { Example = "" } : p).ToList(),
+                })
                 .ToList(),
         };
     }

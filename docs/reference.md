@@ -28,7 +28,7 @@ flowchart LR
 | Level | When | Facts (`explanation[].code`) |
 |---|---|---|
 | `dangerous` | Something got through: an exploit (`log4shell`, traversal, SQL/command injection, phpunit) or a sensitive file (`.env`, `.git`, backups, web shells, the credentials or MCP configuration of an AI coding assistant) answered 2xx (up to `Policy:SucceededStatusMax`), and the same for a WAF alert of an exploit family (SQL/command injection, traversal/LFI, RFI, PHP or Java injection: an attack in a POST body that went through); a suspicious login (`LoginAfterFailures`, an unexpected country); Falco activity tied to the address (`ssh-session`, `web-exploit`); the host calling a malware controller (an outbound Suricata alert with signature `ET MALWARE`, `ET CNC`, `ET TROJAN`, ThreatFox or abuse.ch, or category *Malware Command and Control* / *A Network Trojan was detected*; never `ET INFO`, `ET HUNTING`, `ET POLICY`, `GPL INFO`, which are the host's or the VPN users' own traffic and make no attacker row at all); text for an AI the WAF saw in a request body the site answered 2xx | `exploit-succeeded`, `login-after-failures`, `login-unexpected-country`, `host-activity`, `c2`, `prompt-injection-delivered` |
-| `targeted` | It really worked on this server: SSH, web or mail login failures from `Policy:MediumAttempts` (10), a distributed campaign, an exploit or sensitive file against a path that exists (answered 401 or 5xx; a redirect, such as port 80 sending everything to HTTPS, or a 403/404 says nothing about the path), `Policy:TargetedMinRequests` (20) attack requests, `Policy:TargetedSpanMinRequests` (5) requests or login tries spread over `Policy:TargetedMinSpanMinutes` (60), a CrowdSec alert or ban for a brute-force or exploit scenario (`ssh-bf`, `ssh-slow-bf`, `http-bf-*`, `http-generic-bf`, `http-cve-*`, `vpatch-*`, backdoor attempts), a fail2ban ban (any jail), text written for the AI, requests from an AI attack framework that names itself (ARTEX, HexStrike, CyberStrikeAI…), commands to an industrial protocol, a successful login (any method) from an address that also attacked | `login-accepted`, `exploit-path-exists`, `login-bruteforce-rejected`, `campaign`, `blacklisted`, `banned`, `repeated`, `prompt-injection`, `agentic-framework`, `ics-commands` |
+| `targeted` | It really worked on this server: SSH, web or mail login failures from `Policy:MediumAttempts` (10), a distributed campaign, an exploit or sensitive file against a path that exists (answered 401 or 5xx; a redirect, such as port 80 sending everything to HTTPS, or a 403/404 says nothing about the path), `Policy:TargetedMinRequests` (20) attack requests, `Policy:TargetedSpanMinRequests` (5) requests or login tries spread over `Policy:TargetedMinSpanMinutes` (60), a CrowdSec alert or ban for a brute-force or exploit scenario (`ssh-bf`, `ssh-slow-bf`, `http-bf-*`, `http-generic-bf`, `http-cve-*`, `vpatch-*`, backdoor attempts), a fail2ban ban (any jail), text written for the AI, requests from an AI attack framework that names itself (ARTEX, HexStrike, CyberStrikeAI…), one request for a [decoy path](#the-decoys-files-and-pages-nobody-should-touch) (whatever the answer, never more than targeted), commands to an industrial protocol, a successful login (any method) from an address that also attacked | `login-accepted`, `exploit-path-exists`, `login-bruteforce-rejected`, `campaign`, `blacklisted`, `banned`, `repeated`, `prompt-injection`, `agentic-framework`, `decoy-path`, `ics-commands` |
 | `noise` | The rest: closed ports, pages that do not exist, refused exploits, a few login tries. Firewall blocks never make an address targeted on their own: a port scanner comes back for days without trying anything. CrowdSec scan scenarios (`http-probing`, `http-crawl-non_statics`, `http-sensitive-files`, `http-open-proxy`, `http-bad-user-agent`, `*-probing`, port scans), with or without a ban, and reputation lists (CrowdSec, Suricata ET DROP/CINS) are said (`blacklisted`) but promote nothing: CrowdSec raises them for mere probing, even without a bouncer | `scan-ports`, `probe-files-not-found`, `probe-pages`, `exploit-rejected`, `login-rejected`, `waf-alerts`, `flood`, `ids`, `other` |
 
 Each report carries `level` and up to two `explanation` facts, most important first, as data (`code`, `count`, `path`,
@@ -783,7 +783,7 @@ and reads what they write. This table is the whole list in one place; the detail
 One command installs the toolkit and the guardians you name (none is installed unless named):
 
 ```bash
-sudo ./install.sh --with fail2ban,crowdsec,suricata,falco,modsecurity,wireguard,egressfilter,audit,remediation
+sudo ./install.sh --with fail2ban,crowdsec,suricata,falco,modsecurity,wireguard,egressfilter,audit,remediation,decoys
 ```
 
 | Program | Its job | Where the package comes from | Installed by | Rules or lists it loads | Kept up to date by | What it may do |
@@ -796,6 +796,7 @@ sudo ./install.sh --with fail2ban,crowdsec,suricata,falco,modsecurity,wireguard,
 | **WireGuard** | The company's VPN | The distribution's archive (`wireguard-tools`, `qrencode`) | `--with wireguard` | None: a VPN has keys, not rules | `apt` | Lets in only who holds a key the customer created with `xrc-vpn` |
 | **Unbound, ipset, rsyslog** (the egress filter) | Checks what VPN users ask for on the internet | The distribution's archive | `--with egressfilter` | Three public lists: **HaGeZi Threat Intelligence Feeds** (bad domains), **Spamhaus DROP** v4 and v6 and **Feodo Tracker** (bad networks) | A timer of ours, every day (`sentinel-egress-update.timer`) | Observes: what it would block is only logged. Blocking is approved over SSH |
 | **The host audit**, **the fixes**, **the agents' actions** | The toolkit's own programs (`xrc-audit`, `xrc-remediate`, `xrc-actions`) | This package | `--with audit`, `--with remediation` | Our own checks and our own catalogue of fixes | A new release of the toolkit | Read the host; change it only after a person approves on the server |
+| **The decoys** | A few fake secrets and web paths nobody has a reason to touch (`xrc-decoys`) | This package | `--with falco,decoys` | One Falco rule and a list of paths, [ours or yours](#the-decoys-files-and-pages-nobody-should-touch) | A new release of the toolkit | Creates files that did not exist; blocks nothing |
 | **sshd, UFW, nginx** | The login door, the firewall, the web server | Already on the server: the customer's | Never by us (nginx only to publish the page) | The customer's own | The customer | The toolkit reads their logs and **never** switches UFW on |
 
 Three things hold for every row:
@@ -881,6 +882,51 @@ shown as administration. The seven come from the victim-side rules of
 running) were left out: on a customer's server they have nothing to see. Checked with `falco -V`; like their sources,
 they have not been seen to fire on a real intrusion, and a legitimate use (an administrator running `frpc`, a PHP
 application that calls `curl`) raises them too.
+
+### The decoys: files and pages nobody should touch
+
+Optional: `--with falco,decoys`. A decoy looks like a forgotten secret and holds none. No program has a reason to open it,
+so one touch says more than a hundred ordinary alerts.
+
+**The files.** Up to three, created only where nothing of that name exists:
+
+| File | Who can read it |
+|---|---|
+| `/var/backups/db-backup.env` | everyone, so an intruder without root finds it |
+| `/srv/.env.production` | everyone |
+| `/root/.aws/credentials` | root; only if `/root/.aws` does not exist, because an existing one is in use |
+
+Their names end in `.invalid` and their key is AWS's own documentation example: nothing in them opens anything. A Falco
+rule of its own (*XRC Decoy file read*, `/etc/falco/rules.d/sentinel-decoys.yaml`) sees whoever reads one. That is
+`DecoyAccess`, always **critical**, and it is said on Telegram at once, beyond the hourly cap, at most once a day. It is said
+whether or not the reader has an address, and also when it is a trusted administrator: a stolen account looks like one.
+The message names neither the file nor the command.
+
+**Who may read them.** restic and borg, by the full path of the program: a copy named `restic` in `/tmp` still raises the
+alarm. **Another backup or indexing program that reads these folders raises a false alarm at every run**: add it with
+`DECOY_READERS` (its full path). Shells, interpreters and commands such as `cat` are refused, since an intruder uses them
+too.
+
+**The web pages.** Three paths no site links (`/administrator-old/`, `/private/db-export.json`, `/staging-api/config`), or
+your own with `DECOY_WEB_PATHS`; choose paths your sites do not have. Nothing is added to the sites: the toolkit
+recognises the paths in nginx's access log. One request makes the address `targeted`, never `dangerous`, and sends no message
+by itself. The path must be the whole path; the query does not count. An exploit in the query is still an exploit. A site
+that writes its own `access_log` is read only if that file is in `Logs:WebAccessFiles`. A collector does not know the
+paths.
+
+**Where the list is.** Only in files root (or the service) can read, and the public map never shows a decoy's name. The names
+above are public, as this page is: your own web paths are better than ours.
+
+**What it does not see.** A file read through a symbolic link of another name, or copied as a raw disk. The absence of an
+alarm proves nothing.
+
+```bash
+sudo xrc-decoys status    # each decoy: in place, changed or missing
+sudo xrc-decoys remove    # removes the files we made and nobody changed, the rule and the web paths
+```
+
+In the [Docker install](#install-in-docker-a-vps-a-mini-pc) the decoys would sit in the container, not on the host: they are not
+offered there.
 
 Every rule of layers 2 and 3 has tests in `tests/`, and the [lab's attack console](#the-test-console-docker-lab) fires
 real attacks at a test server to see each one end up under the right name.
@@ -1028,6 +1074,7 @@ line by line, the commands the attacker runs (nmap, ssh, curl…) and what happe
 | Campagna distribuita su un account | 192.0.2.11–22 (12 cities) | 12 addresses, 2 tries each on one account: no ban, but a campaign |
 | L'intruso dentro il server | 198.51.100.213 (Chișinău) | Once in, the intruder looks for private keys, reads `/etc/shadow` with `sudo`, adds an SSH key, starts a "miner", empties `wtmp`. **Falco** sees each step; the toolkit ties them to 198.51.100.213: `SensitiveFileAccess`, `Persistence`, `CryptoMining`, `LogTampering`, and the box "Dentro il server" |
 | Un agente AI dentro il server | 198.51.100.213 (Chișinău) | The first steps of an AI attack agent that got in, with harmless stand-ins: a script that looks for a way to root, the proof file `/tmp/.dm_proof`, a program posing as a `kworker`, a reverse tunnel client, an implant's check-in. **Falco** sees each one with the toolkit's own rules, tied to the address that logged in: critical |
+| Le trappole: un file e due pagine esca | 203.0.113.14 (Hong Kong), 198.51.100.213 (Chișinău) | The scanner asks for two decoy pages: `targeted`, `decoy-path`. The intruder, in over SSH, reads `/srv/.env.production`: `DecoyAccess`, critical, tied to 198.51.100.213 |
 | Backdoor che chiama casa | 203.0.113.66 (Moscow) | The intruder logs in and leaves a backdoor; `lab-01` calls its controller three times. **Suricata** sees it: `CommandAndControl`, critical, and a red box "Server compromesso" in the console |
 | Caccia ai servizi AI e al chatbot | 203.0.113.31 (Singapore) | Requests for Ollama, OpenAI-compatible, MCP and Gradio paths (404) and a scan of their ports (11434, 1234, 7860, 8188, 6333, 19530): `AiServiceProbe`, medium. Then a message to `/v1/chat/completions` and one to the contact form written to take over the model: nginx sees only `POST`, **ModSecurity** reads the body: `AiPromptInjection`, high. Against an external server the port scan is skipped |
 | Attacco condotto da un agente AI | 203.0.113.31 (Singapore) | Requests that carry the user agent of an AI attack framework (HexStrike's), among them the files of AI coding assistants (`/.claude/.credentials.json`, `/.mcp.json`), `.env` and two exploits: `AiAgentAttack`, high severity, level *targeted* with the framework's name |
@@ -1777,6 +1824,7 @@ hides the noise on the map by itself and still counts it; an unknown name is a 4
 | `IndustrialProtocolCommand` | Suricata: Modbus, DNP3, EtherNet/IP, S7 traffic or `ET SCADA` signatures: someone talking to a plant system, not just knocking |
 | `CommandAndControl` | Suricata: a malware signature (`ET MALWARE`, `ET CNC`, `ET TROJAN`, ThreatFox, abuse.ch, or a *Malware Command and Control* / *Network Trojan* category) on a connection **the server opened**: it is calling a malware controller, it is probably compromised. The address reported is the controller's. Outbound `ET INFO`, `ET HUNTING`, `ET POLICY` and `GPL INFO` alerts (an IP lookup, curl to an address, a cheap domain) are never this: they are counted among the IDS alerts and make no attacker row |
 | `SensitiveFileAccess` | Falco: `/etc/shadow` or other password and key files read by a program that has no reason to (*Read sensitive file untrusted*), a search for private keys (*Search Private Keys or Passwords*) |
+| `DecoyAccess` | Falco: a [decoy file](#the-decoys-files-and-pages-nobody-should-touch) read (*XRC Decoy file read*). Always critical, with or without an address |
 | `SuspiciousExecution` | Falco: a shell started by the web server (*Run shell untrusted*: a web shell or command injection that worked), a program run from `/dev/shm`, a binary run from memory; and, with the rules of `install.sh --with falco`: a download tool started below the web server, a reverse tunnel client, a program posing as a kernel worker, the proof file or the implant of an AI attack framework, an attack tool started by an AI coding agent |
 | `Persistence` | Falco: an SSH key written to `authorized_keys`, an account created or changed (rules added by `install.sh --with falco`) |
 | `PrivilegeEscalation` | Falco: `ptrace` on another process, a kernel module loaded, a container escape, a script that lists the ways to become root (linux-smart-enumeration, LinPEAS) |
@@ -1918,6 +1966,7 @@ records the key's id as its source (`mcp:propose`, `api:propose`).
 | `Logs:AuthFiles` | `/var/log/auth.log*` | sshd logs (`/var/log/secure*` on RHEL) |
 | `Logs:FirewallFiles` | `/var/log/ufw.log*` | UFW logs (`ufw logging low` or higher) |
 | `Logs:WebAccessFiles` | `/var/log/nginx/access.log*` | nginx access logs, `combined` format |
+| `Logs:DecoyPaths` | empty (off) | The [decoy web paths](#the-decoys-files-and-pages-nobody-should-touch); `install.sh --with decoys` writes them in `site.env` |
 | `Logs:CrowdsecFiles` | `/var/log/crowdsec.log*` | CrowdSec logs |
 | `Logs:SuricataFiles` | `/var/log/suricata/eve.json*` | Suricata EVE logs: only `event_type: alert`, priority 1 and 2 |
 | `Logs:FalcoFiles` | `/var/log/falco/events.json*` | Falco JSON file output: alerts of priority Notice and above |
@@ -2083,7 +2132,7 @@ Options, after `sudo ./install.sh`:
 | Option | What it does |
 |---|---|
 | *(none)* | Installs or updates the toolkit and the monitoring page; asks for the key the first time |
-| `--with a,b,c` | Also installs and configures these guardians: `fail2ban`, `crowdsec`, `suricata`, `falco`, `modsecurity`, `wireguard`, `egressfilter`, `audit`, `remediation`. All in detection mode; UFW is never switched on; `remediation` changes nothing until a person approves a fix |
+| `--with a,b,c` | Also installs and configures these guardians: `fail2ban`, `crowdsec`, `suricata`, `falco`, `modsecurity`, `wireguard`, `egressfilter`, `audit`, `remediation`, `decoys` (needs `falco`). All in detection mode; UFW is never switched on; `remediation` changes nothing until a person approves a fix |
 | `--new-key` | Replaces the stored key (the old one stops working at once); a propose key stays |
 | `--propose-key` | Stores or replaces a second key with the `propose` role (reads and proposes fixes, never decides them), for [Claude Desktop](#connect-claude-desktop); asked on the terminal or from `INTRUSION_MCP_PROPOSE_KEY` |
 | `--env-file FILE` | Reads the variables below from a file of `KEY=value` lines ([`install.env.example`](deploy/linux/install.env.example), in the package): the way to give keys, passwords and the Telegram token without the command line or the shell's history. The file must be root's only (`chmod 600`, else the install stops), outside the package folder (a new package replaces it). Read as data, never run; only the toolkit's own variables are accepted (another name stops the install, naming the line, never its value). A variable already in the environment wins over the file |
@@ -2116,6 +2165,8 @@ Variables, given before the command (`sudo VAR=value ./install.sh …`) or in th
 | `INVESTIGATION_RDAP`, `INVESTIGATION_REVERSE_DNS` | `on` | `off` stops asking the internet registry, or the address's name, during an investigation |
 | `ALERTS_PAGE_URL` | — | The monitoring page's link in each message (`https://…`), or `none` |
 | `ABUSE_REPORT_SIGNATURE` | — | Who signs the abuse reports agents send (name, company, contact; one line), or `none`. The [agents' actions](#letting-an-agent-act-after-an-investigation) themselves have nothing to set |
+| `DECOY_READERS` | — | With `--with decoys`: the programs that may read the decoy files (a backup, an indexer), by full path; restic and borg are there already. `none` forgets yours; kept by later runs that give none |
+| `DECOY_WEB_PATHS` | three of ours | With `--with decoys`: the decoy web paths, at most 20 (`/old-shop/ /db-export.json`). `none` switches them off; kept by later runs that give none |
 
 ### What `install.sh` writes on the server
 
@@ -2127,8 +2178,10 @@ is where.
 | `/opt/intrusion-sentinel/` | The program, `appsettings.Production.json`, `geo/` (the optional DB-IP file), `VERSION` | everyone (no secrets) |
 | `/etc/intrusion-sentinel/env` | `ApiKeys__Hash`: the SHA-256 of the AI agent's key; optionally a propose key's `ApiKeys__Keys__1__*` (see [Connect Claude Desktop](#connect-claude-desktop)) | root and the service |
 | `/etc/intrusion-sentinel/dashboard.env` | `ApiKeys__Keys__0__Id=dashboard`, `ApiKeys__Keys__0__Hash`: the fingerprint of the page's own key (the page reads the API through nginx, which adds that key; the browser never sees it) | root and the service |
-| `/etc/intrusion-sentinel/site.env` | `Connection__PublicUrl`, `Site__Title`, `Site__LogoFile`, `Site__TrustedSources__N`, from `PUBLIC_URL`, `SITE_TITLE`, `SITE_LOGO`, `TRUSTED_SOURCES` (and the logo file beside it) | root and the service |
+| `/etc/intrusion-sentinel/site.env` | `Connection__PublicUrl`, `Site__Title`, `Site__LogoFile`, `Site__TrustedSources__N` (and `Logs__DecoyPaths__N` with `--with decoys`), from `PUBLIC_URL`, `SITE_TITLE`, `SITE_LOGO`, `TRUSTED_SOURCES` (and the logo file beside it) | root and the service |
 | `/var/lib/sentinel-toolkit/` | `managed.tsv` (path, SHA-256 and time of each unit, drop-in, link and sudoers rule `install.sh` wrote) and `maintenance.log` (`start`/`end` of each run, with the version). Root's, outside the service's own state directory, which the service could rewrite | everyone reads, root writes |
+| `/var/lib/sentinel-decoys/` | With `--with decoys`: which decoy files were made, with their SHA-256, the programs that may read them, the web paths | root only |
+| `/etc/falco/rules.d/sentinel-decoys.yaml` | With `--with decoys`: the Falco rule on the decoy files | root only |
 | `/etc/nginx/sentinel-dashboard/` | The page's certificate, the user and password hash of its protected tabs (`htpasswd`) and the page's key for nginx (`key.conf`) | root, nginx |
 | `/etc/systemd/system/intrusion-sentinel.service` | The service: runs as the user `intrusion-sentinel`, read-only system, `/var/log` read-only, no privileges | everyone |
 | `/etc/sentinel-vpn/vpn.env` | With `--with wireguard`: `WG_ENDPOINT`, `WG_PORT`, `WG_SUBNET`, `WG_SUBNET6`, `WG_LAN`, `WG_DNS` (the `VPN_*` values above, and what `xrc-vpn endpoint` and `xrc-vpn lan` change) | root |
@@ -2216,6 +2269,7 @@ Twenty-one tools, the same on MCP (`/mcp`) and REST (`/api`), all read-only but 
 | **xrc-audit** | The host audit (the toolkit's own program, as root, read-only) and the command the customer uses to see what changed and accept it; it also reads how the host is kept (updates, firewall rules, certificates, containers) | `--with audit` | Apache-2.0 |
 | **xrc-remediate** | Reads the proposed fixes and lets a person on the server approve, reject, confirm or undo them; only catalogue fixes, applied by the toolkit's own program as root in a sandbox with no network, with a 10-minute rollback for the risky ones | `--with remediation` | Apache-2.0 |
 | **xrc-actions** | Shows what external agents asked for after an investigation, lets a person approve, reject or undo it, and switches the agents off; its root executor (started by a systemd path unit) applies what agents may do alone (evidence, a ban of one attacker) | always | Apache-2.0 |
+| **xrc-decoys** | Shows the decoys and removes them: only what it made and nobody changed | `--with decoys` | Apache-2.0 |
 | **DB-IP Lite** (optional) | Puts each address on a city, offline | downloaded by the customer | CC BY 4.0 |
 | **systemd**, **iptables/ip6tables** | Run the services; route the VPN to the internal network | the distribution | — |
 

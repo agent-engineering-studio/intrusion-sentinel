@@ -1,0 +1,238 @@
+#!/usr/bin/env bash
+# xrc-decoys: the decoys, installed by install.sh --with decoys. A few files that look like forgotten secrets and hold
+# none: no program has a reason to read them, so whoever does is looking around inside the server. Falco sees the read,
+# and the toolkit says it at once (critical, on Telegram too, whatever the hourly cap). And a few web paths no page
+# links: a request for one marks its address as targeted, never as an intruder.
+#
+#   xrc-decoys status    the decoys and whether they are still as they were made
+#   xrc-decoys remove    takes away the decoys this script made and nobody changed, the Falco rule and the web paths
+#
+# To change the lists run install.sh --with decoys again with DECOY_READERS or DECOY_WEB_PATHS (see install.env.example).
+# Run as root. A file already on the server is never overwritten, watched or removed. Which files are decoys is written
+# only where root can read it: an intruder with an ordinary account must not find the list.
+#
+# Used by install.sh:  xrc-decoys check (the settings only)  and  xrc-decoys install
+set -euo pipefail
+set -f   # the lists are words, never patterns
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+
+if [[ $EUID -ne 0 ]]; then exec sudo -- "$0" "$@"; fi
+
+# Always empty on a server; the tests put a folder here.
+ROOT=""
+
+STATE=$ROOT/var/lib/sentinel-decoys
+FILES=$STATE/files.tsv            # <path> TAB <sha256 of what was written>, or: dir TAB <path of a folder made here>
+RULES=$ROOT/etc/falco/rules.d/sentinel-decoys.yaml
+FALCO_MARKER=$ROOT/etc/falco/.sentinel-managed
+SITE_ENV=$ROOT/etc/intrusion-sentinel/site.env
+SERVICE_GROUP=intrusion-sentinel
+
+DECOYS="/var/backups/db-backup.env /srv/.env.production /root/.aws/credentials"
+# Programs that read every file by trade. By the path of the executable, never by a name anyone can take.
+READERS="/usr/bin/restic /usr/local/bin/restic /usr/bin/borg /usr/local/bin/borg"
+WEB_PATHS="/administrator-old/ /private/db-export.json /staging-api/config"
+
+die() { echo "decoys: $*" >&2; exit "${CODE:-1}"; }
+
+# No valid credential and no real address: names under .invalid (RFC 2606), AWS's own documentation key.
+content() {
+  case "$1" in
+    /var/backups/db-backup.env) printf '%s\n' '# nightly dump' 'DB_HOST=db01.internal.invalid' 'DB_PORT=5432' 'DB_NAME=customers' \
+      'DB_USER=backup' 'DB_PASSWORD=changeme-backup-2019' ;;
+    /srv/.env.production) printf '%s\n' 'APP_ENV=production' 'APP_NAME=portal' 'DB_HOST=db01.internal.invalid' 'DB_DATABASE=portal' \
+      'DB_USERNAME=portal' 'DB_PASSWORD=changeme-portal-2019' 'MAIL_HOST=smtp.internal.invalid' 'MAIL_PASSWORD=changeme-mail-2019' ;;
+    /root/.aws/credentials) printf '%s\n' '[default]' 'aws_access_key_id = AKIAIOSFODNN7EXAMPLE' \
+      'aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY' ;;
+  esac
+}
+
+hash_in() { sha256sum | cut -d' ' -f1; }
+
+# The hash of a decoy without opening it by its own name, which would set off its own alarm: Falco sees the name that is
+# opened, here a link that lives for an instant.
+hash_file() {
+  local link
+  [[ -f "$1" && ! -L "$1" ]] || return 1
+  link="$(dirname -- "$1")/.xrc-$$-$RANDOM"
+  ln -- "$1" "$link" 2>/dev/null || return 1
+  hash_in < "$link" || true
+  rm -f -- "$link"
+}
+
+recorded() { [[ -f "$FILES" ]] && awk -F'\t' -v p="$1" '$1 == p { h = $2 } END { if (h == "") exit 1; print h }' "$FILES"; }
+unchanged() { local want; want="$(recorded "$1")" && [[ "$(hash_file "$ROOT$1")" == "$want" ]]; }
+
+words() { printf '%s' "${1//,/ }"; }
+
+check() {
+  local w n=0
+  if [[ -n "${DECOY_READERS:-}" && "$DECOY_READERS" != none ]]; then
+    for w in $(words "$DECOY_READERS"); do
+      [[ "$w" =~ ^/[A-Za-z0-9._+/-]+$ ]] || CODE=2 die "DECOY_READERS: '$w' is not the full path of a program"
+      case "${w##*/}" in
+        sh|bash|dash|zsh|ksh|python*|perl*|ruby*|php*|node|busybox|sudo|cat|less|more|head|tail|grep|vi|vim*|nano|cp)
+          CODE=2 die "DECOY_READERS: '$w' is what an intruder would use too: leaving it out would blind the decoys" ;;
+      esac
+    done
+  fi
+  if [[ -n "${DECOY_WEB_PATHS:-}" && "$DECOY_WEB_PATHS" != none ]]; then
+    for w in $(words "$DECOY_WEB_PATHS"); do
+      n=$((n + 1))
+      [[ "$w" =~ ^/[A-Za-z0-9._~/-]*[A-Za-z0-9][A-Za-z0-9._~/-]*$ ]] || CODE=2 die "DECOY_WEB_PATHS: '$w' is not a path such as /old-shop/ (no query, not / alone)"
+    done
+    [[ $n -le 20 ]] || CODE=2 die "DECOY_WEB_PATHS: at most 20 paths"
+  fi
+}
+
+# setting <name> <value given> <default>: the value given, or the one kept from the last time, or the default; "none" is empty.
+setting() {
+  local file="$STATE/$1" value
+  if [[ -n "$2" ]]; then value="$(words "$2")"; [[ "$value" != none ]] || value=""
+  elif [[ -f "$file" ]]; then value="$(cat "$file")"
+  else value="$3"; fi
+  printf '%s\n' "$value" > "$file"
+  printf '%s' "$value"
+}
+
+quoted() { local w out=""; for w in "$@"; do out="$out, \"$w\""; done; printf '%s' "${out#, }"; }
+
+# rules <readers> <decoy>...
+rules() {
+  local readers="$1" r scripts=""; shift
+  for r in $readers; do scripts="$scripts or proc.args = \"$r\" or proc.args startswith \"$r \""; done
+  cat <<YAML
+# Written by intrusion-sentinel (install.sh --with decoys). Root's only: it says which files are decoys.
+- list: xrc_decoy_files
+  items: [$(quoted "$@")]
+
+# The backup programs, by the path of their executable (DECOY_READERS adds the customer's own).
+- list: xrc_decoy_readers
+  items: [$(quoted $readers)]
+
+- rule: XRC Decoy file read
+  desc: >
+    Someone opened a decoy: a file that looks like a forgotten secret and that no program uses. Whoever reads it is
+    looking for secrets on this server. A reader written in Python (borg) runs as python3: it is known by its script.
+  condition: >
+    evt.type in (open, openat, openat2) and evt.is_open_read=true and fd.typechar='f' and fd.num>=0
+    and fd.name in (xrc_decoy_files)
+    and not proc.exepath in (xrc_decoy_readers)
+    and not proc.exepath startswith "/opt/intrusion-sentinel/"
+    and not (proc.exepath startswith "/usr/bin/python3" and (${scripts# or }))
+  output: Decoy file read | file=%fd.name user=%user.name login=%user.loginname command=%proc.cmdline exe=%proc.exepath parent=%proc.pname
+  priority: CRITICAL
+  tags: [host, filesystem, mitre_credential_access, T1552.001]
+YAML
+}
+
+# site_paths <path>...: the decoy web paths in site.env, in place of the ones there; every other line stays.
+site_paths() {
+  local p i=0
+  [[ -d "$(dirname -- "$SITE_ENV")" ]] || return 0
+  [[ -f "$SITE_ENV" || $# -gt 0 ]] || return 0
+  {
+    if [[ -f "$SITE_ENV" ]]; then grep -v '^Logs__DecoyPaths__' "$SITE_ENV" || true; fi
+    for p in "$@"; do printf 'Logs__DecoyPaths__%d=%s\n' "$i" "$p"; i=$((i + 1)); done
+  } > "$SITE_ENV.tmp"
+  chgrp "$SERVICE_GROUP" "$SITE_ENV.tmp" && chmod 0640 "$SITE_ENV.tmp" && mv -f "$SITE_ENV.tmp" "$SITE_ENV"
+}
+
+restart() { if [[ -d /run/systemd/system ]]; then systemctl try-restart "$1" || echo "decoys: $1 did not restart: journalctl -u $1" >&2; fi; }
+
+install_decoys() {
+  local p dir readers web new="" watch="" tmp fresh=0
+  check
+  [[ -f "$FALCO_MARKER" ]] || die "they need the Falco this toolkit installs (--with falco,decoys): nothing done"
+  [[ -d "$STATE" ]] || { mkdir -p "$STATE"; fresh=1; }
+  chmod 0700 "$STATE"
+  readers="$READERS $(setting readers "${DECOY_READERS:-}" "")"
+  web="$(setting web-paths "${DECOY_WEB_PATHS:-}" "$WEB_PATHS")"
+
+  # What can be a decoy here: ours and unchanged, or a name nobody uses. A file of the customer's is left alone.
+  for p in $DECOYS; do
+    dir="$(dirname -- "$p")"
+    if [[ -e "$ROOT$p" || -L "$ROOT$p" ]]; then
+      if unchanged "$p"; then watch="$watch $p"; else echo "decoys: $p is in use on this server: left alone, not a decoy"; fi
+    elif [[ -d "$ROOT$dir" ]]; then
+      # An existing ~/.aws is someone's: a credentials file added there would be used by their tools.
+      if [[ "$dir" != /root/.aws ]] || recorded "$p" >/dev/null; then new="$new $p"; watch="$watch $p"; fi
+    elif [[ "$dir" == /root/.aws && -d "$ROOT/root" ]]; then new="$new $p"; watch="$watch $p"
+    fi
+  done
+
+  # The rule first, checked before it takes its place: rules that do not load would stop Falco.
+  if [[ -n "$watch" ]]; then
+    tmp="$STATE/sentinel-decoys.yaml"
+    rules "$readers" $watch > "$tmp"
+    if ! falco -V "$tmp" >/dev/null 2>&1; then
+      rm -f "$tmp"; [[ $fresh -eq 0 ]] || rm -rf "$STATE"
+      die "Falco refuses the rule: nothing installed"
+    fi
+    mv -f "$tmp" "$RULES"
+  else
+    rm -f "$RULES"
+    echo "decoys: every name is already in use on this server: no decoy file"
+  fi
+
+  for p in $new; do
+    dir="$(dirname -- "$p")"
+    if [[ ! -d "$ROOT$dir" ]]; then mkdir -m 0700 "$ROOT$dir"; printf 'dir\t%s\n' "$dir" >> "$FILES"; fi
+    # Recorded first: stopped half-way, the file is still known as ours.
+    printf '%s\t%s\n' "$p" "$(content "$p" | hash_in)" >> "$FILES"
+    # noclobber: never over a file that appeared meanwhile.
+    ( set -C; content "$p" > "$ROOT$p" ) 2>/dev/null || { echo "decoys: $p could not be created" >&2; continue; }
+    case "$p" in /root/*) ;; *) chmod 0644 "$ROOT$p" ;; esac
+    touch -t 202502111034 "$ROOT$p"
+  done
+
+  site_paths $web
+  echo "decoys: $(set -- $watch; echo $#) file(s) watched, $(set -- $web; echo $#) web path(s): sudo xrc-decoys status"
+}
+
+status() {
+  local p h
+  [[ -d "$STATE" ]] || { echo "decoys: not installed (install.sh --with falco,decoys)"; return 0; }
+  echo "Files:"
+  for p in $DECOYS; do
+    if ! recorded "$p" >/dev/null; then h="not a decoy (the name was in use)"
+    elif [[ ! -e "$ROOT$p" ]]; then h="missing (install.sh --with decoys puts it back)"
+    elif unchanged "$p"; then h="in place"
+    else h="changed since it was made (remove leaves it)"; fi
+    printf '  %-30s %s\n' "$p" "$h"
+  done
+  [[ -f "$RULES" ]] || echo "  the Falco rule is missing: nobody is watching them (install.sh --with decoys)"
+  echo "Programs that may read them: $READERS $(cat "$STATE/readers" 2>/dev/null || true)"
+  echo "Web paths: $(cat "$STATE/web-paths" 2>/dev/null || true)"
+}
+
+remove() {
+  local p kind
+  if [[ ! -d "$STATE" && ! -f "$RULES" ]]; then echo "decoys: not installed"; return 0; fi
+  rm -f "$RULES"
+  for p in $DECOYS; do
+    recorded "$p" >/dev/null || continue
+    [[ -e "$ROOT$p" ]] || continue
+    if unchanged "$p"; then rm -f -- "$ROOT$p"; echo "decoys: $p removed"
+    else echo "decoys: $p has changed since it was made: left where it is"; fi
+  done
+  if [[ -f "$FILES" ]]; then
+    while IFS=$'\t' read -r kind p; do
+      if [[ "$kind" == dir ]]; then rmdir -- "$ROOT$p" 2>/dev/null || true; fi
+    done < "$FILES"
+  fi
+  site_paths
+  rm -rf "$STATE"
+  restart falco-modern-bpf
+  restart intrusion-sentinel
+  echo "decoys: removed"
+}
+
+case "${1:-status}" in
+  status) status ;;
+  check) check ;;
+  install) install_decoys ;;
+  remove) remove ;;
+  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

@@ -17,7 +17,7 @@ namespace IntrusionSentinel.Core.Analysis;
 /// <item><b>targeted</b>: login failures (SSH, web, mail) from <see cref="IntrusionPolicy.MediumAttempts"/> or a
 /// distributed campaign, an exploit or a sensitive file against a path that exists (answered 401 or 5xx), <see cref="IntrusionPolicy.TargetedMinRequests"/> attack requests, requests spread over
 /// <see cref="IntrusionPolicy.TargetedMinSpanMinutes"/>, a CrowdSec brute-force or exploit scenario (alert or ban), a
-/// fail2ban ban, text written for the AI, requests from an AI attack framework, commands to an industrial protocol, a successful login (any method)
+/// fail2ban ban, text written for the AI, requests from an AI attack framework, a request for a decoy path, commands to an industrial protocol, a successful login (any method)
 /// from an address that also did something hostile.</item>
 /// <item><b>noise</b>: the rest: closed ports, pages that do not exist, refused exploits, a few login tries.</item>
 /// </list>
@@ -29,7 +29,7 @@ public static partial class ThreatClassifier
     [
         "c2", "host-activity", "login-after-failures", "login-unexpected-country", "exploit-succeeded", "prompt-injection-delivered",
         "exploit-path-exists", "login-bruteforce-rejected", "campaign", "blacklisted", "banned", "repeated", "prompt-injection",
-        "ics-commands", "agentic-framework", "probe-files-not-found", "probe-pages", "exploit-rejected", "waf-alerts", "login-rejected", "flood",
+        "ics-commands", "agentic-framework", "decoy-path", "probe-files-not-found", "probe-pages", "exploit-rejected", "waf-alerts", "login-rejected", "flood",
         "scan-ports", "ids", "login-accepted", "other",
     ];
 
@@ -121,6 +121,12 @@ public static partial class ThreatClassifier
         if (exists.Count > 0)
             Add(10, ThreatLevel.Targeted, new Explanation("exploit-path-exists", Count: exists.Count, Path: exists[0].Path, Status: exists[0].Status));
 
+        // A decoy path: no page links it, so one request is enough. Whatever the answer, nothing real is behind it: never
+        // dangerous. Without the path: the public map must not say where the decoys are.
+        var decoys = web.Count(e => e.Rule == WebProbeRules.DecoyPathRule);
+        if (decoys > 0)
+            Add(10, ThreatLevel.Targeted, new Explanation("decoy-path", Count: decoys));
+
         var webLogin = web.Where(e => e.Rule == "auth-failure" || (e.Rule == "wordpress" && LoginPath().IsMatch(e.Path ?? ""))).ToList();
         var logins = new List<(int Tries, string? Path, string? Service)>
         {
@@ -178,7 +184,7 @@ public static partial class ThreatClassifier
         var exploitRefused = web.Where(e => ExploitRules.Contains(e.Rule!) && !Succeeded(e) && !exists.Contains(e)).ToList();
         // The rest of the web requests: scans for known paths, scanner user agents, AI endpoints, sensitive files not served.
         var probes = web.Where(e => !ExploitRules.Contains(e.Rule!) && !webLogin.Contains(e) && !succeeded.Contains(e) && !exists.Contains(e)
-            && e.Rule is not ("rate-limited" or WebProbeRules.PromptInjectionRule or WebProbeRules.AgenticFrameworkRule)).ToList();
+            && e.Rule is not ("rate-limited" or WebProbeRules.DecoyPathRule or WebProbeRules.PromptInjectionRule or WebProbeRules.AgenticFrameworkRule)).ToList();
         var notFound = probes.Where(e => e.Status >= 400).ToList();
         if (notFound.Count > 0 && notFound.Count >= probes.Count - notFound.Count)
             Add(bulkRank, bulk, new Explanation("probe-files-not-found", Count: probes.Count, Path: notFound[0].Path));

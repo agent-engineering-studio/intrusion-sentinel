@@ -6,6 +6,14 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Decoys, optional (`install.sh --with falco,decoys`): up to three files that look like forgotten secrets, and a few web paths no
+  page links. Whoever reads a decoy file raises a critical alert (`DecoyAccess`), said on Telegram beyond the hourly cap, also
+  when the reader is a trusted administrator. A request for a decoy page makes its address targeted, never dangerous.
+  restic and borg may read the files; other backup programs go in `DECOY_READERS`. `xrc-decoys status` and
+  `xrc-decoys remove`. Without the option nothing changes.
+- Lab: a scenario that shows both decoys.
+
 ### Changed
 - Monitoring page: the table no longer fills up with addresses at 0 attempts. The noise that was only refused by the
   firewall or only noticed by a guardian is hidden behind a button that says how many there are (*mostra N senza

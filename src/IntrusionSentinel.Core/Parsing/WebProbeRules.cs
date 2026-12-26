@@ -5,7 +5,7 @@ namespace IntrusionSentinel.Core.Parsing;
 
 /// <summary>
 /// The patterns that make a web request an attack, in order: exploits first (they say more), then the scans for known
-/// paths, then the search for AI services (refused or missing: a site that really serves them answers its own clients),
+/// paths (the customer's own decoy paths before them), then the search for AI services (refused or missing: a site that really serves them answers its own clients),
 /// then the user agents of the AI attack frameworks (<see cref="AgenticFrameworks"/>) and of the scanners, then the status codes of a refused login and of the rate limit, then text written
 /// for an AI (<see cref="UntrustedText.Injection"/>). A request that matches none is ordinary traffic and is not kept.
 /// </summary>
@@ -42,12 +42,18 @@ public static partial class WebProbeRules
     /// <summary>A request whose only sign of attack is text written for the AI that reads the logs.</summary>
     public const string PromptInjectionRule = "prompt-injection";
 
-    /// <summary>The rule a request matches, or null for ordinary traffic.</summary>
-    public static (string Rule, AttackType Type)? Match(string path, int status, string? userAgent)
+    /// <summary>A request for one of the customer's decoy web paths (<see cref="DecoyPaths"/>): no page links it.</summary>
+    public const string DecoyPathRule = "decoy-path";
+
+    /// <summary>The rule a request matches, or null for ordinary traffic. A decoy path comes after the exploits (what
+    /// the request carries says more) and before everything else.</summary>
+    public static (string Rule, AttackType Type)? Match(string path, int status, string? userAgent, DecoyPaths? decoys = null)
     {
         var decoded = UntrustedText.Decode(path);
+        var decoy = decoys?.Contains(path) == true;
         foreach (var (rule, type, pattern) in PathRules)
-            if (pattern.IsMatch(decoded)) return (rule, type);
+            if ((!decoy || type == AttackType.WebExploitAttempt) && pattern.IsMatch(decoded)) return (rule, type);
+        if (decoy) return (DecoyPathRule, AttackType.WebVulnerabilityScan);
         if (status >= 400 && AiEndpoint().IsMatch(decoded)) return (AiEndpointRule, AttackType.AiServiceProbe);
         if (userAgent is not null && Log4Shell().IsMatch(userAgent)) return ("log4shell", AttackType.WebExploitAttempt);
         if (AgenticFrameworks.Named(userAgent) is not null) return (AgenticFrameworkRule, AttackType.AiAgentAttack);
@@ -64,7 +70,7 @@ public static partial class WebProbeRules
             if (r == rule) return type;
         return rule switch
         {
-            "scanner-agent" => AttackType.WebVulnerabilityScan,
+            "scanner-agent" or DecoyPathRule => AttackType.WebVulnerabilityScan,
             "auth-failure" => AttackType.WebLoginBruteForce,
             "rate-limited" => AttackType.RequestFlood,
             AiEndpointRule => AttackType.AiServiceProbe,

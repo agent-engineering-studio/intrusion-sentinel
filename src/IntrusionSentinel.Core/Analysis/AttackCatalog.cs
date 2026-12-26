@@ -1,4 +1,5 @@
 using IntrusionSentinel.Core.Models;
+using IntrusionSentinel.Core.Parsing;
 
 namespace IntrusionSentinel.Core.Analysis;
 
@@ -160,6 +161,8 @@ public static class AttackCatalog
     /// </summary>
     public static AttackType FromHostAlert(LogEvent alert)
     {
+        // First: the command line is the reader's own text and must not turn it into something else.
+        if (alert.Rule == FalcoParser.DecoyRule) return AttackType.DecoyAccess;
         var rule = (alert.Rule ?? "").ToLowerInvariant();
         var tags = (alert.Detail ?? "").ToLowerInvariant();
         var command = (alert.Command ?? "").ToLowerInvariant();
@@ -179,7 +182,7 @@ public static class AttackCatalog
 
     /// <summary>The types a host alert can have: what someone did once inside, not an attempt to get in.</summary>
     public static bool IsHostActivity(AttackType type) =>
-        type is AttackType.SensitiveFileAccess or AttackType.SuspiciousExecution or AttackType.Persistence
+        type is AttackType.SensitiveFileAccess or AttackType.DecoyAccess or AttackType.SuspiciousExecution or AttackType.Persistence
             or AttackType.PrivilegeEscalation or AttackType.LogTampering or AttackType.CryptoMining;
 
     /// <summary>Whether the jail's <c>Found</c> lines are attempts against a service (the recidive jail counts bans, not attempts).</summary>
@@ -207,6 +210,7 @@ public static class AttackCatalog
         AttackType.IndustrialProtocolCommand => "Industrial protocol commands on the network (Modbus, DNP3, EtherNet/IP, S7): someone talking to a plant system.",
         AttackType.CommandAndControl => "The host itself connecting to a malware controller: it is probably compromised.",
         AttackType.SensitiveFileAccess => "Sensitive files read on the host: /etc/shadow, private keys, credentials (Falco).",
+        AttackType.DecoyAccess => "A decoy file read on the host: nothing legitimate opens it, so someone inside is looking for secrets (Falco).",
         AttackType.SuspiciousExecution => "A program run where it should not be: a shell started by the web server, a binary from /dev/shm, a reverse shell (Falco).",
         AttackType.Persistence => "A way back in left on the host: an SSH key added, an account created (Falco).",
         AttackType.PrivilegeEscalation => "An attempt to get more rights on the host: ptrace, a kernel module, a container escape (Falco).",

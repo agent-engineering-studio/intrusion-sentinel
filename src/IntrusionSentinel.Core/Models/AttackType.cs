@@ -51,6 +51,10 @@ public enum AttackType
     /// <summary>Sensitive files read on the host: <c>/etc/shadow</c>, private keys, credentials (Falco).</summary>
     SensitiveFileAccess,
 
+    /// <summary>A decoy file read on the host (<c>install.sh --with decoys</c>, Falco): nothing legitimate opens it, so whoever
+    /// did is looking for secrets.</summary>
+    DecoyAccess,
+
     /// <summary>A program run where it should not be: a shell started by the web server, a binary from <c>/dev/shm</c>, a reverse shell (Falco).</summary>
     SuspiciousExecution,
 
