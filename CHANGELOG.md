@@ -6,6 +6,8 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-26
+
 ### Added
 - Decoys, optional (`install.sh --with falco,decoys`): up to three files that look like forgotten secrets, and a few web paths no
   page links. Whoever reads a decoy file raises a critical alert (`DecoyAccess`), said on Telegram beyond the hourly cap, also
@@ -160,7 +162,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.4...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.5...HEAD
+[0.9.5]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.1...v0.9.2
