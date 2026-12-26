@@ -207,6 +207,7 @@ body.map-only .view-mappa main { grid-template-rows: 1fr 300px; }
         </select>
         <span class="chips" id="viewtog"><button class="chip on" data-tv="ips" data-i18n="tvIps">indirizzi</button><button class="chip" data-tv="actors" data-i18n="tvActors">attori</button></span>
         <span class="chips" id="chips"></span>
+        <span class="chips" id="quiet"></span>
         <span id="datafrom" class="muted"></span>
         <span id="updated"></span>
         <span id="attribution" class="muted" style="margin-left:auto"></span>
@@ -433,6 +434,9 @@ const UI = {
     loginText: "Questa pagina non è dietro il proxy del server: inserisci la chiave API (X-API-Key). Resta in questa scheda del browser e si cancella alla chiusura.",
     noKey: "chiave mancante", attempts: (n) => `${n} tentativi`, severity: "gravità", bannedBy: "bannato da fail2ban", yes: "sì",
     noAttacks: "Nessun attacco nel periodo.",
+    showQuiet: (n) => `mostra ${n} senza tentativi`, hideQuiet: (n) => `nascondi ${n} senza tentativi`, noAttempts: "nessun tentativo",
+    quietHint: "Rumore senza tentativi di accesso né richieste al sito: solo connessioni respinte dal firewall o segnalazioni dei guardiani.",
+    onlyQuiet: (n) => n === 1 ? "Qui c'è solo un indirizzo senza tentativi, nascosto." : `Qui ci sono solo ${n} indirizzi senza tentativi, nascosti.`,
     c2: (ip, where, at) => `<b>Server compromesso</b>: il server sta chiamando ${ip} (${where}), un server di controllo di malware, l'ultima volta alle ${at}. Lo ha visto Suricata.`,
     viaWeb: "con un attacco web", viaSsh: "via SSH", user: (u) => ` (utente ${u})`,
     inside: (how, ip, user, what, at) => `<b>Dentro il server</b>: entrato ${how} da ${ip}${user}, Falco ha visto ${what}, l'ultima volta alle ${at}.`,
@@ -593,6 +597,9 @@ const UI = {
     loginText: "This page is not behind the host's proxy: enter the API key (X-API-Key). It stays in this browser tab and is cleared when you close it.",
     noKey: "missing key", attempts: (n) => `${n} attempts`, severity: "severity", bannedBy: "banned by fail2ban", yes: "yes",
     noAttacks: "No attacks in the period.",
+    showQuiet: (n) => `show ${n} with no attempts`, hideQuiet: (n) => `hide ${n} with no attempts`, noAttempts: "no attempts",
+    quietHint: "Noise with no login tries and no requests to the site: only connections the firewall refused, or a guardian's report.",
+    onlyQuiet: (n) => n === 1 ? "Only one address with no attempts here, hidden." : `Only ${n} addresses with no attempts here, hidden.`,
     c2: (ip, where, at) => `<b>Host compromised</b>: the host is calling ${ip} (${where}), a malware control server, last at ${at}. Suricata saw it.`,
     viaWeb: "through a web attack", viaSsh: "over SSH", user: (u) => ` (user ${u})`,
     inside: (how, ip, user, what, at) => `<b>Inside the host</b>: got in ${how} from ${ip}${user}, Falco saw ${what}, last at ${at}.`,
@@ -760,6 +767,13 @@ function explain(r) {
 let showNoise = false;
 try { showNoise = localStorage.getItem("xrc-show-noise") === "1"; } catch { }
 let tableLevel = "all";
+// The noise with no attempts (only refused by the firewall, or only noticed by a guardian) fills the table with zeros:
+// behind a button, the choice remembered too. Never another level: a dangerous address can have no attempts.
+const isQuiet = (r) => levelOf(r) === "noise" && !(Number(r.attempts) > 0);
+let showQuiet = false;
+try { showQuiet = localStorage.getItem("xrc-show-quiet") === "1"; } catch { }
+const attemptsCell = (n) => Number(n) > 0 ? Number(n) : `<span class="muted" title="${esc(t("noAttempts"))}">–</span>`;
+const attemptsText = (n) => Number(n) > 0 ? t("attempts", Number(n)) : t("noAttempts");
 
 // Behind the package's nginx the key is added by the proxy; opened directly, the page asks for it once per tab.
 // The same nginx serves the Mappa tab to anyone and asks a user and password (HTTP Basic: the browser's own dialog, the
@@ -852,7 +866,7 @@ function drawMap(summary, bannedIps) {
     const m = L.marker([p.latitude, p.longitude], { icon, zIndexOffset: noise ? -1000 : lv === "dangerous" ? 1000 : 0 }).addTo(layer).bindPopup(
       `<b>${esc(p.ip)}</b> ${levelBadge(lv)}${ai ? aiTag(reports.get(p.ip)) : ""}<br>${esc([p.city, p.country].filter(Boolean).join(", "))} ${coords(p)}<br>${esc(types(p.attackTypes))}<br>` +
       (why ? `${why}<br>` : "") +
-      `${t("attempts", p.attempts)} · ${t("severity")} ${esc(sev(p.severity))}${bannedIps.has(p.ip) ? "<br><b>" + t("bannedBy") + "</b>" : ""}`);
+      `${attemptsText(p.attempts)} · ${t("severity")} ${esc(sev(p.severity))}${bannedIps.has(p.ip) ? "<br><b>" + t("bannedBy") + "</b>" : ""}`);
     if (p.city && !noise) m.bindTooltip(`<span class="city-atk" style="color:${ai ? aiColor : color}">${ai ? esc(t("aiTag")) + " · " : ""}${esc(p.city)}</span>`,
       { permanent: true, direction: "top", offset: [0, -size / 2], className: "city-atk-tt" });
   }
@@ -896,7 +910,7 @@ const IP_HEAD = () => `<tr><th>${t("thLevel")}</th><th>${t("thSeverity")}</th><t
 const ACTOR_HEAD = () => `<tr><th>${t("thLevel")}</th><th>${t("thActor")}</th><th class="num">${t("thAddresses")}</th><th>${t("thNetworks")}</th><th>${t("thTraits")}</th><th>${t("thType")}</th><th class="num">${t("thAttempts")}</th><th class="num">${t("thBlocks")}</th><th>${t("thLast")}</th></tr>`;
 function drawView(summary, bannedIps) {
   document.querySelectorAll("#viewtog .chip").forEach(b => b.classList.toggle("on", b.dataset.tv === tableView));
-  $("chips").style.display = tableView === "ips" ? "" : "none";
+  $("chips").style.display = $("quiet").style.display = tableView === "ips" ? "" : "none";
   if (tableView === "actors") drawActors(summary); else drawTable(summary, bannedIps);
   // The logs may not go back as far as the period asks (a new install, rotated logs): say so, or a week looks like a day.
   const from = summary.dataFrom ? new Date(summary.dataFrom) : null, asked = summary.period ? new Date(summary.period.from) : null;
@@ -920,7 +934,7 @@ function drawActors(summary) {
       <td>${esc((a.networks || []).slice(0, 2).join(", "))}${(a.networks || []).length > 2 ? "…" : ""}</td>
       <td class="why">${(a.traits || []).slice(0, 5).map(trait).join(" ")}</td>
       <td>${esc(types(a.attackTypes))}</td>
-      <td class="num">${a.attempts}</td>
+      <td class="num">${attemptsCell(a.attempts)}</td>
       <td class="num">${a.firewallBlocks}</td>
       <td>${time(a.lastSeen)}</td></tr>`).join("") : `<tr><td colspan="9" class="muted">${t("noActors")}</td></tr>`;
 }
@@ -928,10 +942,11 @@ function drawActors(summary) {
 // Level chips with their counts (every address of the period), then the rows: dangerous, targeted, noise.
 function drawTable(summary, bannedIps) {
   $("thead").innerHTML = IP_HEAD();
-  const list = summary.topAttackers || [];
-  const counts = summary.byLevel || Object.fromEntries(LEVELS.map(l => [l, list.filter(r => levelOf(r) === l).length]));
+  const every = summary.topAttackers || [];
+  const list = showQuiet ? every : every.filter(r => !isQuiet(r));
+  const counts = summary.byLevel || Object.fromEntries(LEVELS.map(l => [l, every.filter(r => levelOf(r) === l).length]));
   const total = LEVELS.reduce((n, l) => n + (Number(counts[l]) || 0), 0);
-  // The counts are every address of the period; the table holds the first 100: say so when a level has more.
+  // The counts are every address of the period; the table holds the first 100, less the hidden ones: say so when a level has more.
   const chip = (key, label, n, color, hint) => {
     const count = Number(n) || 0, rows = key === "all" ? list.length : list.filter(r => levelOf(r) === key).length;
     return `<button class="chip${tableLevel === key ? " on" : ""}" data-level="${key}"${hint ? ` title="${esc(hint)}"` : ""}>` +
@@ -944,9 +959,17 @@ function drawTable(summary, bannedIps) {
     LEVELS.map(l => chip(l, t("lvl_" + l), counts[l], levelColor(l), t("lvlHint_" + l))).join("") +
     (agents ? `<button class="chip${tableLevel === "ai" ? " on" : ""}" data-level="ai" title="${esc(t("aiChipHint"))}"><i style="background:${cssVar("--ai") || "#b18cff"};border-radius:1px;transform:rotate(45deg)"></i>${esc(t("aiChip"))} (${agents})</button>` : "");
   $("chips").querySelectorAll(".chip").forEach(b => b.onclick = () => { tableLevel = b.dataset.level; drawTable(last.summary, last.bannedIps); });
+  const chosen = (r) => tableLevel === "all" || (tableLevel === "ai" ? isAiAgent(r) : levelOf(r) === tableLevel);
+  const quiet = every.filter(r => isQuiet(r) && chosen(r)).length;
+  $("quiet").innerHTML = quiet ? `<button class="chip${showQuiet ? " on" : ""}" title="${esc(t("quietHint"))}">${esc(t(showQuiet ? "hideQuiet" : "showQuiet", quiet))}</button>` : "";
+  $("quiet").querySelectorAll(".chip").forEach(b => b.onclick = () => {
+    showQuiet = !showQuiet;
+    try { localStorage.setItem("xrc-show-quiet", showQuiet ? "1" : "0"); } catch { }
+    drawTable(last.summary, last.bannedIps);
+  });
   const rows = list
     .map((r, i) => [r, i])
-    .filter(([r]) => tableLevel === "all" || (tableLevel === "ai" ? isAiAgent(r) : levelOf(r) === tableLevel))
+    .filter(([r]) => chosen(r))
     .sort(([a, i], [b, j]) => (LEVELS.indexOf(levelOf(a)) - LEVELS.indexOf(levelOf(b))) || (i - j))
     .map(([r]) => `<tr class="clickable${isAiAgent(r) ? " ai-row" : ""}" data-ip="${esc(r.ip)}" title="${esc(t("invOpen"))}">
       <td>${levelBadge(levelOf(r))}</td>
@@ -955,11 +978,11 @@ function drawTable(summary, bannedIps) {
       <td>${esc([r.location?.city, r.location?.country].filter(Boolean).join(", "))} ${coords(r.location)}${ownerLine(r.location)}</td>
       <td class="why">${explain(r)}</td>
       <td>${esc(types(r.attackTypes))}</td>
-      <td class="num">${r.attempts}</td>
+      <td class="num">${attemptsCell(r.attempts)}</td>
       <td class="num">${r.firewallBlocks}</td>
       <td>${bannedIps.has(r.ip) ? t("yes") : ""}</td>
       <td>${time(r.lastSeen)}</td></tr>`);
-  $("rows").innerHTML = rows.length ? rows.join("") : `<tr><td colspan="10" class="muted">${t("noAttacks")}</td></tr>`;
+  $("rows").innerHTML = rows.length ? rows.join("") : `<tr><td colspan="10" class="muted">${quiet ? t("onlyQuiet", quiet) : t("noAttacks")}</td></tr>`;
 }
 
 function drawStats(summary) {
@@ -1335,7 +1358,7 @@ function drawInvestigation(inv) {
     </dl></section>
     ${actor ? `<section><h2>${esc(t("invActor"))}</h2><p>${esc(t("invActorLine", actor.addresses, actor.organization || actor.id))}${actor.sameTool ? " · " + esc(t("sameTool")) : ""}</p>
       <p class="muted" style="font-size:12px">${(actor.ips || []).map(esc).join(", ")}</p></section>` : ""}
-    ${r ? `<section><h2>${esc(t("invWhat"))}</h2><p>${explain(r) || ""}</p><p class="muted" style="font-size:12px">${esc(types(r.attackTypes))} · ${r.attempts} ${esc(t("thAttempts").toLowerCase())} · ${time(r.firstSeen)} – ${time(r.lastSeen)}</p></section>` : ""}
+    ${r ? `<section><h2>${esc(t("invWhat"))}</h2><p>${explain(r) || ""}</p><p class="muted" style="font-size:12px">${esc(types(r.attackTypes))} · ${esc(attemptsText(r.attempts))} · ${time(r.firstSeen)} – ${time(r.lastSeen)}</p></section>` : ""}
     <section><h2>${esc(t("invReputation"))}</h2>${rep.length ? rep.map(x => `<div style="margin-top:4px"><span class="rep rep-${esc(x.verdict)}">${esc(x.provider)}: ${esc(x.verdict)}</span> ${esc(x.summary || "")} <span class="muted">${esc((x.labels || []).join(", "))}</span> <a href="${esc(x.link)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">↗</a></div>`).join("") : `<p class="muted">${esc(t("invNoReputation"))}</p>`}</section>
     <section><h2>${esc(t("invSteps"))}</h2>${steps}</section>
     ${(inv.actions || []).length ? `<section><h2>${esc(t("invActions"))}</h2>${inv.actions.map(actOption).join("")}</section>` : ""}
