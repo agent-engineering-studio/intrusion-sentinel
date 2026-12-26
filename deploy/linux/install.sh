@@ -14,7 +14,7 @@
 #                store (or replace) a second key, with the propose role: it may read and propose fixes, never decide
 #                them (for Claude Desktop through mcp-remote). Asked on the terminal, or read from
 #                INTRUSION_MCP_PROPOSE_KEY (which alone is enough, without the option); only its SHA-256 is stored
-#   --with fail2ban,crowdsec,suricata,falco,modsecurity,wireguard,egressfilter,audit,remediation
+#   --with fail2ban,crowdsec,suricata,falco,modsecurity,wireguard,egressfilter,audit,remediation,decoys
 #                also install and configure these security packages (guardians.sh), idempotently, in detection mode;
 #                wireguard is the customer's VPN (VPN_ENDPOINT, VPN_SUBNET, VPN_PORT, VPN_LAN, VPN_DNS: see guardians.sh),
 #                whose users the customer adds with xrc-vpn; egressfilter filters what goes out through that VPN
@@ -23,7 +23,9 @@
 #                root and read-only (accounts, SSH keys, what starts by itself), against a baseline: xrc-audit;
 #                remediation is xrc-remediate, with which a person on the host approves (or rejects) the fixes agents
 #                and SOC analysts propose: only catalogue fixes, applied by fixed code, nothing applies a fix by itself
-#                (a boot-time unit only puts back the lockout fixes a reboot left on trial)
+#                (a boot-time unit only puts back the lockout fixes a reboot left on trial);
+#                decoys (needs falco) puts a few fake secrets on the server and a few web paths nobody links: whoever
+#                reads one is said at once, on Telegram too: xrc-decoys status, xrc-decoys remove
 #   --env-file FILE
 #                read the settings below (and the keys, the dashboard's user and password, the VPN's, the alerts') from
 #                a file of KEY=value lines, root's only (chmod 600): the way to give secrets without the command line or
@@ -68,6 +70,11 @@
 # and AbuseIPDB reports always wait for sudo xrc-actions approve. Emergency stop: sudo xrc-actions off --undo-all.
 #   ABUSE_REPORT_SIGNATURE  who signs the abuse reports agents send (name, company, contact; one line), or none.
 #                           Written to site.env (0640), kept by later runs
+# The decoys (--with decoys), kept by later runs; never a file already on the server:
+#   DECOY_READERS   programs that read every file by trade (a backup, an indexer), by full path, separated by spaces or
+#                   commas: they do not set the decoys off. restic and borg are there already. none forgets yours
+#   DECOY_WEB_PATHS the web paths (/old-shop/ /db-export.json), in place of the three of the toolkit; none switches them
+#                   off. Choose paths your sites do not have
 # Every run records, as root, when it ran and the files it wrote (/var/lib/sentinel-toolkit: maintenance.log,
 # managed.tsv): the toolkit does not report its own units, nor Falco's alerts on its own accounts and sudoers rule, as an
 # intruder's.
@@ -111,7 +118,7 @@ OLD_VERSION="$(cat "$APP_DIR/VERSION" 2>/dev/null || true)"
 
 # --env-file: KEY=value lines, read as data (never run as a script), only the toolkit's own settings. A variable already
 # in the environment wins. Errors name the line, never its value (it may be a key or a token).
-ENV_KEYS_RE='^(INTRUSION_MCP_(API_KEY|API_KEY_HASH|PROPOSE_KEY)|PUBLIC_URL|SITE_(TITLE|LOGO)|TRUSTED_SOURCES|CROWDSEC_BOUNCER_COMMUNITY|DASHBOARD_(USER|PASSWORD|ALLOW|PORT)|VPN_[A-Z0-9_]+|SURICATA_INTERFACE|EGRESS_[A-Z0-9_]+|TELEGRAM_(BOT_TOKEN|CHAT_ID)|ALERTS_(LANGUAGE|PAGE_URL)|INVESTIGATION_(CROWDSEC_CTI_KEY|ABUSEIPDB_KEY|GREYNOISE_KEY|RDAP|REVERSE_DNS)|ABUSE_REPORT_SIGNATURE)$'
+ENV_KEYS_RE='^(INTRUSION_MCP_(API_KEY|API_KEY_HASH|PROPOSE_KEY)|PUBLIC_URL|SITE_(TITLE|LOGO)|TRUSTED_SOURCES|CROWDSEC_BOUNCER_COMMUNITY|DASHBOARD_(USER|PASSWORD|ALLOW|PORT)|VPN_[A-Z0-9_]+|SURICATA_INTERFACE|EGRESS_[A-Z0-9_]+|TELEGRAM_(BOT_TOKEN|CHAT_ID)|ALERTS_(LANGUAGE|PAGE_URL)|INVESTIGATION_(CROWDSEC_CTI_KEY|ABUSEIPDB_KEY|GREYNOISE_KEY|RDAP|REVERSE_DNS)|ABUSE_REPORT_SIGNATURE|DECOY_(READERS|WEB_PATHS))$'
 load_env_file() {
   local file="$1" line key value n=0
   [[ -f "$file" && -r "$file" ]] || { echo "--env-file: $file not found" >&2; exit 2; }
@@ -144,6 +151,9 @@ if [[ " ${WITH[*]} " == *" egressfilter "* ]]; then
   rest=(); for g in "${WITH[@]}"; do [[ "$g" == egressfilter ]] || rest+=("$g"); done
   WITH=("${rest[@]}" egressfilter)
 fi
+
+# The decoys: what they need and their settings, before anything changes.
+decoys_check "${WITH[@]}" || exit 2
 
 # A package for the wrong processor would replace a working install with one that cannot start: refuse it first.
 PKG_RID="$(cat "$HERE/RID" 2>/dev/null || true)"
@@ -354,6 +364,8 @@ if [[ -n "${TRUSTED_SOURCES:-}" ]]; then
   if [[ ${#TRUSTED_LINES[@]} -eq 0 ]]; then echo "trusted sources: none"; else echo "trusted sources: ${TRUSTED_LINES[*]#*=}"; fi
 fi
 [[ -f "$ETC_DIR/site.env" ]] && echo "site settings: $ETC_DIR/site.env"
+# The decoys, now that site.env has its place (their web paths go there).
+[[ " ${WITH[*]} " != *" decoys "* ]] || /usr/local/sbin/xrc-decoys install
 # CrowdSec's whitelist follows the trusted sources just written (and the VPN's networks): rewritten on every run where
 # CrowdSec is installed, by the program just installed (xrc-crowdsec whitelist), with the service's own checks.
 crowdsec_whitelist || true

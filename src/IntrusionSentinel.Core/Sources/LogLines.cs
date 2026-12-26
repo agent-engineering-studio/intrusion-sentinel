@@ -38,23 +38,24 @@ public static class LogNames
 public static class LogLines
 {
     /// <param name="local">The host's own addresses, to tell a Suricata alert coming in from a connection going out.</param>
-    public static IEnumerable<LogEvent> Parse(LogSet logs, TimeZoneInfo zone, DateTimeOffset now, IReadOnlySet<string>? local = null)
+    /// <param name="decoys">The host's decoy web paths; the collector does not know them.</param>
+    public static IEnumerable<LogEvent> Parse(LogSet logs, TimeZoneInfo zone, DateTimeOffset now, IReadOnlySet<string>? local = null, DecoyPaths? decoys = null)
     {
-        foreach (var e in Parse(LogNames.Fail2ban, logs.Fail2ban, zone, now, local)) yield return e;
-        foreach (var e in Parse(LogNames.Auth, logs.Auth, zone, now, local)) yield return e;
-        foreach (var e in Parse(LogNames.Firewall, logs.Firewall, zone, now, local)) yield return e;
-        foreach (var e in Parse(LogNames.WebAccess, logs.WebAccess, zone, now, local)) yield return e;
-        foreach (var e in Parse(LogNames.Crowdsec, logs.Crowdsec, zone, now, local)) yield return e;
-        foreach (var e in Parse(LogNames.Suricata, logs.Suricata ?? [], zone, now, local)) yield return e;
-        foreach (var e in Parse(LogNames.Falco, logs.Falco ?? [], zone, now, local)) yield return e;
-        foreach (var e in Parse(LogNames.ModSecurity, logs.ModSecurity ?? [], zone, now, local)) yield return e;
-        foreach (var e in Parse(LogNames.Egress, logs.Egress ?? [], zone, now, local)) yield return e;
+        foreach (var e in Parse(LogNames.Fail2ban, logs.Fail2ban, zone, now, local, decoys)) yield return e;
+        foreach (var e in Parse(LogNames.Auth, logs.Auth, zone, now, local, decoys)) yield return e;
+        foreach (var e in Parse(LogNames.Firewall, logs.Firewall, zone, now, local, decoys)) yield return e;
+        foreach (var e in Parse(LogNames.WebAccess, logs.WebAccess, zone, now, local, decoys)) yield return e;
+        foreach (var e in Parse(LogNames.Crowdsec, logs.Crowdsec, zone, now, local, decoys)) yield return e;
+        foreach (var e in Parse(LogNames.Suricata, logs.Suricata ?? [], zone, now, local, decoys)) yield return e;
+        foreach (var e in Parse(LogNames.Falco, logs.Falco ?? [], zone, now, local, decoys)) yield return e;
+        foreach (var e in Parse(LogNames.ModSecurity, logs.ModSecurity ?? [], zone, now, local, decoys)) yield return e;
+        foreach (var e in Parse(LogNames.Egress, logs.Egress ?? [], zone, now, local, decoys)) yield return e;
     }
 
-    public static IEnumerable<LogEvent> Parse(string log, IEnumerable<string> lines, TimeZoneInfo zone, DateTimeOffset now, IReadOnlySet<string>? local = null)
+    public static IEnumerable<LogEvent> Parse(string log, IEnumerable<string> lines, TimeZoneInfo zone, DateTimeOffset now, IReadOnlySet<string>? local = null, DecoyPaths? decoys = null)
     {
         foreach (var line in lines)
-            if (TryParse(log, line, zone, now, out var e, local)) yield return e!;
+            if (TryParse(log, line, zone, now, out var e, local, decoys)) yield return e!;
     }
 
     /// <summary>
@@ -62,14 +63,14 @@ public static class LogLines
     /// year that puts them at or before it. <paramref name="local"/>: the host's own addresses, for Suricata; without
     /// them (the collector does not know them) every alert counts as coming in.
     /// </summary>
-    public static bool TryParse(string log, string line, TimeZoneInfo zone, DateTimeOffset now, out LogEvent? e, IReadOnlySet<string>? local = null)
+    public static bool TryParse(string log, string line, TimeZoneInfo zone, DateTimeOffset now, out LogEvent? e, IReadOnlySet<string>? local = null, DecoyPaths? decoys = null)
     {
         switch (log)
         {
             case LogNames.Fail2ban: return Fail2banLogParser.TryParse(line, zone, out e);
             case LogNames.Auth: return AuthLogParser.TryParse(line, zone, now, out e);
             case LogNames.Firewall: return UfwLogParser.TryParse(line, zone, now, out e);
-            case LogNames.WebAccess: return NginxAccessLogParser.TryParse(line, out e);
+            case LogNames.WebAccess: return NginxAccessLogParser.TryParse(line, out e, decoys);
             case LogNames.Crowdsec: return CrowdsecLogParser.TryParse(line, out e);
             case LogNames.Suricata: return SuricataEveParser.TryParse(line, local ?? NoAddresses, out e);
             case LogNames.Falco: return FalcoParser.TryParse(line, out e);

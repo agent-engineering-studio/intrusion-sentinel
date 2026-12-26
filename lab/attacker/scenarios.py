@@ -425,6 +425,18 @@ def agent_inside(log):
         "Falco on lab-01: enumeration script, proof file, fake kworker, reverse tunnel, implant")
 
 
+def decoys(log):
+    """Both kinds of decoy (install.sh --with decoys): a scanner asks for web pages no site links, then the intruder reads
+    a file that looks like a forgotten secret. The file holds nothing real and nothing is taken away."""
+    scanner = "203.0.113.14"
+    for path in ["/administrator-old/", "/private/db-export.json?full=1"]:
+        http_get(scanner, path, log, {"User-Agent": "Mozilla/5.0"})
+    log("l'intruso, entrato con la password trovata, apre un file che sembra pieno di password",
+        "the intruder, in with the found password, opens a file that looks full of passwords")
+    ssh_try("198.51.100.213", "operatore", LAB_PASSWORD, log, script="cat /srv/.env.production > /dev/null; echo fatto")
+    log("Falco su lab-01: file esca letto", "Falco on lab-01: decoy file read")
+
+
 def backdoor(log):
     src = "198.51.100.213"
     log("l'intruso entra con la password trovata e installa una backdoor che chiama il suo server di controllo",
@@ -659,6 +671,9 @@ SCENARIOS = [
      "expect": "Falco vede i primi passi di un agente di attacco: uno script che cerca come diventare root, il file di prova /tmp/.dm_proof, "
                "un programma travestito da kworker, un client di tunnel inverso, la chiamata di un impianto. Tutto legato al suo indirizzo, gravità critica. "
                "I comandi sono innocui: solo i nomi che le regole cercano."},
+    {"id": "decoys", "phase": "Dentro il server", "real": False, "title": "Le trappole: un file e due pagine esca", "source": "203.0.113.14, 198.51.100.213", "run": decoys,
+     "expect": "Chi chiede le pagine esca diventa «mirato», mai «pericoloso». Chi legge il file esca dentro il server è un segnale critico: "
+               "DecoyAccess, legato al suo indirizzo, detto subito anche su Telegram."},
     {"id": "backdoor", "phase": "Controllo remoto", "real": False, "title": "Backdoor che chiama casa", "source": C2, "run": backdoor,
      "expect": "Dopo l'accesso, lab-01 chiama il server di controllo: Suricata lo vede, CommandAndControl, gravità critica."},
     {"web": True, "id": "web-scan", "phase": "Ricognizione", "real": False, "title": "Scansione del sito", "source": "203.0.113.14", "run": web_scan,
@@ -721,6 +736,8 @@ SCENARIOS_EN = {
     "agent-inside": ("An AI agent inside the server", "Falco sees the first steps of an attack agent: a script that looks for a way to root, the proof file "
                      "/tmp/.dm_proof, a program posing as a kworker, a reverse tunnel client, an implant's check-in. All tied to its address, critical "
                      "severity. The commands are harmless: only the names the rules look for."),
+    "decoys": ("The traps: a decoy file and two decoy pages", "Whoever asks for the decoy pages becomes «targeted», never «dangerous». Whoever reads "
+               "the decoy file inside the server is a critical sign: DecoyAccess, tied to its address, said at once on Telegram too."),
     "backdoor": ("Backdoor that calls home", "After login, lab-01 calls the control server: Suricata sees it, CommandAndControl, critical severity."),
     "web-scan": ("Website scan", "Requests to .env, .git, WordPress, phpMyAdmin: WebVulnerabilityScan, nginx-botsearch ban."),
     "web-exploit": ("Web exploit attempts", "SQL injection, path traversal, PHPUnit, command injection, Log4Shell: WebExploitAttempt, high severity."),

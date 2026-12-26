@@ -1,10 +1,10 @@
-# The security packages ("guardians") the toolkit reads, installed on request: install.sh --with fail2ban,crowdsec,suricata,falco,modsecurity,wireguard,egressfilter,audit,remediation
+# The security packages ("guardians") the toolkit reads, installed on request: install.sh --with fail2ban,crowdsec,suricata,falco,modsecurity,wireguard,egressfilter,audit,remediation,decoys
 # Sourced by install.sh, as root. Every function is idempotent: a package already there is configured, not reinstalled,
 # and a configuration this script did not write is left alone. Everything runs in detection mode: nothing here blocks
 # traffic that fail2ban would not already block (CrowdSec's bouncer is installed off; only an approved fix switches it on). UFW is never switched on: a firewall turned on by a script can lock
 # everyone out of SSH.
 
-GUARDIANS_SUPPORTED="fail2ban crowdsec suricata falco modsecurity wireguard egressfilter audit remediation"
+GUARDIANS_SUPPORTED="fail2ban crowdsec suricata falco modsecurity wireguard egressfilter audit remediation decoys"
 SERVICE_DROPIN_DIR=/etc/systemd/system/intrusion-sentinel.service.d
 
 installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install ok installed"; }
@@ -663,6 +663,21 @@ ROTATE
   echo "falco: alerts in $FALCO_LOG (notice and above)"
 }
 
+# The decoys: files and web paths nobody has a reason to touch (xrc-decoys). Only the command here: install.sh runs it once
+# the service's folders are there. decoys_check stops the install before anything changes: they need this toolkit's Falco,
+# already here or in the same --with.
+decoys_check() {
+  local with=" $* "
+  [[ "$with" == *" decoys "* ]] || return 0
+  if [[ ! -f "$FALCO_MARKER" ]] && { [[ "$with" != *" falco "* ]] || installed falco; }; then
+    echo "--with decoys needs the Falco this toolkit installs: --with falco,decoys (a Falco of your own is not changed)" >&2
+    return 2
+  fi
+  bash "$HERE/xrc-decoys" check
+}
+
+guardian_decoys() { install -m 0755 "$HERE/xrc-decoys" /usr/local/sbin/xrc-decoys; }
+
 # ModSecurity v3 with the OWASP Core Rule Set, in nginx, in detection only (SecRuleEngine DetectionOnly): it reads every
 # request, bodies included, and writes the ones the CRS would block to a JSON audit log; it blocks nothing. Switched on
 # for every site with one file in /etc/nginx/conf.d (http level): the sites' own files are not touched, and a site
@@ -1251,6 +1266,8 @@ guardians_start() {
       falco)
         systemctl daemon-reload
         systemctl enable "$FALCO_SERVICE" >/dev/null 2>&1 || true
+        systemctl restart "$FALCO_SERVICE" ;;
+      decoys)
         systemctl restart "$FALCO_SERVICE" ;;
       crowdsec)
         # The mode as it is (off after an install, on after an approved fix): the bouncer and state.json follow it.

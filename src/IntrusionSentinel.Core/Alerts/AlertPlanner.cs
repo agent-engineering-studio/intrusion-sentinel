@@ -44,7 +44,7 @@ public sealed record AlertSnapshot(IReadOnlyList<AlertMessage> Messages, bool Co
 /// the last 24 hours, the COMPROMISED badge turning on (a dangerous address active inside the host, or the host calling
 /// a malware controller: the page's own rule), an <c>incident-*</c> posture finding not announced yet, a sign on the host
 /// itself that no address explains (<see cref="HostFindings"/>, a guardian that stopped, a critical Falco alert with no
-/// known origin). The urgent ones come first. Messages are
+/// known origin, a decoy file read by anyone). The urgent ones come first. Messages are
 /// short plain text in Italian or English, with nothing taken from the logs but the address, its place and the host's
 /// name, cleaned (<see cref="UntrustedText.Clean"/>): never a path, an account or a command an attacker wrote. Pure.
 /// </summary>
@@ -149,7 +149,9 @@ public static class AlertPlanner
                 signs.Add(new(key, t.HostFindings[f.Id], !justSaid && !state.Host.ContainsKey(key)));
             }
         }
-        foreach (var kind in alerts.Where(a => a.Ip is null && a.Severity == nameof(Severity.Critical) && !a.Maintenance).GroupBy(a => a.AttackType))
+        // A decoy read is said also when its address is known: an administrator's (a stolen account) is in no attacker's row, and
+        // one already announced would hide it.
+        foreach (var kind in alerts.Where(a => (a.Ip is null || a.AttackType == nameof(AttackType.DecoyAccess)) && a.Severity == nameof(Severity.Critical) && !a.Maintenance).GroupBy(a => a.AttackType))
         {
             var key = HostAlertKey + kind.Key;
             var last = kind.Max(a => a.Time);

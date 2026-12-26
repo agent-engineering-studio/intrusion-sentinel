@@ -238,14 +238,14 @@ public sealed class ThreatAnalyzer(IntrusionPolicy policy, IGeoLocator geo, Trus
             .ToList();
 
     /// <summary>
-    /// How urgent one host alert is on its own: Critical for Falco's critical rules, a miner, cleared logs, or anything
+    /// How urgent one host alert is on its own: Critical for Falco's critical rules, a miner, cleared logs, a decoy read, or anything
     /// done below the web server after an exploit; High for the rest of what Falco warns about; Medium for a notice
     /// nobody can be tied to.
     /// </summary>
     public static Severity HostAlertSeverity(LogEvent alert)
     {
         var type = AttackCatalog.FromHostAlert(alert);
-        if (alert.Priority == 1 || type is AttackType.CryptoMining or AttackType.LogTampering || alert.LinkedBy == "web-exploit") return Severity.Critical;
+        if (alert.Priority == 1 || type is AttackType.CryptoMining or AttackType.LogTampering or AttackType.DecoyAccess || alert.LinkedBy == "web-exploit") return Severity.Critical;
         return alert.Priority <= 2 || alert.HasAddress ? Severity.High : Severity.Medium;
     }
 

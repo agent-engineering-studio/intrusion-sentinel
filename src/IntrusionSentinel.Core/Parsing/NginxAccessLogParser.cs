@@ -24,7 +24,8 @@ public static partial class NginxAccessLogParser
     [GeneratedRegex(@"([+-]\d{2})(\d{2})$", RegexOptions.CultureInvariant)]
     private static partial Regex OffsetRegex();
 
-    public static bool TryParse(string line, out LogEvent? parsed)
+    /// <param name="decoys">The customer's decoy web paths; none by default.</param>
+    public static bool TryParse(string line, out LogEvent? parsed, DecoyPaths? decoys = null)
     {
         parsed = null;
         var m = LineRegex().Match(line);
@@ -37,7 +38,7 @@ public static partial class NginxAccessLogParser
         var path = m.Groups["path"].Value;
         var status = int.Parse(m.Groups["status"].Value, CultureInfo.InvariantCulture);
         var ua = m.Groups["ua"].Success ? m.Groups["ua"].Value : null;
-        if (WebProbeRules.Match(path, status, ua) is not { } match) return false;
+        if (WebProbeRules.Match(path, status, ua, decoys) is not { } match) return false;
 
         parsed = new LogEvent(time, LogEventKind.WebRequest, LogOrigin.WebAccess, ip.ToString(),
             Method: m.Groups["method"].Value,

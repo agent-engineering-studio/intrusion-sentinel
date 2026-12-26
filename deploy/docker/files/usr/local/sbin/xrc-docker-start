@@ -94,7 +94,7 @@ if [[ -d /var/log/host ]]; then
   [[ -e /var/log/host/ufw.log ]] && settings+=("Logs__FirewallFiles__0=/var/log/host/ufw.log*")
 fi
 touch "$ETC/site.env"
-{ grep -v '^Logs__' "$ETC/site.env" || true; printf '%s\n' "${settings[@]}"; } | grep -v '^$' > "$ETC/site.env.tmp" || true
+{ grep -v '^Logs__\(Auth\|Firewall\)Files__' "$ETC/site.env" || true; printf '%s\n' "${settings[@]}"; } | grep -v '^$' > "$ETC/site.env.tmp" || true
 chgrp "$GROUP" "$ETC/site.env.tmp" && chmod 0640 "$ETC/site.env.tmp" && mv -f "$ETC/site.env.tmp" "$ETC/site.env"
 
 [[ "${1:-}" == --prepare ]] && exit 0
