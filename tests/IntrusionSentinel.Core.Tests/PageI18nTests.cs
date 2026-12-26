@@ -49,6 +49,22 @@ public partial class PageI18nTests
         None(LevelKeys.Where(k => !en.Contains(k)), "missing in English");
     }
 
+    /// <summary>An address only refused or noticed has zero attempts: the noise among them is behind a button, counted on
+    /// it, and whatever its level no row says "0".</summary>
+    [Fact]
+    public void Rows_with_no_attempts_are_counted_on_a_button_and_never_shown_as_zero()
+    {
+        var page = Page();
+        var (it, en) = Dictionaries(page);
+
+        string[] keys = ["showQuiet", "hideQuiet", "quietHint", "onlyQuiet", "noAttempts"];
+        None(keys.Where(k => !it.Contains(k) || !en.Contains(k)), "missing");
+        // Only noise may be hidden: a dangerous address can have zero attempts too (a login, activity inside the host).
+        Assert.Contains("""const isQuiet = (r) => levelOf(r) === "noise" && !(Number(r.attempts) > 0);""", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("""<td class="num">${r.attempts}</td>""", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("""<td class="num">${a.attempts}</td>""", page, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Every_data_i18n_attribute_has_its_key()
     {

@@ -1054,7 +1054,9 @@ drag and zoom it as any online map.
 ![Table of the attackers, most serious first](images/table.jpg)
 
 One row per attacking address, dangerous first, then targeted, then noise. The chips above it (*tutti*, *pericoloso*,
-*mirato*, *rumore*, each with its count) filter it.
+*mirato*, *rumore*, each with its count) filter it. The noise with no attempts (only refused by the firewall, or only
+noticed by a guardian) is hidden behind the button *mostra N senza tentativi*; the choice is remembered in the browser.
+Targeted and dangerous addresses are always listed.
 
 | Column | What it means |
 |---|---|
@@ -1063,7 +1065,7 @@ One row per attacking address, dangerous first, then targeted, then noise. The c
 | **Indirizzo / Città** | Who attacked, and from where |
 | **Cosa è successo** | Up to two facts in plain words, in the page's language: *"ha cercato file come /.env: 30 richieste, nessuno trovato"*, *"213 richieste a /wp-login.php, tutte respinte"*, *"la pagina /admin ha risposto 200 a un attacco"* |
 | **Tipo di attacco** | What they tried, in words (SSH brute force, site scan, web exploit, …) |
-| **Tentativi** | How many tries |
+| **Tentativi** | How many tries: logins and requests to the site. A dash when there were none: what the firewall refused is under *Blocchi*, what a guardian saw under *Cosa è successo* |
 | **Blocchi** | How many connections the firewall refused |
 | **Bannato** | `sì` if fail2ban is blocking that address now |
 | **Ultimo evento** | When it last did something |

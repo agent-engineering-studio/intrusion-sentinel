@@ -6,6 +6,12 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Monitoring page: the table no longer fills up with addresses at 0 attempts. The noise that was only refused by the
+  firewall or only noticed by a guardian is hidden behind a button that says how many there are (*mostra N senza
+  tentativi*); the numbers above and the counts still include it. Targeted and dangerous addresses are always listed,
+  and an address with no attempts shows a dash instead of 0.
+
 ## [0.9.4] - 2026-12-24
 
 ### Added
