@@ -11,8 +11,8 @@ MCP tools are read-only (`ReadOnly = true`) except three:
 
 - `intrusion_propose_fix` stores a proposal. A person decides it on the server with `xrc-remediate`.
 - `intrusion_act` asks for one action from a fixed list. The agent alone may keep evidence, ban one address for a
-  limited time when it made real connections, or remove a ban that an action put. Everything else waits for a person's
-  `xrc-actions approve`.
+  limited time when it made real connections, or remove a ban that an agent decided alone. Everything else waits for a
+  person's `xrc-actions approve`. Only a person lifts a ban that a person decided.
 - `intrusion_abuse_report_sent` records that an approved abuse report was sent.
 
 The toolkit, never the agent, chooses the network, the recipient and the text of an action, and checks the target. A new
@@ -57,4 +57,4 @@ An amendment goes through a pull request that a person approves, and updates the
 removed or redefined, minor for one added or widened, patch for wording. If a principle no longer matches the code, that
 is a defect: correct whichever is wrong.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-26 | **Last Amended**: 2026-12-26
+**Version**: 1.1.0 | **Ratified**: 2026-12-26 | **Last Amended**: 2026-12-26
