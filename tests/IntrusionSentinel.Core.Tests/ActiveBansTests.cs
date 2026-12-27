@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using IntrusionSentinel.Core.Actions;
 using Xunit;
 
@@ -11,8 +10,18 @@ public sealed class ActiveBansTests
     private const string AgentAct = "act-0000000000a1";
     private const string NetworkAct = "act-0000000000b1";
 
-    private static string Recorded(string name, [CallerFilePath] string here = "") =>
-        File.ReadAllText(Path.Combine(Path.GetDirectoryName(here)!, "Crowdsec", "Data", name));
+    private static string Recorded(string name) =>
+        File.ReadAllText(RepoFile("tests", "IntrusionSentinel.Core.Tests", "Crowdsec", "Data", name));
+
+    private static string RepoFile(params string[] parts)
+    {
+        for (var dir = AppContext.BaseDirectory; dir is not null; dir = Path.GetDirectoryName(dir))
+        {
+            var file = Path.Combine([dir, .. parts]);
+            if (File.Exists(file)) return file;
+        }
+        throw new FileNotFoundException($"{Path.Combine(parts)} not found in any parent of {AppContext.BaseDirectory}");
+    }
 
     private static ActionEvent Applied(string id, string by, DateTimeOffset ends) => new(id, ActionStatuses.Applied, by, Now.AddHours(-1), "x", ends);
 

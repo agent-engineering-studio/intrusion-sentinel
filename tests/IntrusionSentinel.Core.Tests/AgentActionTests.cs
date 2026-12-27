@@ -240,14 +240,21 @@ public sealed class AgentActionTests : IDisposable
     [Fact]
     public void A_burst_of_requests_does_not_stop_the_executors_unit()
     {
-        var here = SourceFile();
         // Without it systemd refuses the sixth start in 10 seconds and the path unit stays failed: seen in the lab.
-        var script = File.ReadAllText(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "deploy", "linux", "guardians.sh"));
+        var script = File.ReadAllText(RepoFile("deploy", "linux", "guardians.sh"));
         var unit = script[script.IndexOf("cat > \"$ACTIONS_UNIT\"", StringComparison.Ordinal)..];
         Assert.Contains("\nStartLimitIntervalSec=0\n", unit[..unit.IndexOf("[Service]", StringComparison.Ordinal)]);
     }
 
-    private static string SourceFile([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
+    private static string RepoFile(params string[] parts)
+    {
+        for (var dir = AppContext.BaseDirectory; dir is not null; dir = Path.GetDirectoryName(dir))
+        {
+            var file = Path.Combine([dir, .. parts]);
+            if (File.Exists(file)) return file;
+        }
+        throw new FileNotFoundException($"{Path.Combine(parts)} not found in any parent of {AppContext.BaseDirectory}");
+    }
 
     [Fact]
     public void The_executor_bans_an_agents_address_with_xrc_crowdsec_and_records_when_it_ends()
