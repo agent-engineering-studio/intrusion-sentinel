@@ -6,6 +6,8 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-27
+
 ### Changed
 - A ban a person decided is lifted only by a person. An agent's `unblock` still removes at once a ban the agent decided alone;
   if a person decided one of the bans on the address (its network's, one put by hand, one approved), the request waits for
@@ -185,7 +187,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.5...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.5...v0.10.0
 [0.9.5]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.2...v0.9.3
