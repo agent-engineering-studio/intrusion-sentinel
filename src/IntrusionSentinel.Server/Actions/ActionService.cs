@@ -124,6 +124,7 @@ public sealed class ActionService
             throw new ActionRefusedException(503, "no-executor", "the actions' executor is not installed on this server (install.sh): nothing can be applied here");
         var action = (body.Action ?? "").Trim().ToLowerInvariant();
         var target = (body.Target ?? "").Trim();
+        target = ActionPolicy.Canonical(target) ?? target; // what is not one address is refused by the check
         var requestId = string.IsNullOrWhiteSpace(body.RequestId) ? Guid.NewGuid().ToString("N") : body.RequestId.Trim();
         if (!ActionPolicy.RequestIdPattern.IsMatch(requestId))
             throw new ActionRefusedException(400, "request-id", "requestId: 1-64 letters, digits, . _ - :");
@@ -134,9 +135,9 @@ public sealed class ActionService
 
         var limits = Limits;
         var views = Views(now);
-        var activeBlock = views.Any(v => ActionIds.IsBlock(v.Action) && v.Status == ActionStatuses.Applied && v.Target == target);
+        var bans = ActiveBans.OwnerByActions(views, target);
         ActionTargetFacts facts;
-        if (action == ActionIds.Unblock || !System.Net.IPAddress.TryParse(target, out _) || limits.Level == ActionLevel.Off || !ActionIds.All.Contains(action))
+        if (action == ActionIds.Unblock || ActionPolicy.Canonical(target) is null || limits.Level == ActionLevel.Off || !ActionIds.All.Contains(action))
             facts = new(new TargetFacts(false, "public", null, null, null, null, 0, false, false), "sentinel unblock");
         else
         {
@@ -145,7 +146,7 @@ public sealed class ActionService
             facts = FactsOf(inv, !string.IsNullOrWhiteSpace(_investigationOptions.AbuseIpDbKey));
         }
 
-        var check = ActionPolicy.Check(action, target, body.Hours, facts.Facts, limits, now, activeBlock);
+        var check = ActionPolicy.Check(action, target, body.Hours, facts.Facts, limits, now, bans);
         if (!check.Accepted)
             throw new ActionRefusedException(check.Code == ActionRefusals.Off ? 403 : check.Code == ActionRefusals.Unknown ? 400 : 409, check.Code!, check.Reason!);
 
@@ -181,15 +182,19 @@ public sealed class ActionService
     {
         var limits = Limits;
         var facts = FactsOf(inv, !string.IsNullOrWhiteSpace(_investigationOptions.AbuseIpDbKey)).Facts;
-        var views = Views(now).Where(v => v.Target == inv.Ip).ToList();
-        var activeBlock = views.Any(v => ActionIds.IsBlock(v.Action) && v.Status == ActionStatuses.Applied);
+        var all = Views(now);
+        var views = all.Where(v => v.Target == inv.Ip).ToList();
+        var bans = ActiveBans.OwnerByActions(all, inv.Ip);
         var list = new List<ActionOption>();
         foreach (var id in ActionIds.All)
         {
-            if (id == ActionIds.Unblock && !activeBlock) continue;
-            var check = ActionPolicy.Check(id, inv.Ip, null, facts, limits, now, activeBlock);
+            if (id == ActionIds.Unblock && bans is null) continue;
+            var check = ActionPolicy.Check(id, inv.Ip, null, facts, limits, now, bans);
             var (risk, reversible) = ActionPolicy.Risk(id);
-            var existing = views.LastOrDefault(v => v.Action == id);
+            // A finished unblock is history: only one still open is the answer to a new request.
+            var existing = views.LastOrDefault(v => v.Action == id && (id != ActionIds.Unblock || ActionStatuses.IsOpen(id, v.Status)));
+            if (id == ActionIds.Unblock && existing is { DecidedBy: ActionDeciders.Person } waiting)
+                check = check with { DecidedBy = ActionDeciders.Person, Reason = waiting.Detail ?? check.Reason };
             list.Add(new ActionOption(id, inv.Ip, check.Network, check.Hours, risk, reversible, check.DecidedBy ?? ActionPolicy.DecidedBy(id, limits.Level),
                 check.Accepted, check.Reason, existing?.Id, existing?.Status));
         }

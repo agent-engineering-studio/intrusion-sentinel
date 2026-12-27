@@ -52,7 +52,8 @@ public static class ActionDeciders
 /// <summary>
 /// The life of an action. Written by the web service: <c>awaiting-approval</c> (a person decides), <c>queued</c> (the
 /// agent decided, the executor applies it), <c>sent</c> (the abuse report the agent sent). Written by the root executor:
-/// <c>approved</c>, <c>rejected</c>, <c>applied</c>, <c>refused</c>, <c>failed</c>, <c>undone</c>, <c>expired</c>.
+/// <c>approved</c>, <c>rejected</c>, <c>applied</c>, <c>refused</c>, <c>failed</c>, <c>undone</c>, <c>expired</c>, and
+/// <c>awaiting-approval</c> when it finds that a person decides an unblock the web service took as the agent's.
 /// </summary>
 public static class ActionStatuses
 {
@@ -69,6 +70,9 @@ public static class ActionStatuses
 
     /// <summary>Still going: a repeated request for the same action and target returns it instead of a new one.</summary>
     public static bool IsOpen(string status) => status is Queued or AwaitingApproval or Approved or Applied;
+
+    /// <summary>The same for one action: an applied unblock is finished, while an applied ban is in force.</summary>
+    public static bool IsOpen(string action, string status) => IsOpen(status) && !(action == ActionIds.Unblock && status == Applied);
 }
 
 /// <summary>What an agent sends. <c>Reason</c> is its own words: kept for the record as untrusted text, never used in a command.</summary>
@@ -172,25 +176,37 @@ public static class ActionPolicy
         Math.Clamp(requested ?? (networkKind == NetworkKinds.Isp ? 24 : 168), 1, limits.Hours);
 
     /// <summary>
-    /// Checks one request against the toolkit's facts. <paramref name="activeBlock"/>: a ban an action put on this
-    /// address and nobody removed yet (only unblock needs it). The trusted entries of the VPN and the width of a network
+    /// The one spelling of an address the toolkit keeps, or null. An IPv6 zone (<c>%…</c>) is refused: .NET accepts any
+    /// text after it, control characters included.
+    /// </summary>
+    public static string? Canonical(string? target) =>
+        target is not null && !target.Contains('%') && !target.Contains('/') && IPAddress.TryParse(target, out var ip)
+            ? (ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip).ToString()
+            : null;
+
+    /// <summary>
+    /// Checks one request against the toolkit's facts. <paramref name="bans"/>: who decided the bans actions
+    /// put that cover this address, null when there is none (only unblock needs it). The trusted entries of the VPN and the width of a network
     /// are checked once more by <c>xrc-crowdsec block</c> (<c>crowdsec check-block</c>) when the ban is applied.
     /// </summary>
     public static ActionCheck Check(string action, string target, int? hours, TargetFacts facts, ActionLimits limits, DateTimeOffset now,
-        bool activeBlock = false)
+        BanOwner? bans = null)
     {
         if (!ActionIds.All.Contains(action))
             return ActionCheck.Refuse(ActionRefusals.Unknown, $"'{Short(action)}' is not an action: {string.Join(", ", ActionIds.All)}");
         if (limits.Level == ActionLevel.Off)
             return ActionCheck.Refuse(ActionRefusals.Off, "agent actions were switched off on this server by a person (xrc-actions off): propose the step to a person");
-        if (!IPAddress.TryParse(target, out var ip) || target.Contains('/'))
+        if (Canonical(target) is not { } one || !IPAddress.TryParse(one, out var ip))
             return ActionCheck.Refuse(ActionRefusals.Target, "the target must be one IPv4 or IPv6 address: the toolkit picks the network itself");
 
         var decidedBy = DecidedBy(action, limits.Level);
         if (action == ActionIds.Unblock)
-            return activeBlock
-                ? new ActionCheck(true, decidedBy, null, null)
-                : ActionCheck.Refuse(ActionRefusals.Target, "no ban put by an action is active on this address");
+            return bans switch
+            {
+                null => ActionCheck.Refuse(ActionRefusals.Target, ActiveBans.None + " (a ban put by hand on the server is lifted by a person)"),
+                BanOwner.Agent => new ActionCheck(true, decidedBy, null, null),
+                _ => new ActionCheck(true, ActionDeciders.Person, null, ActiveBans.PersonDecides),
+            };
 
         if (facts.Trusted)
             return ActionCheck.Refuse(ActionRefusals.Target, "one of the administrators' own addresses (Site:TrustedSources): never a target");
@@ -310,8 +326,10 @@ public sealed record ActionView(
     public static ActionView Of(AgentAction a, IEnumerable<ActionEvent> events, DateTimeOffset now)
     {
         var history = events.Where(e => e.Id == a.Id).OrderBy(e => e.At).ToList();
-        var status = a.DecidedBy == ActionDeciders.Agent ? ActionStatuses.Queued : ActionStatuses.AwaitingApproval;
-        string? detail = null, approvedBy = null;
+        // The executor may find that a person decides (awaiting-approval): from then on it is a person's action.
+        var decidedBy = history.Any(e => e.Status == ActionStatuses.AwaitingApproval) ? ActionDeciders.Person : a.DecidedBy;
+        var status = decidedBy == ActionDeciders.Agent ? ActionStatuses.Queued : ActionStatuses.AwaitingApproval;
+        string? detail = a.Action == ActionIds.Unblock && decidedBy == ActionDeciders.Person ? ActiveBans.PersonDecides : null, approvedBy = null;
         DateTimeOffset? expires = null;
         foreach (var e in history)
         {
@@ -322,7 +340,7 @@ public sealed record ActionView(
         }
         if (status == ActionStatuses.Applied && expires is { } end && end <= now) status = ActionStatuses.Expired;
         var undo = status == ActionStatuses.Applied && ActionIds.IsBlock(a.Action) ? $"sudo xrc-actions undo {a.Id}" : null;
-        return new ActionView(a.Id, a.Action, a.Target, a.Network, a.Hours, a.DecidedBy, status, a.RequestedBy, a.Source, a.RequestId,
+        return new ActionView(a.Id, a.Action, a.Target, a.Network, a.Hours, decidedBy, status, a.RequestedBy, a.Source, a.RequestId,
             a.RequestedAt, a.Reason, a.AgentNote, detail, approvedBy, expires, undo, history);
     }
 }

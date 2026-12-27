@@ -6,7 +6,24 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- A ban a person decided is lifted only by a person. An agent's `unblock` still removes at once a ban the agent decided alone;
+  if a person decided one of the bans on the address (its network's, one put by hand, one approved), the request waits for
+  `sudo xrc-actions approve <id>`, which lists every ban it removes. The root executor checks it on the bans CrowdSec really
+  has. If CrowdSec does not answer, the request waits. Nothing to do on upgrade: bans in force follow the new rule.
+
+### Added
+- `make lab-check-bans`: checks the rule above in the lab.
+
 ### Fixed
+- Removing the ban of one address (`unblock`, `xrc-actions undo`, `off --undo-all`) also removed the ban of its whole network and
+  any other ban on that address. Now only the ban named goes.
+- `xrc-actions approve` applies only what it showed: a request changed while the person reads is refused. Text from the web
+  service can no longer add lines or control characters to the terminal, and an address is kept in one spelling, without an
+  IPv6 zone.
+- More than five requests in ten seconds stopped the unit that starts the actions' executor: from then on an action waited up to
+  five minutes, until the unit was restarted. The upgrade restarts it.
+- A second `unblock` of an address banned again answered with the first one, already finished, and did nothing.
 - The documents say what an AI agent can really do alone. README and RESPONSIBLE_USE.md promised that a person approves
   every change, and the guide to connect Claude called the main key a "read key"; since the agents' actions exist, the main
   key can also block an attacker's address for a limited time. For an AI that must not act, use the propose key: the

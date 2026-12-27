@@ -132,6 +132,30 @@ mySQL/MSSQL/Oracle/PostgreSQL port` on the port scans, `ET WEB_SERVER SELECT USE
 `ET EXPLOIT Apache log4j RCE Attempt` on the web exploits. Nothing on the industrial probe: the ports are closed, so no
 Modbus or S7 conversation ever starts (see [docs/security-tools.md](../docs/security-tools.md)).
 
+## Who can lift a ban: the check
+
+`make lab-check-bans` ([tests/smoke/lab-bans.sh](../tests/smoke/lab-bans.sh)) checks on `lab-01` that a person's ban is lifted
+only by a person ([the rule](../docs/reference.md#who-lifts-a-ban)). It needs the lab running with the current code
+(`make lab-up`), and no ban already on the addresses it uses. It takes about a minute.
+
+| Attacker | Scenario | Why this one |
+|---|---|---|
+| `203.0.113.20` | `ssh-fast` | real SSH connections: an agent may ban it alone |
+| `203.0.113.9`, `203.0.113.6` | `web-exploit`, `port-scan` | two addresses of one hosting provider: a person decides the ban of its network, `203.0.113.0/24` |
+| `203.0.113.0/27` | none: a ban put by hand | a network that holds the SSH attacker |
+
+The ban of an address seen only in packets, which a person decides too, is covered by the automated tests alone: no scenario of
+the lab makes such an address more than background noise.
+
+Seven steps: the agent lifts its own ban, twice; its unblock of a person's ban waits; a person rejects, then approves; an
+agent's ban and a network banned by hand; `undo` of one ban only; CrowdSec stopped. Each check prints `ok`, or `FAIL` with what
+was expected and what was found. The command ends with an error if one fails. A line with `--` was not checked: the
+firewall's part needs CrowdSec's bouncer on.
+
+The agent is the REST API, called inside the container with the lab key, which is never printed. The person is `xrc-actions`.
+At the end, also after a failure, it starts CrowdSec again, rejects what still waits and removes only its own bans. Each run asks
+for 11 actions and an agent may ask for 20 an hour, so run it once an hour.
+
 ## Approved fixes: the demo
 
 lab-01 has the executor (`install.sh --with remediation`, in the server image), so the whole loop runs here: an AI

@@ -122,7 +122,7 @@ public sealed class AgentActionTests : IDisposable
         Assert.True(ActionPolicy.Check(ActionIds.ReportAbuse, "203.0.113.7", null, Attacker(), Block, Now).Accepted);
         Assert.False(ActionPolicy.Check(ActionIds.ReportAbuseIpDb, "203.0.113.7", null, Attacker(), Block, Now).Accepted);
         Assert.False(ActionPolicy.Check(ActionIds.Unblock, "203.0.113.7", null, Attacker(), Block, Now).Accepted);
-        Assert.True(ActionPolicy.Check(ActionIds.Unblock, "203.0.113.7", null, Attacker(), Block, Now, activeBlock: true).Accepted);
+        Assert.True(ActionPolicy.Check(ActionIds.Unblock, "203.0.113.7", null, Attacker(), Block, Now, bans: BanOwner.Agent).Accepted);
     }
 
     // ---- the ledger ----
@@ -222,6 +222,11 @@ public sealed class AgentActionTests : IDisposable
     private static int Exec(Paths p, FakeHostSystem host, DateTimeOffset now, IReadOnlyList<string>? globs, out string output, params string[] args)
     {
         var sw = new StringWriter();
+        if (args is ["approve", var id]) // as xrc-actions: shown first, then approved with the code of what was shown
+        {
+            Exec(p, host, now, globs, out var shown, "show", id);
+            args = ["approve", id, "--seen", shown.TrimEnd().Split("codice: ")[^1]];
+        }
         var code = ActionsCommandRun([.. args, "--actions", p.Actions, "--state", p.State, "--site-env", p.SiteEnv, "--by", "tester"], sw, host, now, globs ?? []);
         output = sw.ToString();
         return code;
@@ -231,6 +236,25 @@ public sealed class AgentActionTests : IDisposable
         ActionsCommand.Run(args, output, host, new FixedClock(now), globs);
 
     private static IReadOnlyList<ActionEvent> Decisions(Paths p) => ActionsCommand.ReadDecisions(p.Decisions);
+
+    [Fact]
+    public void A_burst_of_requests_does_not_stop_the_executors_unit()
+    {
+        // Without it systemd refuses the sixth start in 10 seconds and the path unit stays failed: seen in the lab.
+        var script = File.ReadAllText(RepoFile("deploy", "linux", "guardians.sh"));
+        var unit = script[script.IndexOf("cat > \"$ACTIONS_UNIT\"", StringComparison.Ordinal)..];
+        Assert.Contains("\nStartLimitIntervalSec=0\n", unit[..unit.IndexOf("[Service]", StringComparison.Ordinal)]);
+    }
+
+    private static string RepoFile(params string[] parts)
+    {
+        for (var dir = AppContext.BaseDirectory; dir is not null; dir = Path.GetDirectoryName(dir))
+        {
+            var file = Path.Combine([dir, .. parts]);
+            if (File.Exists(file)) return file;
+        }
+        throw new FileNotFoundException($"{Path.Combine(parts)} not found in any parent of {AppContext.BaseDirectory}");
+    }
 
     [Fact]
     public void The_executor_bans_an_agents_address_with_xrc_crowdsec_and_records_when_it_ends()
@@ -267,8 +291,10 @@ public sealed class AgentActionTests : IDisposable
         var p = Setup("block", Action("act-0000000000c1"));
         var host = new FakeHostSystem();
         Exec(p, host, Now.AddMinutes(1), null, out _, "run");
+        host.Commands["/usr/local/sbin/xrc-crowdsec covering 203.0.113.7"] = new CommandResult(0,
+            """[{"decisions":[{"id":7,"origin":"cscli","value":"203.0.113.7","scenario":"sentinel: x act-0000000000c1","duration":"167h56m0s"}]}]""");
         Assert.Equal(0, Exec(p, host, Now.AddMinutes(5), null, out var said, "off", "--undo-all"));
-        Assert.Contains("/usr/local/sbin/xrc-crowdsec unblock 203.0.113.7", host.Ran);
+        Assert.Contains("/usr/local/sbin/xrc-crowdsec lift 203.0.113.7 7", host.Ran);
         Assert.Equal(ActionStatuses.Undone, Decisions(p).Last().Status);
         Assert.Equal("off", File.ReadAllText(Path.Combine(p.State, "level")).Trim());
 
@@ -276,7 +302,7 @@ public sealed class AgentActionTests : IDisposable
         File.WriteAllText(p.Actions, JsonSerializer.Serialize(new ActionFile([Action("act-0000000000c1"), Action("act-0000000000c2", target: "203.0.113.8", request: "x", at: Now.AddMinutes(6))], []), Json));
         Exec(p, host, Now.AddMinutes(7), null, out _, "run");
         Assert.Equal(ActionStatuses.Refused, Decisions(p).Last().Status);
-        Assert.Equal(2, host.Ran.Count);
+        Assert.Equal(3, host.Ran.Count);
     }
 
     [Fact]

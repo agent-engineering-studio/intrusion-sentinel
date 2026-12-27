@@ -117,7 +117,8 @@ ban.
 - **The network was banned because of another address in it.** It still covers this address, so a person decides.
 - **The same unblock is asked again while one waits.** The waiting request is returned; no second one is created.
 - **The web service's data is wrong or was tampered with.** It cannot turn a person's ban into an agent's ban.
-- **It is not clear who decided a ban** (a damaged or missing record). It counts as a person's ban.
+- **It is not clear who decided a ban** (a damaged or missing record). It counts as a person's ban. If the ban
+  names an action that the record does not confirm, the request waits; it is not refused.
 - **Agent actions are switched off.** New requests are refused, as today. A person can still decide those that wait. When the
   bans that agents put are removed all at once, no person's ban goes with them.
 - **Only a hand-made ban covers the address.** The request is refused, as today: agents may ask to lift only what an action

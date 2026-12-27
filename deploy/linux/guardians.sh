@@ -1203,6 +1203,9 @@ actions_setup() {
 [Unit]
 Description=Intrusion Sentinel agents' actions: apply what agents may do alone
 ConditionPathExists=/var/lib/sentinel-actions
+# Each request starts it: with systemd's default limit the sixth in 10 seconds would leave the path unit failed.
+# The toolkit already caps the requests, and this unit never writes the file that starts it.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot

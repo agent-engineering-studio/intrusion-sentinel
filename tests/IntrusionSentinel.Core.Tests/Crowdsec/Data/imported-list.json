@@ -1,0 +1,57 @@
+[
+ {
+  "capacity": 0,
+  "created_at": "2026-12-26T19:17:39Z",
+  "decisions": [
+   {
+    "duration": "23h59m59s",
+    "id": 1,
+    "origin": "cscli-import",
+    "scenario": "my list",
+    "scope": "Ip",
+    "simulated": false,
+    "type": "ban",
+    "value": "203.0.113.7"
+   },
+   {
+    "duration": "23h59m59s",
+    "id": 2,
+    "origin": "cscli-import",
+    "scenario": "my list",
+    "scope": "Ip",
+    "simulated": false,
+    "type": "ban",
+    "value": "198.51.100.9"
+   },
+   {
+    "duration": "23h59m59s",
+    "id": 3,
+    "origin": "cscli-import",
+    "scenario": "my list",
+    "scope": "Ip",
+    "simulated": false,
+    "type": "ban",
+    "value": "192.0.2.5"
+   }
+  ],
+  "events": null,
+  "events_count": 3,
+  "id": 1,
+  "kind": "cscli",
+  "labels": null,
+  "leakspeed": "",
+  "machine_id": "probe",
+  "message": "",
+  "scenario": "import /tmp/l.txt: 3 IPs",
+  "scenario_hash": "",
+  "scenario_version": "",
+  "simulated": false,
+  "source": {
+   "scope": "",
+   "value": ""
+  },
+  "start_at": "2026-12-26T19:17:39Z",
+  "stop_at": "2026-12-26T19:17:39Z",
+  "uuid": "5c2655af-ef42-4030-889e-4020d57d23e8"
+ }
+]

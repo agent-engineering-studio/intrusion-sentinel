@@ -405,6 +405,9 @@ sudo xrc-crowdsec blocks            # what was blocked by hand, still running, a
 sudo xrc-crowdsec unblock 203.0.113.0/24
 ```
 
+`unblock` with one address removes **every** ban that covers it, the one of its network included. To remove one ban and keep
+the others, use `sudo xrc-actions undo <id>`.
+
 The target is checked by the toolkit's binary against the same entries as CrowdSec's whitelist (the trusted sources,
 the VPN and the networks behind its routers, the addresses its peers connect from, loopback): a network that holds any
 of them is refused, and so is anything wider than /16 (IPv6 /32) or a private address. The ban is a CrowdSec decision
@@ -421,7 +424,7 @@ nothing to set: what it may do alone is small and reversible; everything else wa
 |---|---|---|---|---|
 | `keep-evidence` | copies the original log lines of the address (rotated logs too), unchanged, into `/var/lib/sentinel-actions/evidence/<id>/`, root only, with `SHA256SUMS` | none | — | the agent |
 | `block-address` | a CrowdSec ban of **one** address, 1-168 hours (a day for an access provider's line, a week otherwise) | low | `sudo xrc-actions undo <id>`; it also expires | the agent, if the address made real connections (SSH, web); **a person** if it was seen only in firewall or IDS packets |
-| `unblock` | removes a ban an action put | low | — | the agent |
+| `unblock` | removes the bans on the address, if an action put at least one | low | — | the agent, if it decided every ban on the address alone; **a person** if a person decided one of them (see [who lifts a ban](#who-lifts-a-ban)) |
 | `block-network` | the ban of the hosting network the toolkit found for the address (never wider than /16) | medium | `undo` | **a person** |
 | `report-abuse` | the abuse report, as a package the agent sends with its own mail; the toolkit records the send | cannot be withdrawn | — | **a person** |
 | `report-abuseipdb` | a report on AbuseIPDB with the key already set for investigations (counts and kinds only, no attacker text) | cannot be withdrawn | — | **a person** |
@@ -431,9 +434,9 @@ actions; the page's key and the `propose` key cannot. The only switch is a perso
 
 ```bash
 sudo xrc-actions status              # every action, its state, what waits for you
-sudo xrc-actions approve <id>        # a person's action: block-network, report-abuse, report-abuseipdb
+sudo xrc-actions approve <id>        # what waits for a person; for an unblock it first lists every ban it removes
 sudo xrc-actions reject <id>
-sudo xrc-actions undo <id>           # remove a ban an action put
+sudo xrc-actions undo <id>           # remove the ban this action put, and no other
 sudo xrc-actions off --undo-all      # stop the agents now and remove every ban they put; xrc-actions on to resume
 ```
 
@@ -457,9 +460,31 @@ or *what*:
 - each action an agent took alone is said on Telegram (if [alerts](#6-alerts-on-the-phone-telegram-optional) are on)
   with the command that undoes it.
 
+### Who lifts a ban
+
+An agent lifts alone only a ban it decided alone. A ban a person decided is lifted by a person: a network's ban, the ban of
+an address seen only in packets, and any ban put by hand on the server.
+
+| Bans in force on the address | An agent asks `unblock` |
+|---|---|
+| only the agent's own | removed within a minute |
+| at least one a person decided, also on its network | waits: `sudo xrc-actions approve <id>` removes **all** of them, `reject` keeps them |
+| none, or only bans put by hand | refused |
+| CrowdSec does not answer | waits, even for the agent's own ban |
+
+- The web service answers from the bans the actions put. The root executor then checks again on the bans CrowdSec really has
+  and on its own record, never on what the web service wrote. So a request can start as the agent's (`queued`) and become
+  `awaiting-approval` within a minute, for example when a person banned the network by hand. It does not expire while it waits.
+- Bans CrowdSec decided by itself do not make a person decide. They are removed together with the others.
+- Every doubt counts as a person's ban: an unknown origin, or an action's id the executor's record does not confirm.
+- An approval, of any action, is valid only for what `xrc-actions approve` showed. If the request or the bans changed while the
+  person was reading, nothing is done and the command asks to start again.
+- `sudo xrc-actions undo <id>` and `off --undo-all` are a person's commands and need no approval. They remove only the bans
+  they name: another ban on the same address stays.
+
 **The faces.** MCP: `intrusion_act`, `intrusion_actions`, `intrusion_abuse_report`, `intrusion_abuse_report_sent`, and
-`actions[]` in `intrusion_investigate` (each action with its risk, who decides it here and, if it would be refused,
-why). REST: `POST /api/actions` (`action`, `target`, `hours?`, `requestId?`, `reason?`: 202 accepted, 200 the existing
+`actions[]` in `intrusion_investigate` (each action with its risk, who decides it here and, if it would be refused
+or if a person must lift a ban, why). REST: `POST /api/actions` (`action`, `target`, `hours?`, `requestId?`, `reason?`: 202 accepted, 200 the existing
 one, 400, 403 a read-only key or the agents switched off, 503 no executor, 409 target refused with the reason, 429 cap), `GET /api/actions?hours=`,
 `GET /api/actions/{id}`, `GET /api/ips/{ip}/abuse-report` (the package: `to`, `subject`, `body` with this server's
 public address and the signature `ABUSE_REPORT_SIGNATURE` filled in, the evidence as `attachment` with its
@@ -492,7 +517,7 @@ attacker banned for one hour by the agent, the same request again, then `unblock
 
 The card asks for the key as well: without it nobody learns that the toolkit is there or what it can do.
 `tasks/get` reads an action's state live (a read task is kept an hour); `tasks/cancel` answers that an action is
-undone with `unblock` or by a person; no streaming, no push notifications. The same key as MCP and REST: the main key
+undone with `unblock` (which waits for a person if a person decided the ban) or by a person; no streaming, no push notifications. The same key as MCP and REST: the main key
 acts, the page's key and the `propose` key only read. The SDK for .NET is still a preview, so the few methods are
 written in the toolkit itself.
 
@@ -1780,7 +1805,7 @@ The period is the last 24 hours by default (`hours`, max 720), or `since`/`until
 | `intrusion_summary` | Totals, by attack type, by country, most targeted closed ports, top attackers, distributed campaigns, suspicious logins, map points (lat/lon/severity/level) for a map, the latest Falco alerts on the host, `byLevel` and `noiseSummary`. `minLevel` (default `targeted`) keeps the noise out of the top attackers and the map points so an agent does not spend its context on it; the totals always count everything. |
 | `intrusion_actors` | The attacking addresses grouped by who is behind them: network owner (AS, organisation, kind) or /24, what they did alike (`traits`), `sameTool`, level, attempts. See [investigating an address](#who-is-behind-an-attack-investigating-an-address). |
 | `intrusion_investigate` | The dossier of one address: owner, reverse DNS, registry (RDAP, abuse e-mail), actor, report, reputation (if keys are set), verdict, steps with the commands a person runs, abuse report draft, evidence with SHA-256, and `actions[]` (what an agent could ask, who decides it here, why not). Passive only; `outside=false` keeps it to the logs. |
-| `intrusion_act` | **Writes; needs the `act` role.** Asks for one action on an attacker's address (`keep-evidence`, `block-address`, `unblock`, `block-network`, `report-abuse`, `report-abuseipdb`; `hours`, `requestId`, `reason`). Applied within a minute when the agent may decide it at this level, otherwise waiting for `sudo xrc-actions approve <id>`. See [letting an agent act](#letting-an-agent-act-after-an-investigation). |
+| `intrusion_act` | **Writes; needs the `act` role.** Asks for one action on an attacker's address (`keep-evidence`, `block-address`, `unblock`, `block-network`, `report-abuse`, `report-abuseipdb`; `hours`, `requestId`, `reason`). Applied within a minute when the agent may decide it (an `unblock` only of a ban the agent decided alone), otherwise waiting for `sudo xrc-actions approve <id>`. See [letting an agent act](#letting-an-agent-act-after-an-investigation). |
 | `intrusion_actions` | The actions agents asked for and their state (`queued`, `awaiting-approval`, `approved`, `applied`, `refused`, `failed`, `undone`, `expired`, `rejected`, `sent`), the level, whether a person switched them off. |
 | `intrusion_abuse_report` | The abuse report as a package to send with the agent's own mail: recipients from the registry, the toolkit's text, the evidence as an attachment with its SHA-256, and the state of its `report-abuse` action. |
 | `intrusion_abuse_report_sent` | **Writes; needs the `act` role.** Records that an approved abuse report was sent (by whom, the message id). |

@@ -44,6 +44,21 @@ Claude: *"What happened in the last hour?"*. To connect Claude to the lab, see
 
 ![The monitoring page after the full night: the counters, the map of the attacks and the attackers, most dangerous first](images/monitoring.jpg)
 
+## Check who can remove a block
+
+An AI agent may remove a block it decided itself, but not one a person decided. With the lab running, this checks it in about
+a minute:
+
+```bash
+make lab-check-bans
+```
+
+It launches three attacks: password guessing on SSH, whose address an agent may block alone, then web exploits and a port scan
+from the same provider, whose network only a person may block.
+Then it plays both the agent and the person on the test server. Each line starts with `ok` or `FAIL`, and the last one says
+`All checks passed.` It removes the blocks it put, also when a check fails. Details:
+[lab/README.md](../lab/README.md#who-can-lift-a-ban-the-check).
+
 ## Stop it
 
 ```bash

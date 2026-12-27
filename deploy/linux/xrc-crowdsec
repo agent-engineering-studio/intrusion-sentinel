@@ -12,7 +12,11 @@
 #                           a ban decided by a person (the step of an investigation, intrusion_investigate): one public
 #                           address, or a network no wider than /16 (IPv6 /32) that holds no trusted address, for N hours
 #                           (default 168, max 720). It expires by itself. Enforced only while the bouncer is on.
-#   xrc-crowdsec unblock <address|network>   removes such a ban at once
+#   xrc-crowdsec unblock <address|network>   removes at once EVERY ban that covers the address, its network's included;
+#                           for a network, that network's own ban. One ban only: sudo xrc-actions undo <id>
+#   xrc-crowdsec covering <address|network>  every ban that covers it, as CrowdSec's JSON (used by xrc-actions)
+#   xrc-crowdsec lift <address|network> <id>...   removes these bans only, by CrowdSec's id, and what CrowdSec decided by
+#                           itself on the same address (used by xrc-actions)
 #   xrc-crowdsec blocks     the bans decided by hand (origin cscli) still running
 #
 # The mode is NOT changed here: only xrc-remediate does it. An address blocked by mistake: sudo cscli decisions delete --ip <address>
@@ -273,6 +277,40 @@ cmd_unblock() {
   printf '%s unblock %s by %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$normalized" "${SUDO_USER:-root}" >> "$BLOCK_LOG"
 }
 
+# How long CrowdSec may take to answer xrc-actions: stopped, cscli would try again for minutes.
+CSCLI_LIMIT=20
+
+target_ok() { [[ "$1" =~ ^[0-9A-Fa-f:.]{2,45}(/[0-9]{1,3})?$ ]] || die "not an address or a network"; }
+
+# Every ban that covers the target. alerts list, not decisions list: that one hides a second ban on the same address. For
+# a network its first address is asked: the network's own ban covers it. Only the JSON is printed.
+cmd_covering() {
+  local target="$1"
+  target_ok "$target"
+  command -v cscli >/dev/null || die "CrowdSec is not installed"
+  timeout "$CSCLI_LIMIT" cscli alerts list --ip "${target%%/*}" --limit 0 -o json 2>/dev/null || die "CrowdSec does not answer"
+}
+
+# Removes the bans with these ids and no other a person put: cscli decisions delete --ip would also take the ban of the
+# network that holds the address. What CrowdSec decided by itself on the target goes too, by origin.
+cmd_lift() {
+  local target="$1" id origin opt=--ip
+  shift
+  target_ok "$target"
+  for id in "$@"; do [[ "$id" =~ ^[0-9]{1,18}$ ]] || die "not a ban's id: digits only"; done
+  command -v cscli >/dev/null || die "CrowdSec is not installed"
+  install -d -m 0755 "$STATE_DIR"
+  for id in "$@"; do
+    timeout "$CSCLI_LIMIT" cscli decisions delete --id "$id" >/dev/null 2>&1 || die "ban $id on $target not removed"
+    printf '%s lift %s id %s by %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$target" "$id" "${SUDO_USER:-root}" >> "$BLOCK_LOG"
+  done
+  [[ "$target" == */* ]] && opt=--range
+  for origin in crowdsec CAPI lists; do
+    timeout "$CSCLI_LIMIT" cscli decisions delete "$opt" "$target" --origin "$origin" >/dev/null 2>&1 \
+      || echo "note: the bans of origin $origin on $target were not removed" >&2
+  done
+}
+
 cmd_blocks() {
   command -v cscli >/dev/null || die "CrowdSec is not installed"
   cscli decisions list --origin cscli
@@ -298,6 +336,8 @@ case "${1:-}" in
   apply)     [[ $# -eq 1 ]] || die "usage: xrc-crowdsec apply"; do_apply ;;
   block)     shift; cmd_block "$@" ;;
   unblock)   [[ $# -eq 2 ]] || die "usage: xrc-crowdsec unblock <address|network>"; cmd_unblock "$2" ;;
+  covering)  [[ $# -eq 2 ]] || die "usage: xrc-crowdsec covering <address|network>"; cmd_covering "$2" ;;
+  lift)      [[ $# -ge 3 ]] || die "usage: xrc-crowdsec lift <address|network> <id>..."; shift; cmd_lift "$@" ;;
   blocks)    [[ $# -eq 1 ]] || die "usage: xrc-crowdsec blocks"; cmd_blocks ;;
-  *) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

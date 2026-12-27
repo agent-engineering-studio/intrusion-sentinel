@@ -1274,7 +1274,8 @@ const actStatus = (st) => { const k = "ast_" + String(st).replace(/-/g, "_"); re
 function actOption(o) {
   const who = t(o.decidedBy === "agent" ? "actByAgent" : "actByPerson");
   const state = o.status ? ` · <b>${esc(actStatus(o.status))}</b>` : "";
-  const why = o.possible ? "" : ` · <span class="muted">${esc(t("actNotNow"))}: ${esc(o.why || "")}</span>`;
+  const why = !o.possible ? ` · <span class="muted">${esc(t("actNotNow"))}: ${esc(o.why || "")}</span>`
+    : o.why && o.decidedBy !== "agent" ? ` · <span class="muted">${esc(o.why)}</span>` : "";
   return `<div class="step">${esc(actName(o.id))}${o.network ? " " + esc(o.network) : ""}${o.hours ? ` (${esc(o.hours)}h)` : ""} · ${esc(who)}${state}${why}</div>`;
 }
 function actCard(a) {
