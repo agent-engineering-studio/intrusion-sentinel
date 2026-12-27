@@ -8,7 +8,6 @@ metadata:
   source: "templates/commands/tasks.md"
   version: "1.5.1"
 user-invocable: true
-disable-model-invocation: true
 ---
 
 
