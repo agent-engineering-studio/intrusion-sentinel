@@ -387,6 +387,29 @@ public sealed class CrowdsecTests
         return lines.Skip(start + 1).TakeWhile(l => l.StartsWith("    - ", StringComparison.Ordinal)).Select(l => l[6..].Trim('"')).ToList();
     }
 
+    [Fact]
+    public void The_bans_covering_an_address_are_listed_whole_and_within_a_time_limit()
+    {
+        var covering = ScriptFunction("cmd_covering");
+        // alerts list, not decisions list: that one hides a second ban on the same address.
+        Assert.Contains("timeout \"$CSCLI_LIMIT\" cscli alerts list --ip \"${target%%/*}\" --limit 0 -o json 2>/dev/null", covering);
+        Assert.Contains("|| die", covering);
+        Assert.Contains("CSCLI_LIMIT=20", Script);
+    }
+
+    [Fact]
+    public void Lifting_a_ban_removes_it_by_its_id_and_by_address_only_what_crowdsec_decided_itself()
+    {
+        var lift = ScriptFunction("cmd_lift");
+        Assert.Contains("cscli decisions delete --id \"$id\"", lift);
+        Assert.Contains("[[ \"$id\" =~ ^[0-9]{1,18}$ ]]", lift);
+        Assert.Contains("for origin in crowdsec CAPI lists", lift);
+        Assert.All(Regex.Matches(lift, "decisions delete (?!--id).*").Select(m => m.Value), d => Assert.Contains("--origin \"$origin\"", d));
+        Assert.Contains("BLOCK_LOG", lift);
+        Assert.Contains("  lift)", Script);
+        Assert.Contains("  covering)", Script);
+    }
+
     private static string ScriptFunction(string name)
     {
         var start = Script.IndexOf(name + "() {", StringComparison.Ordinal);

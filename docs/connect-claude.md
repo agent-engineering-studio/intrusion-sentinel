@@ -16,7 +16,7 @@ There are two keys for an AI:
 
 | Key | Claude can | Made with |
 |---|---|---|
-| **Main key** | read everything, and **act** on an attacker's address: on its own it can keep evidence, block one address for at most 7 days or remove such a block; a person approves the rest | `install.sh` asks for it at install |
+| **Main key** | read everything, and **act** on an attacker's address: on its own it can keep evidence, block one address for at most 7 days or remove a block it decided itself; a person approves the rest, and removing a block a person decided | `install.sh` asks for it at install |
 | **Propose key** | read, and also **propose** a fix (a person still decides on the server) | `sudo ./install.sh --with … --propose-key` |
 
 For Claude choose the **propose key**: it lets Claude prepare a fix you can approve, and it cannot block anything. Make it

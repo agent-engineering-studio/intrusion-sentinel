@@ -82,7 +82,8 @@ make lab-up
 ```
 
 Open **http://localhost:8090**, press an attack button, and watch the monitoring page notice it. More:
-[The test lab](docs/lab.md).
+[The test lab](docs/lab.md). With the lab running, `make lab-check-bans` checks that an AI agent cannot remove a block a
+person decided.
 
 **What you need:** Docker Desktop with 8 GB of memory, `make` and `git`.
 
@@ -121,7 +122,8 @@ Claude Desktop and the details: [Connect Claude](docs/connect-claude.md).
 - **Fixes are decided by a person.** With the propose key, the AI can read and *propose* a fix. Nothing changes until a
   person approves it on the server.
 - **A few small actions, only with the main key** (or a key you give the `act` role). With it, the AI may on its own keep a copy of the evidence, block one
-  attacking address for at most 7 days, or remove a block an action put. It can block on its own only an address that
+  attacking address for at most 7 days, or remove a block it decided itself. A block a person decided is removed only
+  by a person. It can block on its own only an address that
   really connected, never one of your trusted addresses. Blocking a whole network or reporting abuse waits for a person.
   Every action can be listed and every block undone. `sudo xrc-actions off` stops new ones; with `--undo-all` it also
   removes the blocks the AI decided.

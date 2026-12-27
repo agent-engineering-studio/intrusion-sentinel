@@ -33,11 +33,5 @@
 
 - Resolved on 2026-12-26: a ban that an administrator put directly on the server counts as a person's ban.
 - The spec names existing actions and commands (`block-network`, `xrc-actions`) because they are what people and agents use.
-- For the plan, to verify: `xrc-crowdsec unblock` deletes bans by address, not by identifier. Check whether deleting an
-  address's ban also deletes a ban on the network that contains it (FR-008).
-- For the plan, seen in the code: action bans carry the action's id in the reason given to CrowdSec, and hand-made bans do
-  not. The reason is free text, so check the id against the executor's own record (FR-006).
-- For the plan, seen in the code: `approve` refuses a request that was stored as the agent's, so a request that starts to wait
-  at the second check needs a way to be approved (FR-007).
-- For the plan, seen in the code: a finished unblock request still counts as open, so a later request for the same address
-  gets the old answer and does nothing (FR-013).
+- The four points left for the plan are settled in [research.md](../research.md): R1 and R2 (removing one ban only), R4 (who
+  decided a ban), R5 (a request that starts to wait at the second check), R7 (the second unblock of the same address).

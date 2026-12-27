@@ -52,7 +52,7 @@ public sealed class ActionLedger(int maxItems = ActionLedger.DefaultMaxItems)
 
             var all = outcomes.Concat(_events).ToList();
             var open = _actions.LastOrDefault(a => a.Action == candidate.Action && a.BlockTarget == candidate.BlockTarget
-                && ActionStatuses.IsOpen(ActionView.Of(a, all, now).Status));
+                && ActionStatuses.IsOpen(a.Action, ActionView.Of(a, all, now).Status));
             if (open is not null) return new(open, false);
 
             var lastHour = _actions.Count(a => a.RequestedBy == candidate.RequestedBy && now - a.RequestedAt < TimeSpan.FromHours(1));
@@ -89,7 +89,7 @@ public sealed class ActionLedger(int maxItems = ActionLedger.DefaultMaxItems)
     {
         while (_actions.Count > MaxItems)
         {
-            var oldest = _actions.FirstOrDefault(a => !ActionStatuses.IsOpen(ActionView.Of(a, all, now).Status)) ?? _actions[0];
+            var oldest = _actions.FirstOrDefault(a => !ActionStatuses.IsOpen(a.Action, ActionView.Of(a, all, now).Status)) ?? _actions[0];
             _actions.Remove(oldest);
             _events.RemoveAll(e => e.Id == oldest.Id);
         }

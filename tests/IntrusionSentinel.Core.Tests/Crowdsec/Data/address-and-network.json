@@ -1,0 +1,150 @@
+[
+ {
+  "capacity": 0,
+  "created_at": "2026-12-26T19:04:49Z",
+  "decisions": [
+   {
+    "duration": "168h0m0s",
+    "id": 4,
+    "origin": "cscli",
+    "scenario": "sentinel: sentinel AS64500 PortScan act-0000000000b1",
+    "scope": "Range",
+    "simulated": false,
+    "type": "ban",
+    "value": "203.0.113.0/24"
+   }
+  ],
+  "events": null,
+  "events_count": 1,
+  "id": 4,
+  "kind": "cscli",
+  "labels": null,
+  "leakspeed": "0",
+  "machine_id": "probe",
+  "message": "sentinel: sentinel AS64500 PortScan act-0000000000b1",
+  "remediation": true,
+  "scenario": "sentinel: sentinel AS64500 PortScan act-0000000000b1",
+  "scenario_hash": "",
+  "scenario_version": "",
+  "simulated": false,
+  "source": {
+   "ip": "203.0.113.0/24",
+   "scope": "Range",
+   "value": "203.0.113.0/24"
+  },
+  "start_at": "2026-12-26T19:04:49Z",
+  "stop_at": "2026-12-26T19:04:49Z",
+  "uuid": "9a96e5b7-11c9-4bc8-807e-8073b88e5001"
+ },
+ {
+  "capacity": 0,
+  "created_at": "2026-12-26T19:04:49Z",
+  "decisions": [
+   {
+    "duration": "48h0m0s",
+    "id": 3,
+    "origin": "cscli",
+    "scenario": "sentinel: sentinel manual block",
+    "scope": "Ip",
+    "simulated": false,
+    "type": "ban",
+    "value": "203.0.113.7"
+   }
+  ],
+  "events": null,
+  "events_count": 1,
+  "id": 3,
+  "kind": "cscli",
+  "labels": null,
+  "leakspeed": "0",
+  "machine_id": "probe",
+  "message": "sentinel: sentinel manual block",
+  "remediation": true,
+  "scenario": "sentinel: sentinel manual block",
+  "scenario_hash": "",
+  "scenario_version": "",
+  "simulated": false,
+  "source": {
+   "ip": "203.0.113.7",
+   "scope": "Ip",
+   "value": "203.0.113.7"
+  },
+  "start_at": "2026-12-26T19:04:49Z",
+  "stop_at": "2026-12-26T19:04:49Z",
+  "uuid": "34d229a4-d1c3-40bd-9cb6-af441f1daece"
+ },
+ {
+  "capacity": 0,
+  "created_at": "2026-12-26T19:04:49Z",
+  "decisions": [
+   {
+    "duration": "23h59m59s",
+    "id": 2,
+    "origin": "cscli",
+    "scenario": "sentinel: sentinel AS64500 SshBruteForce act-0000000000a1",
+    "scope": "Ip",
+    "simulated": false,
+    "type": "ban",
+    "value": "203.0.113.7"
+   }
+  ],
+  "events": null,
+  "events_count": 1,
+  "id": 2,
+  "kind": "cscli",
+  "labels": null,
+  "leakspeed": "0",
+  "machine_id": "probe",
+  "message": "sentinel: sentinel AS64500 SshBruteForce act-0000000000a1",
+  "remediation": true,
+  "scenario": "sentinel: sentinel AS64500 SshBruteForce act-0000000000a1",
+  "scenario_hash": "",
+  "scenario_version": "",
+  "simulated": false,
+  "source": {
+   "ip": "203.0.113.7",
+   "scope": "Ip",
+   "value": "203.0.113.7"
+  },
+  "start_at": "2026-12-26T19:04:48Z",
+  "stop_at": "2026-12-26T19:04:48Z",
+  "uuid": "8ef19ec3-4bf5-4270-ad63-8144de5d33f8"
+ },
+ {
+  "capacity": 0,
+  "created_at": "2026-12-26T19:04:46Z",
+  "decisions": [
+   {
+    "duration": "-2s",
+    "id": 1,
+    "origin": "cscli",
+    "scenario": "sentinel: ended act-0000000000f0",
+    "scope": "Ip",
+    "simulated": false,
+    "type": "ban",
+    "value": "203.0.113.7"
+   }
+  ],
+  "events": null,
+  "events_count": 1,
+  "id": 1,
+  "kind": "cscli",
+  "labels": null,
+  "leakspeed": "0",
+  "machine_id": "probe",
+  "message": "sentinel: ended act-0000000000f0",
+  "remediation": true,
+  "scenario": "sentinel: ended act-0000000000f0",
+  "scenario_hash": "",
+  "scenario_version": "",
+  "simulated": false,
+  "source": {
+   "ip": "203.0.113.7",
+   "scope": "Ip",
+   "value": "203.0.113.7"
+  },
+  "start_at": "2026-12-26T19:04:46Z",
+  "stop_at": "2026-12-26T19:04:46Z",
+  "uuid": "b6cdd836-23c8-4b08-8b36-5a0849379ace"
+ }
+]

@@ -58,7 +58,7 @@ public sealed class A2aHandler(QueryScope scope, TimeProvider clock, Investigati
                 "The attacking addresses grouped by network owner and shared traits, worst first. Data: {skill, hours?, top?, minLevel?}.",
                 """{"skill":"actors","hours":24}"""),
             Skill("act", "Act on an attacker",
-                "Ask for one action on an attacker's address: keep-evidence, block-address, unblock (the agent alone), block-network, report-abuse, report-abuseipdb (a person approves). The toolkit picks the network, recipient and text, and accepts only an address it counts as an attacker. Data: {skill, action, target, hours?, reason?}; the message id is the request id.",
+                "Ask for one action on an attacker's address: keep-evidence, block-address, unblock (the agent alone; a person approves the ban of an address seen only in packets, and lifts any ban a person decided), block-network, report-abuse, report-abuseipdb (a person approves). The toolkit picks the network, recipient and text, and accepts only an address it counts as an attacker. Data: {skill, action, target, hours?, reason?}; the message id is the request id.",
                 """{"skill":"act","action":"block-address","target":"203.0.113.7"}"""),
             Skill("abuse-report", "The abuse report to send",
                 "The abuse report of an attacker's address as a package (to, subject, body, evidence attachment with SHA-256) and the state of its report-abuse action: send it only once approved. Data: {skill, ip}.",
@@ -166,7 +166,7 @@ public sealed class A2aHandler(QueryScope scope, TimeProvider clock, Investigati
     {
         var taskId = Str(p, "id") ?? "";
         return Error(id, TaskNotCancelable, ActionPolicy.IdPattern.IsMatch(taskId)
-            ? $"an action is not canceled from here: ask for unblock (skill act) to remove a ban, or a person runs sudo xrc-actions reject|undo {taskId}"
+            ? $"an action is not canceled from here: ask for unblock (skill act) to remove a ban (a person approves it if a person decided the ban), or a person runs sudo xrc-actions reject|undo {taskId}"
             : "a read task is already completed");
     }
 

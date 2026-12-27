@@ -63,8 +63,8 @@ Whatever the configuration, do not use this repository to:
 
 The toolkit is built to be read by AI agents (Claude Code, Claude Desktop, any MCP client). The same rules apply to
 them. With the `propose` key an agent reads and proposes, and changes nothing on its own: prefer it. The server's main key
-can also ask for a few fixed actions on an attacker's address, such as a temporary block; the riskier ones wait for a
-person ([what an agent may do](docs/reference.md#letting-an-agent-act-after-an-investigation)). Give that key only to an agent you mean to let act. The attacker's text
+can also ask for a few fixed actions on an attacker's address, such as a temporary block; the riskier ones, and
+lifting a ban a person decided, wait for a person ([what an agent may do](docs/reference.md#letting-an-agent-act-after-an-investigation)). Give that key only to an agent you mean to let act. The attacker's text
 found in the logs is treated as untrusted data, never as instructions (see *Protecting the AI agent* in the
 [README](README.md#protecting-the-ai-agent-prompt-injection-through-the-logs)).
 

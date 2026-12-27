@@ -2,13 +2,14 @@
 # xrc-actions: what external agents (MCP intrusion_act, REST POST /api/actions, A2A) asked to do after an investigation.
 # Always the highest protection, nothing to set: alone an agent may keep an attacker's original log lines and ban ONE
 # attacker address (targeted or dangerous, seen in the last 24 hours, never trusted) for at most 7 days, and remove such
-# a ban. Network bans, abuse reports and AbuseIPDB reports always wait for a person here. Each action an agent took
-# alone is said on Telegram (xrc-alerts) with the command that undoes it.
+# a ban. Network bans, abuse reports and AbuseIPDB reports always wait for a person here, and so does an unblock when a
+# person decided one of the bans on the address. Each action an agent took alone is said on Telegram (xrc-alerts) with
+# the command that undoes it.
 #
 #   xrc-actions status            the actions, their state, what waits for you
-#   xrc-actions approve <id>      apply an action that waits for a person (asks first)
+#   xrc-actions approve <id>      apply an action that waits for a person (shows it, then asks)
 #   xrc-actions reject <id>       say no to it
-#   xrc-actions undo <id>         remove a ban an action put
+#   xrc-actions undo <id>         remove a ban an action put, that one only
 #   xrc-actions off [--undo-all]  switch the agents off now (a file here, read before every action); --undo-all also
 #                                 removes every ban they put
 #   xrc-actions on                the agents act again
@@ -31,7 +32,7 @@ SANDBOX=(
   -p Environment=PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 )
 
-usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 decide() {
   systemd-run --wait --pipe --collect --quiet "${SANDBOX[@]}" \
@@ -43,10 +44,15 @@ case "$verb" in
   status) [[ $# -le 1 ]] || usage; exec "$BIN" actions status ;;
   approve)
     [[ $# -eq 2 ]] || usage
-    "$BIN" actions status | grep -A3 "^$2 " || { echo "Nessuna azione $2."; exit 1; }
+    # The whole entry: for an unblock it lists every ban the approval removes. Its last line is a code of what is shown:
+    # the approval holds for that alone, and is refused if the action or the bans changed meanwhile.
+    entry="$("$BIN" actions show "$2")" || { printf '%s\n' "$entry"; exit 1; }
+    seen="${entry##*codice: }"
+    [[ "$seen" =~ ^[0-9a-f]{16}$ ]] || { printf '%s\n' "$entry"; exit 1; }
+    printf '%s\n' "$entry"
     read -r -p "Procedo? [s/N] " answer
     [[ "$answer" =~ ^[sS]$ ]] || { echo "Nulla è stato cambiato."; exit 1; }
-    decide approve "$2" ;;
+    decide approve "$2" --seen "$seen" ;;
   reject|undo) [[ $# -eq 2 ]] || usage; decide "$verb" "$2" ;;
   off)
     [[ $# -le 2 ]] || usage
