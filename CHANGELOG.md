@@ -15,7 +15,14 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
   injection seen by the web firewall, and sources that cannot be read or fell silent. It only reads. One MCP tool,
   `intrusion_cloud_alerts`, `GET /api/cloud`, and `azure check` to test the connection. Not yet confirmed on a real
   workspace. Guide: [Connect Azure](docs/azure.md).
+- The queries of the `azure` mode, and the examples in the guide, are checked by Microsoft's KQL parser in every test run, and the
+  queries also run on its engine, the Kusto emulator, in the workflow `Azure queries`:
+  [how it is tested](docs/azure.md#how-it-is-tested).
 - `install.sh` also installs `intrusion-sentinel-azure.service`, switched off.
+
+### Fixed
+- The queries of the `azure` mode (never in a release) and five examples in the guide could not run: `first` and `last` are
+  reserved in KQL, and `top` sorts by one column only. If you copied an example from the guide, copy it again.
 
 ## [0.10.0] - 2026-12-27
 

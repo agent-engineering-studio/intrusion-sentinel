@@ -59,7 +59,7 @@ public sealed class KqlEngineTests : IDisposable
     public async Task A_call_recorded_two_days_ago_that_arrives_now_is_read_and_one_that_arrived_before_the_window_is_not()
     {
         var old = _now.AddDays(-2);
-        await Fill("AppDependencies", Http("https://late.attacker.example/", ("TimeGenerated", old)));
+        await Fill("AppDependencies", Http("https://late.attacker.example/", ("TimeGenerated", old)), Http("https://too-old.attacker.example/", ("TimeGenerated", _now.AddDays(-4))));
 
         var late = Assert.Single(await Signals(CloudSources.AppInsights));
         Assert.Equal("late.attacker.example", late.Subject);
@@ -126,9 +126,13 @@ public sealed class KqlEngineTests : IDisposable
             Login("203.0.113.77", "sqlcmd", _now, "DATABASE AUTHENTICATION FAILED"),
             Row(("Category", "Errors"), ("server_principal_name_s", "app"), ("client_ip_s", "203.0.113.78")));
 
-        var login = Assert.Single(await Signals(CloudSources.SqlAudit, now: knownUntil.AddDays(1)));
-        Assert.Equal((CloudRules.NewSqlLogin, "app", "203.0.113.9", "2", "db", 2L),
-            (login.Rule, login.Subject, login.Details["address"], login.Details["programs"], login.Details["server"], login.Count));
+        // Without a trusted date the known period ends a day before now; with one, there.
+        foreach (var (now, policy) in new[] { (knownUntil.AddDays(1), CloudRulesTests.Policy), (knownUntil.AddDays(2), CloudRulesTests.Policy with { SqlKnownUntil = knownUntil }) })
+        {
+            var login = Assert.Single(await Signals(CloudSources.SqlAudit, now: now, policy: policy));
+            Assert.Equal((CloudRules.NewSqlLogin, "app", "203.0.113.9", "2", "db", 2L),
+                (login.Rule, login.Subject, login.Details["address"], login.Details["programs"], login.Details["server"], login.Count));
+        }
     }
 
     [KqlEngineFact]
@@ -144,23 +148,52 @@ public sealed class KqlEngineTests : IDisposable
             .. Attack(_now, "203.0.113.1", "Detected", 2),
             .. Attack(_now, "203.0.113.2", "Blocked", 20),
             .. Attack(_now, "203.0.113.3", "Blocked", 19),
-            .. Attack(_now, "203.0.113.4", "Detected", 5, rule: "920350")]);
+            .. Attack(_now, "203.0.113.4", "Detected", 5, rule: "920350"),
+            // One request both detected and blocked did not pass.
+            .. Attack(_now, "203.0.113.5", "Detected", 1), Waf(_now, "203.0.113.5", "203.0.113.5-0", "949110", "Blocked"),
+            .. Attack(_now, "203.0.113.6", "Detected", 1, rule: "99031001")]);
 
         foreach (var window in new[] { 60, 1440 })
-            Assert.Equal([("203.0.113.1", "Critical", "2", "0"), ("203.0.113.2", "Medium", "0", "20")],
+            Assert.Equal([("203.0.113.1", "Critical", "2", "0"), ("203.0.113.2", "Medium", "0", "20"), ("203.0.113.6", "Critical", "1", "0")],
                 (await Signals(CloudSources.Waf, window)).Select(s => (s.Subject, s.Severity, s.Details["passed"], s.Details["blocked"])).OrderBy(s => s.Subject, StringComparer.Ordinal));
     }
 
     [KqlEngineFact]
+    public async Task After_a_stop_blocked_attempts_are_counted_by_hour_and_not_all_together()
+    {
+        await Fill("AGWFirewallLogs", [.. Enumerable.Range(0, 20).Select(i => Waf(_now.AddHours(i < 10 ? 0 : -3), "203.0.113.7", $"t{i}", "942100", "Blocked"))]);
+        Assert.Empty(await Signals(CloudSources.Waf, window: 1440));
+        Assert.Equal("20", Assert.Single(await Signals(CloudSources.Waf, window: 60)).Details["blocked"]);
+    }
+
+    [KqlEngineFact]
+    public async Task The_latest_arrival_is_known_for_every_source()
+    {
+        var tables = new Dictionary<string, string>
+        {
+            [CloudSources.AppInsights] = "AppDependencies", [CloudSources.SqlAudit] = "AzureDiagnostics", [CloudSources.Defender] = "SecurityAlert", [CloudSources.Waf] = "AGWFirewallLogs",
+        };
+        foreach (var source in CloudSources.All)
+        {
+            var isSql = source == CloudSources.SqlAudit;
+            await Fill(tables[source], isSql ? [Row(("Category", "Errors"))] : []);
+            Assert.Null(await Latest(source));
+            await Append(tables[source], isSql ? Row(("Category", "SQLSecurityAuditEvents")) : Row());
+            Assert.InRange(Assert.NotNull(await Latest(source)), _now.AddMinutes(-1), DateTimeOffset.UtcNow.AddMinutes(1));
+        }
+    }
+
+    private async Task<DateTimeOffset?> Latest(string source) => Assert.Single((await Query(CloudQueries.Freshness(source))).Rows).Time("lastSeen");
+
+    [KqlEngineFact]
     public async Task A_source_that_stopped_has_no_recent_arrival()
     {
-        async Task<DateTimeOffset?> Latest() => Assert.Single((await Query(CloudQueries.Freshness(CloudSources.AppInsights).Text)).Rows).Time("lastSeen");
         await Fill("AppDependencies");
-        Assert.Null(await Latest());
+        Assert.Null(await Latest(CloudSources.AppInsights));
         await Fill("AppDependencies", Http("https://model.openai.azure.com/", ("TimeGenerated", _now.AddDays(-2))));
-        Assert.Null(await Latest());
+        Assert.Null(await Latest(CloudSources.AppInsights));
         await Append("AppDependencies", Http("https://model.openai.azure.com/"));
-        Assert.InRange(Assert.NotNull(await Latest()), _now.AddMinutes(-1), DateTimeOffset.UtcNow.AddMinutes(1));
+        Assert.InRange(Assert.NotNull(await Latest(CloudSources.AppInsights)), _now.AddMinutes(-1), DateTimeOffset.UtcNow.AddMinutes(1));
     }
 
     [KqlEngineFact]
@@ -196,11 +229,12 @@ public sealed class KqlEngineTests : IDisposable
     private static Dictionary<string, object> Waf(DateTimeOffset at, string ip, string transaction, string rule, string action) =>
         Row(("TimeGenerated", at), ("ClientIp", ip), ("Hostname", "app.example"), ("TransactionId", transaction), ("RuleId", rule), ("Action", action));
 
-    private async Task<IReadOnlyList<CloudSignal>> Signals(string source, int window = 1440, DateTimeOffset? now = null)
+    private async Task<IReadOnlyList<CloudSignal>> Signals(string source, int window = 1440, DateTimeOffset? now = null, CloudPolicy? policy = null)
     {
         var at = now ?? DateTimeOffset.UtcNow;
         var signals = new List<CloudSignal>();
-        foreach (var q in CloudQueries.For(source, CloudRulesTests.Policy, window, at)) signals.AddRange(CloudRules.Read(q.Id, await Query(q.Text), CloudRulesTests.Policy, at));
+        policy ??= CloudRulesTests.Policy;
+        foreach (var q in CloudQueries.For(source, policy, window, at)) signals.AddRange(CloudRules.Read(q.Id, await Query(q), policy, at));
         return signals;
     }
 
@@ -216,6 +250,10 @@ public sealed class KqlEngineTests : IDisposable
     }
 
     private Task Append(string table, params IReadOnlyDictionary<string, object>[] rows) => Post("mgmt", $".append {table} <| {KqlTables.Rows(table, rows)}");
+
+    // The Log Analytics API limits TimeGenerated to the query's days, apart from its text: here the engine is asked to do the same.
+    private Task<CloudTable> Query(CloudQuery q) =>
+        Query($"set query_datetimescope_column = 'TimeGenerated';\nset query_datetimescope_from = ago({q.Days}d);\n{q.Text}");
 
     // The engine's answer in the shape of the Log Analytics API, so that our own reader takes it.
     private async Task<CloudTable> Query(string kql)

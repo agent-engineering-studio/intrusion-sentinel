@@ -2042,7 +2042,8 @@ and has not yet been checked against a downloaded file.
 
 `Server:Mode=azure` reads the logs of an application on Azure through the Log Analytics query API. It is a separate service
 (`intrusion-sentinel-azure`, `127.0.0.1:8472`): it has none of the host's tools, no page, no investigations, fixes or
-actions. How to connect it: [Connect Azure](azure.md). The rules are not yet confirmed on a real workspace.
+actions. How to connect it: [Connect Azure](azure.md). The queries run in the tests on Microsoft's Kusto emulator (workflow
+`Azure queries`), but are not yet confirmed on a real workspace: [how it is tested](azure.md#how-it-is-tested).
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -2469,7 +2470,8 @@ src/IntrusionSentinel.Server/   ASP.NET host: MCP tools, REST face, API key, fil
   Agent/        (experimental) tails the host's logs and sends the new lines out
   Cloud/        (experimental) the azure mode: the query API's client, the watch, "… azure check"
   wwwroot/      the monitoring page (static), Leaflet vendored
-tests/                                   parsers, analyzer, geo, the simulated story
+tests/                                   parsers, analyzer, geo, the simulated story; Cloud/: the Azure queries on Microsoft's parser and,
+                                         with KUSTO_EMULATOR set, on its engine
 deploy/linux/                            systemd unit, install script, guardians (--with), the monitoring page (dashboard.sh), production settings,
                                          xrc-vpn (the customer's VPN users: add, revoke, reissue, lan, endpoint; state for the toolkit),
                                          xrc-audit (the host audit: status, run, accept),

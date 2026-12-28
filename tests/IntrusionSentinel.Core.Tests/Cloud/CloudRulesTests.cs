@@ -156,7 +156,7 @@ public class CloudRulesTests
         Assert.All(all, q =>
         {
             Assert.Contains("ingestion_time() > ago(75m)", q.Text);
-            Assert.True(q.Id == CloudQueries.Changes || q.Text.Contains("top 200", StringComparison.Ordinal));
+            Assert.True(q.Id == CloudQueries.Changes || q.Text.Contains("top 200 by", StringComparison.Ordinal) || q.Text.EndsWith("| take 200", StringComparison.Ordinal));
         });
     }
 
