@@ -390,7 +390,7 @@ public sealed class CloudWatchTests : IDisposable
                 : Task.FromResult(CloudTable.Parse(query.Id switch
                 {
                     CloudQueries.Hosts => Hosts,
-                    CloudQueries.Fresh => CloudRulesTests.Answer(["last"], [Fresh.ToString("O")]),
+                    CloudQueries.Fresh => CloudRulesTests.Answer(["lastSeen"], [Fresh.ToString("O")]),
                     _ => CloudRulesTests.Answer(["none"]),
                 }));
         }

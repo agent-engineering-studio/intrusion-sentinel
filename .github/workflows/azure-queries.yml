@@ -1,0 +1,57 @@
+name: Azure queries
+
+# Runs the KQL of the azure mode on Microsoft's own engine (the Kusto emulator), with invented rows. It reaches no Azure resource
+# and needs no secret. Apart from CI, so that a release never waits for Microsoft's image. The image is used under Microsoft's
+# licence (ACCEPT_EULA) and is never part of what we publish.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - src/IntrusionSentinel.Core/Cloud/**
+      - tests/IntrusionSentinel.Core.Tests/Cloud/**
+      - docs/cloud-ai-attacks.md
+      - Directory.Packages.props
+      - .github/workflows/azure-queries.yml
+  push:
+    branches: [main]
+    paths:
+      - src/IntrusionSentinel.Core/Cloud/**
+      - tests/IntrusionSentinel.Core.Tests/Cloud/**
+      - docs/cloud-ai-attacks.md
+      - Directory.Packages.props
+      - .github/workflows/azure-queries.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      kusto:
+        image: mcr.microsoft.com/azuredataexplorer/kustainer-linux:latest
+        env:
+          ACCEPT_EULA: "Y"
+        ports: ["127.0.0.1:8080:8080"]
+        options: --memory 4g
+    env:
+      KUSTO_EMULATOR: http://127.0.0.1:8080
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Wait for the engine
+        run: |
+          for _ in $(seq 60); do
+            curl -fsS -m 5 -H 'Content-Type: application/json' -d '{"csl":".show version"}' "$KUSTO_EMULATOR/v1/rest/mgmt" && exit 0
+            sleep 2
+          done
+          exit 1
+      - name: Run the queries
+        run: >
+          dotnet test tests/IntrusionSentinel.Core.Tests --configuration Release
+          --filter "Category=KqlEngine|FullyQualifiedName~KqlAnalysis"
+          --logger "console;verbosity=normal" -- RunConfiguration.TreatNoTestsAsError=true

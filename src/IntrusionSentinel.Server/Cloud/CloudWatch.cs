@@ -80,7 +80,7 @@ public sealed class CloudWatch(AzureOptions options, ILogAnalytics logs, IAlertS
                 signals.AddRange(CloudRules.Read(query.Id, table, _policy, now));
             }
             var askFresh = fresh is null || now - fresh >= SlowEvery;
-            var arrived = askFresh ? (await logs.QueryAsync(CloudQueries.Freshness(source), ct)).Rows.FirstOrDefault()?.Time("last") : null;
+            var arrived = askFresh ? (await logs.QueryAsync(CloudQueries.Freshness(source), ct)).Rows.FirstOrDefault()?.Time("lastSeen") : null;
             lock (_gate)
             {
                 var s = State.Source(source);

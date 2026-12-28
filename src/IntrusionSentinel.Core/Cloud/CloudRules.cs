@@ -100,8 +100,8 @@ public static class CloudRules
 
     private static CloudSignal Signal(CloudRow r, DateTimeOffset now, string rule, string severity, string subject, long count, params (string Name, string Value)[] details)
     {
-        var last = r.Time("last") ?? now;
-        return new CloudSignal(rule, severity, subject, r.Time("first") ?? last, last, count,
+        var last = r.Time("lastSeen") ?? now;
+        return new CloudSignal(rule, severity, subject, r.Time("firstSeen") ?? last, last, count,
             details.Where(d => d.Value.Length > 0).ToDictionary(d => d.Name, d => d.Value, StringComparer.Ordinal), $"{rule}|{subject}");
     }
 

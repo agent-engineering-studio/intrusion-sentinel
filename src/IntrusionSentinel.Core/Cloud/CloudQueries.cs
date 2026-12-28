@@ -9,7 +9,8 @@ public sealed record CloudQuery(string Id, string Source, string Text, int Days)
 /// <summary>
 /// The KQL, fixed here. Rows are chosen by <c>ingestion_time()</c>, when they reached the workspace, so a late log is still read;
 /// Azure replaces a <c>TimeGenerated</c> older than two days, so three days of it are enough. The only values put in the text come
-/// from the configuration, as JSON literals: nothing read from a log ever becomes part of a query. Pure.
+/// from the configuration, as JSON literals: nothing read from a log ever becomes part of a query. No column may be called
+/// <c>first</c> or <c>last</c>: KQL reserves them. Pure.
 /// </summary>
 public static class CloudQueries
 {
@@ -51,7 +52,7 @@ public static class CloudQueries
         CloudSources.Defender => "SecurityAlert",
         CloudSources.Waf => "AGWFirewallLogs",
         _ => throw new ArgumentOutOfRangeException(nameof(source), source, "unknown source"),
-    } + $"\n| where TimeGenerated > ago({FreshDays(source)}d)\n| extend arrived = ingestion_time()\n| summarize last = max(arrived)", FreshDays(source));
+    } + $"\n| where TimeGenerated > ago({FreshDays(source)}d)\n| extend arrived = ingestion_time()\n| summarize lastSeen = max(arrived)", FreshDays(source));
 
     private static int FreshDays(string source) => CloudSources.AlwaysHasData(source) ? 1 : BaselineDays;
 
@@ -64,9 +65,9 @@ public static class CloudQueries
         | extend host = iff(isempty(host), extract(@"^(\[[^\]]+\]|[^:|\s]+)", 1, tolower(Target)), host)
         | where isnotempty(host)
         | where host !in ({Literal(p.ApprovedHosts)}) or scheme == "http"
-        | summarize calls = sum(ItemCount), failed = sumif(ItemCount, Success == false), first = min(TimeGenerated), last = max(TimeGenerated)
+        | summarize calls = sum(ItemCount), failed = sumif(ItemCount, Success == false), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated)
             by host, scheme, port
-        | top {MaxRows} by first desc
+        | top {MaxRows} by firstSeen desc
         """, RecentDays);
 
     private static CloudQuery DatabaseCalls(CloudPolicy p, int window) => new(Databases, CloudSources.AppInsights, $"""
@@ -76,8 +77,8 @@ public static class CloudQueries
         | extend server = extract(@"^(?:tcp:)?([^,|:\s]+)", 1, tolower(Target))
         | where isnotempty(server)
         | where server !in ({Literal(p.ApprovedDatabases)})
-        | summarize calls = sum(ItemCount), first = min(TimeGenerated), last = max(TimeGenerated) by server
-        | top {MaxRows} by first desc
+        | summarize calls = sum(ItemCount), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated) by server
+        | top {MaxRows} by firstSeen desc
         """, RecentDays);
 
     // All the operations together, in every hour that starts at a multiple of ten minutes: neither several operations, nor a peak
@@ -88,12 +89,12 @@ public static class CloudQueries
         | where Name has_any ({Literal(p.ChangeOperations)})
         | extend slot = bin(TimeGenerated, 10m)
         | mv-expand hour = range(slot - 50m, slot, 10m) to typeof(datetime)
-        | summarize calls = sum(ItemCount), failed = sumif(ItemCount, Success == false), first = min(TimeGenerated), last = max(TimeGenerated),
+        | summarize calls = sum(ItemCount), failed = sumif(ItemCount, Success == false), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated),
             names = strcat_array(make_set(Name, 5), ", ") by hour
         | where calls > {p.ChangesPerHour.ToString(CultureInfo.InvariantCulture)}
-        | summarize first = min(first), last = max(last), arg_max(calls, failed, names)
+        | summarize firstSeen = min(firstSeen), lastSeen = max(lastSeen), arg_max(calls, failed, names)
         | where isnotempty(names)
-        | project name = names, calls, failed, first, last
+        | project name = names, calls, failed, firstSeen, lastSeen
         """, RecentDays);
 
     private static CloudQuery DefenderAlerts(CloudPolicy p, int window) => new(Defender, CloudSources.Defender, $"""
@@ -102,8 +103,8 @@ public static class CloudQueries
         | summarize arg_max(TimeGenerated, *) by SystemAlertId
         | where AlertSeverity in~ ({Literal(p.DefenderSeverities)}) and Status !in~ ("Resolved", "Dismissed")
         | project id = SystemAlertId, name = AlertName, severity = AlertSeverity, entity = CompromisedEntity, product = ProductName,
-            first = StartTime, last = TimeGenerated
-        | top {MaxRows} by last desc
+            firstSeen = StartTime, lastSeen = TimeGenerated
+        | top {MaxRows} by lastSeen desc
         """, RecentDays);
 
     private static CloudQuery NewSqlLogins(CloudPolicy p, int window, DateTimeOffset now)
@@ -125,9 +126,9 @@ public static class CloudQueries
             audit
             | where TimeGenerated > ago({RecentDays}d) and ingestion_time() > ago({window}m)
             | join kind=leftanti known on login, ip, program
-            | summarize calls = count(), programs = dcount(program), program = take_any(program), first = min(TimeGenerated), last = max(TimeGenerated)
+            | summarize calls = count(), programs = dcount(program), program = take_any(program), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated)
                 by server = LogicalServerName_s, login, ip
-            | top {MaxRows} by first desc
+            | top {MaxRows} by firstSeen desc
             """, days);
     }
 
@@ -138,14 +139,15 @@ public static class CloudQueries
         AGWFirewallLogs
         | where ingestion_time() > ago({window}m)
         | summarize sqli = countif(RuleId startswith "942" or RuleId startswith "99031"), detected = countif(Action =~ "Detected"),
-            blocked = countif(Action =~ "Blocked"), first = min(TimeGenerated), last = max(TimeGenerated)
+            blocked = countif(Action =~ "Blocked"), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated)
             by TransactionId, ip = ClientIp, site = Hostname
         | where sqli > 0
-        | summarize passed = countif(blocked == 0 and detected > 0), refused = countif(blocked > 0), first = min(first), last = max(last)
-            by ip, site{(window > 75 ? ", bin(first, 1h)" : "")}
-        | summarize passed = sum(passed), refused = max(refused), first = min(first), last = max(last) by ip, site
+        | summarize passed = countif(blocked == 0 and detected > 0), refused = countif(blocked > 0), firstSeen = min(firstSeen), lastSeen = max(lastSeen)
+            by ip, site{(window > 75 ? ", hour = bin(firstSeen, 1h)" : "")}
+        | summarize passed = sum(passed), refused = max(refused), firstSeen = min(firstSeen), lastSeen = max(lastSeen) by ip, site
         | where passed > 0 or refused >= {p.WafBlockedRequests.ToString(CultureInfo.InvariantCulture)}
-        | top {MaxRows} by passed desc, refused desc
+        | order by passed desc, refused desc
+        | take {MaxRows}
         """, RecentDays);
 
     /// <summary>A list as KQL reads it: <c>dynamic(["a","b"])</c>. The JSON writer escapes the quotes.</summary>

@@ -40,8 +40,8 @@ dependencies
 | extend host = tolower(tostring(parse_url(data).Host))
 | extend host = iff(isempty(host), tolower(tostring(split(tostring(split(target, " | ")[0]), ":")[0])), host)
 | where host !in~ (approved)
-| summarize calls = sum(itemCount), first = min(timestamp), last = max(timestamp), names = make_set(name, 10) by host
-| order by first desc
+| summarize calls = sum(itemCount), firstSeen = min(timestamp), lastSeen = max(timestamp), names = make_set(name, 10) by host
+| order by firstSeen desc
 ```
 
 - **List your exact hosts.** Approving all of `*.openai.azure.com` or `*.azure.com` also approves a resource that the
@@ -57,7 +57,7 @@ dependencies
 | extend scheme = tolower(tostring(url.Scheme)), host = tolower(tostring(url.Host)), port = tostring(url.Port)
 | where host !in ("localhost", "127.0.0.1")
 | where scheme == "http" or (isnotempty(port) and port != "443")
-| summarize calls = sum(itemCount), first = min(timestamp), last = max(timestamp) by scheme, host, port
+| summarize calls = sum(itemCount), firstSeen = min(timestamp), lastSeen = max(timestamp) by scheme, host, port
 ```
 
 ### 3. Every change to an endpoint or a data source
@@ -111,7 +111,7 @@ let known = audit
     | distinct server_principal_name_s, client_ip_s, application_name_s;
 audit
 | where TimeGenerated > ago(1d)
-| summarize first = min(TimeGenerated), events = count()
+| summarize firstSeen = min(TimeGenerated), events = count()
     by server_principal_name_s, client_ip_s, application_name_s, LogicalServerName_s
 | join kind=leftanti known on server_principal_name_s, client_ip_s, application_name_s
 ```
@@ -173,7 +173,7 @@ dependencies
 | extend server = tolower(tostring(split(tostring(split(target, " | ")[0]), ",")[0]))
 | extend server = trim_start("tcp:", server)
 | where server !in~ (approved)
-| summarize calls = sum(itemCount), first = min(timestamp), last = max(timestamp) by server, target
+| summarize calls = sum(itemCount), firstSeen = min(timestamp), lastSeen = max(timestamp) by server, target
 ```
 
 ### 10. Any new origin, not only the ones you suspect
@@ -183,10 +183,10 @@ Searching only for the places already known hides the earlier ones. This looks a
 ```kusto
 requests
 | where timestamp > ago(90d)
-| summarize first = min(timestamp), last = max(timestamp), calls = sum(itemCount), ok = sumif(itemCount, success == true)
+| summarize firstSeen = min(timestamp), lastSeen = max(timestamp), calls = sum(itemCount), ok = sumif(itemCount, success == true)
     by client_CountryOrRegion, client_City
-| where first > ago(30d)   // CHANGE
-| order by first asc
+| where firstSeen > ago(30d)   // CHANGE
+| order by firstSeen asc
 ```
 
 The telemetry must be kept for longer than the period you search. Before you call a new origin an attacker, ask whether
