@@ -1,0 +1,230 @@
+# Connect Azure
+
+Intrusion Sentinel can also watch an application that runs on **Azure**: it reads its logs every minute, sends a message
+to your phone when it recognises something serious, and lets Claude ask what happened.
+
+> **Experimental.** The rules are tested with sample data, not yet on a real Azure workspace. Run
+> [`azure check`](#5-check-the-connection) on yours first, and keep the alerts you already have in Azure.
+
+It only **reads**. It cannot change, block or switch off anything in Azure: a person does that.
+
+## What it notices
+
+| It warns when | Level | It needs |
+|---|---|---|
+| The application calls a host you did not approve (a hijacked AI endpoint) | Critical | Application Insights |
+| The application calls an internal or cloud metadata address | High | Application Insights |
+| The application calls an approved host without encryption | Medium | Application Insights |
+| The application uses a database server you did not approve | High | Application Insights, `ApprovedDatabases` |
+| The configuration is changed too many times in an hour | High | Application Insights, `ChangeOperations` |
+| Defender for Cloud raises a serious alert | as in Defender | Defender, exported to the workspace |
+| Someone signs in to the database with a new combination of account, address and program | High | SQL auditing |
+| SQL injection reaches the application through the web firewall | Critical | WAF on Application Gateway |
+| The web firewall blocks many SQL injection attempts | Medium | WAF on Application Gateway |
+| A log can no longer be read, stops arriving, or is too big to read completely | High | nothing more |
+
+**What it does not see:**
+
+- a change made directly in the database, until the application calls the new address;
+- calls that the application does not record, or that [sampling](#1-send-the-logs-to-one-workspace) leaves out;
+- one server or application that stops sending logs while another in the same workspace goes on;
+- API Management logs and the web firewall of Front Door: this version does not read them.
+
+Azure delivers logs some minutes late, usually 3 to 10. The warning arrives after that: it does not stop an attack in
+progress.
+
+## 1. Send the logs to one workspace
+
+Everything is read from one **Log Analytics workspace**. Turn on only the sources you have.
+
+| Source | What to do in the Azure portal |
+|---|---|
+| `app-insights` | Application Insights → **Properties**: it must be linked to this workspace |
+| `defender` | Defender for Cloud → **Environment settings** → the subscription → **Continuous export** → **Log Analytics workspace** → security alerts, streaming |
+| `sql-audit` | The SQL **server** → **Auditing** → on → **Log Analytics** |
+| `waf` | The Application Gateway → **Diagnostic settings** → firewall log → the workspace, with destination **Resource specific** |
+
+**Check the sampling.** To save space, Application Insights can leave out some calls, and the one that matters may be
+among them. In Azure Functions, exclude them from sampling in `host.json`:
+
+```json
+{
+  "logging": {
+    "applicationInsights": {
+      "samplingSettings": { "isEnabled": true, "excludedTypes": "Request;Dependency" }
+    }
+  }
+}
+```
+
+If your code configures Application Insights itself (an isolated worker, an ASP.NET Core application), check its sampling
+there too. More data costs more.
+
+**Protect the workspace.** Whoever can change it can hide an attack. Keep it, if you can, in a subscription for security,
+where the people and programs of the watched application cannot write.
+
+## 2. Choose where Intrusion Sentinel runs
+
+It runs on a Linux machine as a second service, next to the usual one, with its own key and settings. Install the package
+first, with a version that includes this feature: see [Install](install.md).
+
+The best place is a small **Azure virtual machine outside the watched subscription**, in the same Microsoft
+Entra tenant: it can sign in without any password.
+If that machine stops, nobody warns you: watch it with something else, for example an Azure Monitor alert.
+
+## 3. Give it permission to read
+
+It needs one role, **Log Analytics Data Reader**, on that workspace only. Do not give it Reader or Contributor on the
+subscription.
+
+Turn on the machine's identity and give it the role. The names in `CHANGE` are yours:
+
+```bash
+az vm identity assign --resource-group CHANGE-group --name CHANGE-vm
+PRINCIPAL=$(az vm show --resource-group CHANGE-group --name CHANGE-vm --query identity.principalId --output tsv)
+
+az monitor log-analytics workspace show --resource-group CHANGE-logs-group --workspace-name CHANGE-workspace \
+  --query "{workspaceId: customerId, scope: id}"
+
+az role assignment create --role "Log Analytics Data Reader" \
+  --assignee-object-id "$PRINCIPAL" --assignee-principal-type ServicePrincipal \
+  --scope "CHANGE-the-scope-printed-above"
+```
+
+Keep the `workspaceId`: it goes in the settings. The role can take some minutes to work.
+
+<details>
+<summary>The machine is not in Azure</summary>
+
+Create an app registration, give **it** the role above, and add these lines to the settings of step 4. Prefer a
+certificate to a secret:
+
+```bash
+Azure__Credential=environment
+AZURE_TENANT_ID=CHANGE
+AZURE_CLIENT_ID=CHANGE
+AZURE_CLIENT_CERTIFICATE_PATH=/etc/intrusion-sentinel/azure.pem
+```
+
+The certificate must be readable by the group `intrusion-sentinel` and by nobody else (`chmod 0640`).
+
+</details>
+
+## 4. Write the settings
+
+Make a new key for Claude, and keep it in your password manager. The server stores only its fingerprint:
+
+```bash
+openssl rand -hex 24                                   # the key: for Claude
+read -rs KEY && printf %s "$KEY" | sha256sum; unset KEY   # paste the key: prints its fingerprint
+```
+
+Then create the file `/etc/intrusion-sentinel/azure.env`:
+
+```bash
+sudo test -e /etc/intrusion-sentinel/azure.env || \
+  sudo install -m 0640 -g intrusion-sentinel /dev/null /etc/intrusion-sentinel/azure.env
+sudo nano /etc/intrusion-sentinel/azure.env
+```
+
+```bash
+ApiKeys__Hash=CHANGE-the-fingerprint
+Azure__WorkspaceId=CHANGE-the-workspaceId
+Azure__Name=My application
+
+# Only the sources you turned on in step 1. Without these lines: all four.
+Azure__Sources__0=app-insights
+Azure__Sources__1=defender
+
+# The hosts your application may call: added in step 6.
+# Azure__ApprovedHosts__0=my-model.openai.azure.com
+
+# Optional: the database servers it may use, and the API operations that change its configuration.
+# Azure__ApprovedDatabases__0=my-server.database.windows.net
+# Azure__ChangeOperations__0=SaveEndpoint
+```
+
+The workspace, the hosts and the names say how your application is built: keep this file on the server, not in a
+repository. Every setting is in the [reference](reference.md#azure-experimental).
+
+## 5. Check the connection
+
+```bash
+sudo /opt/intrusion-sentinel/IntrusionSentinel.Server azure check
+```
+
+It reads each source once and sends no message:
+
+- `ok`: the source answers;
+- `EMPTY`: it answers, but there is no data. For `app-insights` and `sql-audit`, go back to step 1. For `defender` and `waf` it
+  can be normal, if nothing happened in 30 days: check that their logs are sent to this workspace;
+- `OFF`: rules that are not running, because a source or a list is missing;
+- `FAILED`: it says why. `HTTP 403` is the role of step 3, or a role given a few minutes ago. `Failed to resolve table`
+  means that the source has never sent anything to this workspace.
+
+## 6. Approve the hosts
+
+While the list is empty, the check also prints **every host the application called in the last day**. Copy to
+`Azure__ApprovedHosts__0`, `__1`, `__2`… only those you recognise.
+
+- **Compare them with your configuration, not only with your memory.** If the attack has already started, the attacker's
+  host is in that list.
+- **Write whole names.** `*.openai.azure.com` is refused: anyone can create a resource with that ending.
+- A day may not show everything: a host called once a month gives an alert the first time.
+
+Run the check again. It must no longer list hosts you approved.
+
+If you suspect that someone was already signing in to the database, add the last day you trust, so that later sign-ins are
+not taken as known: `Azure__SqlKnownUntil=2026-01-31T00:00:00Z`. Once you have checked those logins, move the date forward or
+remove the line: until then they are reported again every day. After 30 days the date no longer counts and the older logins
+become known. The workspace must keep the logs for at least 60 days.
+
+## 7. Start it, with the alerts on your phone
+
+```bash
+sudo xrc-alerts telegram                            # once: skip it if the alerts are already on
+sudo systemctl enable --now intrusion-sentinel-azure
+journalctl -u intrusion-sentinel-azure -n 20
+```
+
+The log must say `alerts on`. If it says `OFF`, nobody will be warned. After every change to the settings:
+`sudo systemctl restart intrusion-sentinel-azure`.
+
+## 8. Connect Claude
+
+The service answers only on the machine itself, on port 8472. Publish it like the other one (see [Install](install.md),
+step 3): `https`, only from your addresses, on its own path:
+
+```nginx
+location /azure-mcp/ {
+    allow 198.51.100.25;     # example: your office or VPN
+    deny all;
+    proxy_pass http://127.0.0.1:8472/;
+    proxy_buffering off;
+}
+```
+
+Then, on your computer, with the key of step 4:
+
+```bash
+claude mcp add --transport http intrusion-sentinel-azure \
+  https://sentinel.example.com/azure-mcp/mcp \
+  --header "X-API-Key: CHANGE-the-key"
+```
+
+Ask: *"What happened in Azure in the last 24 hours, and is every source being watched?"*
+
+**During an attack, connect it to a Claude on your computer, not to the application under attack.** Its list of MCP
+servers may be what the attacker changes.
+
+## When an alert arrives
+
+Do not open or test the host in the message: it may be the attacker's. What to do, in order:
+[When it happens](cloud-ai-attacks.md#when-it-happens).
+
+## Sources
+
+[Log Analytics access](https://learn.microsoft.com/azure/azure-monitor/logs/manage-access) ·
+[Defender continuous export](https://learn.microsoft.com/azure/defender-for-cloud/continuous-export) ·
+[Application Gateway logs](https://learn.microsoft.com/azure/application-gateway/application-gateway-diagnostics) ·
+[Sampling in Azure Functions](https://learn.microsoft.com/azure/azure-functions/configure-monitoring#configure-sampling)

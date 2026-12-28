@@ -47,5 +47,7 @@ page docs/connect-claude.md   docs/connect-claude.html    "../" en "Connect Clau
 page docs/lab.md              docs/lab.html               "../" en "The test lab · Intrusion Sentinel"
 page docs/vpn.md              docs/vpn.html               "../" en "The VPN · Intrusion Sentinel"
 page docs/ai-agents.md        docs/ai-agents.html         "../" en "AI agents on this project · Intrusion Sentinel"
+page docs/azure.md            docs/azure.html             "../" en "Connect Azure · Intrusion Sentinel"
+page docs/cloud-ai-attacks.md docs/cloud-ai-attacks.html "../" en "Attacks on a cloud AI platform · Intrusion Sentinel"
 
 echo "Built $OUT/: $(find "$OUT" -name '*.html' | wc -l | tr -d ' ') pages"

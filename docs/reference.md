@@ -1832,6 +1832,9 @@ A2A: the agent card at `/.well-known/agent-card.json` and JSON-RPC at `POST /a2a
 Over REST `minLevel` (`noise`, `targeted`, `dangerous`) is optional and every level comes back without it: the page
 hides the noise on the map by itself and still counts it; an unknown name is a 400.
 
+In the [`azure` mode](#azure-experimental) there is one tool instead of all these: `intrusion_cloud_alerts` (read-only; `hours`,
+default 24, max 720), with the signals, what to check for each, and whether every source is being watched.
+
 ### Attack types
 
 | Type | From |
@@ -1976,7 +1979,7 @@ records the key's id as its source (`mcp:propose`, `api:propose`).
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Server:Mode` | `logs` | `logs` or `simulated`; `collector` and `agent` are [experimental](#a-server-nobody-can-call-collector-and-agent-experimental) |
+| `Server:Mode` | `logs` | `logs` or `simulated`; `collector` and `agent` are [experimental](#a-server-nobody-can-call-collector-and-agent-experimental), and so is [`azure`](#azure-experimental) |
 | `ApiKeys:Hash` | — | SHA-256 of the key |
 | `ApiKeys:Keys:n:Hash`, `:Id`, `:Roles` | — | Further keys; `Roles` is `query` (default) or `propose` (see [Authentication](#authentication)) |
 | `Remediation:ProposalsPath` | `proposals.json` in the service's state folder | Where the proposed fixes are kept (`/var/lib/intrusion-sentinel/proposals.json` on a server). Written only by the web service; the executor reads it |
@@ -2032,6 +2035,39 @@ column order (`ip_start,ip_end,continent,country,stateprov,city,latitude,longitu
 and has not yet been checked against a downloaded file.
 
 ---
+
+---
+
+## Azure (experimental)
+
+`Server:Mode=azure` reads the logs of an application on Azure through the Log Analytics query API. It is a separate service
+(`intrusion-sentinel-azure`, `127.0.0.1:8472`): it has none of the host's tools, no page, no investigations, fixes or
+actions. How to connect it: [Connect Azure](azure.md). The rules are not yet confirmed on a real workspace.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Azure:WorkspaceId` | — | The workspace's id (a GUID). Required |
+| `Azure:Name` | `Azure` | The name in the messages and answers |
+| `Azure:Credential` | `managed-identity` | `managed-identity`; `environment` (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and a certificate or secret); `azure-cli`, only to try it out as the signed-in person |
+| `Azure:ManagedIdentityClientId` | — | Of a user-assigned identity |
+| `Azure:Sources` | all four | `app-insights`, `defender`, `sql-audit`, `waf` |
+| `Azure:ApprovedHosts` | — | Exact names of the hosts the application may call. Required with `app-insights`; a wildcard, port or path stops the start |
+| `Azure:ApprovedDatabases` | — (rule off) | Exact names of the database servers it may use |
+| `Azure:ChangeOperations` | — (rule off) | Words in the names of the API operations that change the configuration |
+| `Azure:ChangesPerHour` | 20 | Above it, all those operations together, `configuration-burst` |
+| `Azure:DefenderSeverities` | `High` | The Defender alerts to report: `High`, `Medium`, `Low`, `Informational` |
+| `Azure:WafBlockedRequests` | 20 | Blocked SQL injection requests from one address in a reading before a signal; one that passes is always a signal |
+| `Azure:SqlKnownUntil` | yesterday | The last moment you trust: database logins seen in the 30 days before it are known. It counts for 30 days |
+| `Azure:IntervalSeconds` | 60 | How often the logs are read (30 to 3600); the SQL audit every 5 minutes |
+| `Azure:SilentMinutes` | 120 | Without new data for this long, `app-insights` and `sql-audit` are reported as silent (at least 30) |
+| `Azure:StatePath` | `cloud-state.json` in the service's state folder | The signals of the last 30 days and what was already said |
+
+`Alerts:Telegram:*` and `Alerts:Language` work as for the host; `Alerts:MaxPerHour` and `Alerts:PageUrl` do not apply. Each rule sends at most one message every 10
+minutes, with up to ten names, and names the same thing at most once a day. `healthy` is false when a source cannot be read, is silent,
+has no recent reading, or in the last day was too big to read completely; `rulesOff` lists the rules that are not running. `GET /api/cloud?hours=24` gives the same answer as the tool, with a `query` key.
+
+`IntrusionSentinel.Server azure check [--env-file <file>]` reads every source once and sends nothing: exit 0 if all answered and
+`app-insights` and `sql-audit` have data, 1 if not, 2 for a wrong command.
 
 ---
 
@@ -2423,6 +2459,7 @@ src/IntrusionSentinel.Core/     pure logic, no I/O
   Sources/      log source interface, simulated source
   Queries/      the answers behind the tools
   Collector/    (experimental) the ingest request and its rules, stored lines, store paths
+  Cloud/        (experimental) the azure mode: the queries, the rules, the state and the messages
 src/IntrusionSentinel.Server/   ASP.NET host: MCP tools, REST face, API key, file source, DB-IP loader,
   Sources/      file log source, host inspector (dpkg/systemd/proc, no privileges)
   Audit/        the audit collector: the same binary started as "… audit" by root
@@ -2430,6 +2467,7 @@ src/IntrusionSentinel.Server/   ASP.NET host: MCP tools, REST face, API key, fil
   Remediation/  the executor: the same binary started as "… remediate" by root through xrc-remediate
   Collector/    (experimental) /ingest, the file and blob stores, a tenant's hosts as sources
   Agent/        (experimental) tails the host's logs and sends the new lines out
+  Cloud/        (experimental) the azure mode: the query API's client, the watch, "… azure check"
   wwwroot/      the monitoring page (static), Leaflet vendored
 tests/                                   parsers, analyzer, geo, the simulated story
 deploy/linux/                            systemd unit, install script, guardians (--with), the monitoring page (dashboard.sh), production settings,
@@ -2452,6 +2490,7 @@ lab/                                     the Docker lab: lab-01's files on top o
 - Managing VPN users from the agent or the page: the customer adds and revokes them with `xrc-vpn` on the server; the
   agent can only propose a revocation. Site-to-site routing beyond the gateway (a route on the office router towards a
   branch network) is the customer's network setup.
+- In the `azure` mode: API Management logs, the web firewall of Front Door, other clouds, and any action on Azure.
 - Windows hosts (Event Log), Apache access logs, nginx in a custom log format.
 
 ## Licence

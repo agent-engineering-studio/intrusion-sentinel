@@ -8,6 +8,7 @@ namespace IntrusionSentinel.Server;
 /// <item><c>collector</c>: receives the lines that agents send (<c>POST /ingest</c>) and answers for every host of a
 /// tenant, the simulated one included if configured. Nothing on the customer's side is open to the internet;</item>
 /// <item><c>agent</c>: runs on the customer's host, reads its logs and sends the new lines to the collector. No web server.</item>
+/// <item><c>azure</c>: (experimental) reads the logs of an application on Azure from its Log Analytics workspace; it reads no host.</item>
 /// </list>
 /// </summary>
 public sealed class ServerOptions
@@ -17,8 +18,9 @@ public sealed class ServerOptions
     public const string Simulated = "simulated";
     public const string Collector = "collector";
     public const string Agent = "agent";
+    public const string Azure = "azure";
 
-    private static readonly string[] Modes = [Logs, Simulated, Collector, Agent];
+    private static readonly string[] Modes = [Logs, Simulated, Collector, Agent, Azure];
 
     public string Mode { get; set; } = Logs;
 
@@ -27,6 +29,8 @@ public sealed class ServerOptions
     public bool IsCollector => Is(Collector);
 
     public bool IsAgent => Is(Agent);
+
+    public bool IsAzure => Is(Azure);
 
     public bool Is(string mode) => string.Equals(Mode, mode, StringComparison.OrdinalIgnoreCase);
 

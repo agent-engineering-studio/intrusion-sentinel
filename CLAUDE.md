@@ -53,7 +53,9 @@ wins over the constitution, a specification or a skill.
   change to who decides what. **Not needed** for a bug fix, documentation, a dependency, or a new pattern in an existing
   detection.
 - **The flow:** `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-analyze`,
-  `/speckit-implement`, `/speckit-converge`. A person starts each step. Here it replaces the design and planning steps of
+  `/speckit-implement`, `/speckit-converge`. Once a person asks for a feature, the agent
+  runs the steps one after the other, without asking to start each one, and corrects the problems that a step finds. It stops only
+  for a decision that belongs to a person. The steps give no permission to commit, push or merge. Here the flow replaces the design and planning steps of
   other plugins such as Superpowers; their testing and debugging skills still apply.
 - **`specs/` is a history.** Do not edit a delivered specification: a changed requirement gets a new directory that links
   to the old one. [docs/reference.md](docs/reference.md) describes the system as it is.

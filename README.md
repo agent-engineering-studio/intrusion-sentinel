@@ -60,6 +60,9 @@ flowchart LR
 
 The installer can add the security programs your server does not have yet.
 
+**Is your application on Azure?** A second, experimental service reads its logs from Azure Monitor and warns you, for example,
+when the application starts calling an AI endpoint you never approved. It only reads: [Connect Azure](docs/azure.md).
+
 ## What it notices
 
 | | Examples |
@@ -69,6 +72,7 @@ The installer can add the security programs your server does not have yet.
 | **Web attacks** | SQL injection, path traversal, Log4Shell, attacks hidden in forms |
 | **Inside the server** | After a login: reading passwords, adding SSH keys, crypto miners, wiped traces, calls to a control server |
 | **Attacks on the AI** | Text in the logs written to trick the AI that reads them (prompt injection); attacks run by AI agents |
+| **On Azure** (experimental) | Hijacked AI endpoints, SQL injection that passed the web firewall, new database logins, serious Defender alerts |
 | **Weak settings** | SSH with passwords, missing protections, open services, outdated packages — each with the fix |
 
 ## Try it on your laptop
@@ -165,6 +169,8 @@ Anthropic for safety review. How AI agents are contained while working on this p
 | [The test lab](docs/lab.md) | Trying real attacks safely on your laptop |
 | [The VPN](docs/vpn.md) | Giving your team a private entrance to the network (optional) |
 | [AI agents](docs/ai-agents.md) | Working on the code and the lab with Claude Code, inside a sandbox, and the Cyber Verification Program |
+| [Connect Azure](docs/azure.md) | Watching the logs of an application on Azure (experimental) |
+| [Attacks on a cloud AI platform](docs/cloud-ai-attacks.md) | Finding, stopping and preventing hijacked AI endpoints in Azure |
 | [Technical reference](docs/reference.md) | Every setting, command and tool, for whoever maintains it |
 
 ## Contributing

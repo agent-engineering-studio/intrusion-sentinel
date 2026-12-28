@@ -24,6 +24,10 @@
     <PackageReference Include="Azure.Storage.Blobs" />
   </ItemGroup>
 
+  <ItemGroup Label="Azure log watch">
+    <PackageReference Include="Azure.Identity" />
+  </ItemGroup>
+
   <ItemGroup Label="Telemetry">
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
