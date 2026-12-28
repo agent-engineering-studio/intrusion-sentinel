@@ -132,8 +132,8 @@ outcome, the new one, and that it improved.
 2. **Given** a guardian that was installed after a run, **When** the earlier run is read again, **Then** its outcome is still
    the one judged at the time.
 3. **Given** a first run of a scenario, **When** the agent reads the report, **Then** it says that there is no earlier run.
-4. **Given** either of the two outcomes is `inconclusive`, **When** they are compared, **Then** the comparison is
-   `not comparable`, except in the case below.
+4. **Given** the latest run is `inconclusive`, or every earlier run is, **When** they are compared, **Then** the comparison is
+   `not comparable`, except in the case below. An `inconclusive` run between two judged ones is skipped.
 5. **Given** an intrusion that succeeded, and a server that now refuses the password login it needs, **When** the scenario is
    repeated, **Then** the test is `inconclusive` because the attack could not take place, and the comparison is `improved`.
 
@@ -169,8 +169,8 @@ gets no data from the record.
   evidence decides, and the disagreement is shown.
 - **The expected posture finding was already open before the run.** It counts only if it also follows from the run's own period.
   If the two cannot be told apart, the test is `inconclusive`, with that reason.
-- **The attack could not take place**, because the server refused the login or the VPN key it needs. The test is `inconclusive`,
-  with that reason. It is not a missed attack.
+- **The attack could not take place**, because the server refused the login or the VPN key it needs, or a ban came before the login.
+  The test is `inconclusive`, with that reason. It is not a missed attack. A test for the wrong passwords shows the ban.
 - **Another attack type was reported, but not the expected one.** The test is missed, and the types reported are listed.
 - **A scenario that nothing should see**, such as a knock on the VPN with an unknown key. It is listed as "nothing to detect",
   gets no outcome, and is left out of the totals. If the toolkit reports something from its source during the run, the entry
@@ -179,7 +179,8 @@ gets no data from the record.
 - **The record is missing, empty, damaged or too large.** The report says so. Readable entries are still judged, bad ones are
   counted and skipped, and the rest of the toolkit keeps working.
 - **An entry has an unknown scenario, an unknown value, extra text, or an address outside the lab's networks.** The entry is
-  rejected and counted, and its text is not repeated in the report.
+  rejected and counted, and its text is not repeated in the report. An entry written for an earlier version of the expectations is not judged, and
+  is counted apart.
 - **The clocks of the attacker and the server differ.** A small tolerance applies; an entry dated in the future is rejected.
 - **The lab's attacker runs a test against an external server.** That run is never recorded.
 
@@ -231,8 +232,8 @@ gets no data from the record.
 - **FR-016**: A `detected-not-blocked` or `missed-guardian-gap` test MUST name the posture finding that explains it, when one was
   open, and the catalogue fix for that finding, when one exists.
 - **FR-017**: A `missed-rule-gap` test MUST NOT be linked to a fix of the server.
-- **FR-018**: Each test MUST be compared with the previous judged run of the same scenario: improved, unchanged, worse, not
-  comparable, or no earlier run. With the same outcome, more attacks seen out of the same number launched is improved, and fewer
+- **FR-018**: Each test MUST be compared with the latest earlier run of the same scenario whose outcome is not `inconclusive`, and
+  MUST show that outcome: improved, unchanged, worse, not comparable, or no earlier run. With the same outcome, more attacks seen out of the same number launched is improved, and fewer
   is worse. A test whose attack took place before and could not take place now, with the service it needs running and its source
   not banned at the start, is improved.
 

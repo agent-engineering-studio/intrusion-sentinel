@@ -156,6 +156,21 @@ The agent is the REST API, called inside the container with the lab key, which i
 At the end, also after a failure, it starts CrowdSec again, rejects what still waits and removes only its own bans. Each run asks
 for 11 actions and an agent may ask for 20 an hour, so run it once an hour.
 
+## The report of the tests
+
+The attacker records every run against `lab-01` in the volume `lab-runs`, which `lab-01` mounts read-only: scenario, addresses, times
+and counts, never a payload, an account or a password. A run against an external server is not recorded. The toolkit on `lab-01`
+judges each run 75 seconds after its end, once, and an agent reads the result with `intrusion_lab_report`
+([how it judges](../docs/reference.md#the-report-of-the-labs-tests)).
+
+What each scenario should cause is in [`attacker/expectations.json`](attacker/expectations.json), which both images copy: change it
+together with a scenario, then rebuild both with `make lab-restart`. Records written with an older file are counted, not judged.
+
+`make lab-check-report` ([tests/smoke/lab-report.sh](../tests/smoke/lab-report.sh)) checks it with the lab running: `ssh-fast` is blocked by
+fail2ban and, repeated at once, proves nothing; `web-exploit` is seen and not blocked, with the fix that would block it; `inside` with
+Falco stopped is a gap of Falco, also after Falco is back; `vpn-wrong-key` leaves nothing to detect; `lab-01` cannot write the record. It
+starts Falco again also after a failure. The ban of the SSH attacker lasts ten minutes: wait that long before the next check.
+
 ## Approved fixes: the demo
 
 lab-01 has the executor (`install.sh --with remediation`, in the server image), so the whole loop runs here: an AI

@@ -14,12 +14,13 @@ other fields.
 | `step` | 1 to 50; 1 for a scenario that does not chain others |
 | `scenario` | an id in the expectations |
 | `at` | UTC, to the second |
-| `expectations` | the SHA-256 of `expectations.json`: both sides must have the same file |
+| `expectations` | the SHA-256 of `expectations.json`: a step with another value is counted apart and not judged |
 | `sources` | addresses in 198.51.100.0/24, 203.0.113.0/24 or 192.0.2.0/24 |
 | `observed` | counts, 0 to 100,000 |
 
 - The attacker writes nothing for a run against an external server.
 - No path, body, user agent, account, password, title or log text, ever.
-- The attacker keeps the latest 200 runs: it writes a new file and renames it.
+- The attacker keeps the latest whole runs, at most 200 runs, 1,800 lines and 900 KiB: it writes a new file and renames it. So the
+  reader's limits never cut a file that the attacker wrote.
 - A failure to write the record is said in the console and does not stop the scenario.
 - The reader takes at most 1 MiB and 2,000 lines, the newest.

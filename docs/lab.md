@@ -44,6 +44,29 @@ Claude: *"What happened in the last hour?"*. To connect Claude to the lab, see
 
 ![The monitoring page after the full night: the counters, the map of the attacks and the attackers, most dangerous first](images/monitoring.jpg)
 
+## Read how the defences did
+
+The attacker writes down what it launched: the scenario, the addresses, the times, how many attacks. The test server reads that
+list and compares it with its own logs. Connect an AI agent to the lab and ask: *"How did the server do in the last tests?"*. For
+each attack it answers with one of these:
+
+| Outcome | What it means | Who acts |
+|---|---|---|
+| `detected-and-blocked` | Seen, and stopped before it succeeded | Nobody |
+| `detected-not-blocked` | Seen, not stopped | The administrator, if a block was expected: often there is a fix to propose |
+| `missed-guardian-gap` | Not seen: a protection was missing, stopped or unreadable | The administrator |
+| `missed-rule-gap` | Not seen, with every protection working | The toolkit's developers |
+| `inconclusive` | The test proves nothing, for example because the address was already banned | Repeat the test |
+
+- **Wait about 75 seconds** after an attack: the logs need that time.
+- **Launch one attack at a time.** Two runs of the same attack together cannot be told apart, and an address banned by the
+  first test makes the next one `inconclusive` until the ban ends (ten minutes for SSH).
+- **To check a change**, run the attack, change the protection, run it again: the report says `improved`, `unchanged` or `worse`.
+- The report is about the test server. It says nothing about yours: for that, ask for its own posture.
+
+`make lab-check-report` checks the report itself in about five minutes. Details:
+[lab/README.md](../lab/README.md#the-report-of-the-tests).
+
 ## Check who can remove a block
 
 An AI agent may remove a block it decided itself, but not one a person decided. With the lab running, this checks it in about

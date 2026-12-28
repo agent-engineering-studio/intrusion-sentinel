@@ -18,6 +18,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Lab isolation (compose file)
         run: lab/isolation-check.sh --static
+      - name: Lab attacker's recorder
+        run: python3 -m unittest discover -s lab/attacker -p 'test_*.py'
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json

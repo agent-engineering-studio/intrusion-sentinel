@@ -12,7 +12,7 @@ RUN apt-get update \
 RUN pip3 install --no-cache-dir --break-system-packages pymetasploit3==1.0.6
 
 WORKDIR /lab
-COPY entrypoint.sh console.py scenarios.py ./
+COPY entrypoint.sh console.py scenarios.py recorder.py expectations.json ./
 COPY static/ static/
 RUN chmod +x entrypoint.sh
 EXPOSE 8090

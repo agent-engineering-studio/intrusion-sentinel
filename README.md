@@ -87,7 +87,7 @@ make lab-up
 
 Open **http://localhost:8090**, press an attack button, and watch the monitoring page notice it. More:
 [The test lab](docs/lab.md). With the lab running, `make lab-check-bans` checks that an AI agent cannot remove a block a
-person decided.
+person decided. In the lab an AI agent can also [read how the defences did](docs/lab.md#read-how-the-defences-did).
 
 **What you need:** Docker Desktop with 8 GB of memory, `make` and `git`.
 

@@ -7,6 +7,11 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- The report of the lab's tests, in the Docker lab only. The attacker records what it launched, and `lab-01` compares it with its
+  own logs: the new read-only tool `intrusion_lab_report` says for each attack whether it was detected and blocked, detected only,
+  missed because a guardian was not working or missed by the toolkit's rules, how many were seen, which finding and fix would close the gap, and
+  whether it went better than the last time. A real server has neither the tool nor the service.
+- `make lab-check-report`: checks the report in the lab.
 - Guide [Attacks on a cloud AI platform](docs/cloud-ai-attacks.md): hijacked AI endpoints, with example queries for Azure, what to do
   and a prevention checklist.
 - **Experimental:** the `azure` mode, a second service that reads the logs of an application on Azure from its Log Analytics
