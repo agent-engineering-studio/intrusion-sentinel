@@ -253,7 +253,7 @@ public sealed class KqlEngineTests : IDisposable
 
     // The Log Analytics API limits TimeGenerated to the query's days, apart from its text: here the engine is asked to do the same.
     private Task<CloudTable> Query(CloudQuery q) =>
-        Query($"set query_datetimescope_column = 'TimeGenerated';\nset query_datetimescope_from = ago({q.Days}d);\n{q.Text}");
+        Query($"set query_datetimescope_column = 'TimeGenerated';\nset query_datetimescope_from = datetime({DateTimeOffset.UtcNow.AddDays(-q.Days).UtcDateTime:yyyy-MM-ddTHH:mm:ssZ});\n{q.Text}");
 
     // The engine's answer in the shape of the Log Analytics API, so that our own reader takes it.
     private async Task<CloudTable> Query(string kql)
