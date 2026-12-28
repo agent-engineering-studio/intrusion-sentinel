@@ -30,3 +30,6 @@ _site/
 # Local audit of the scope guard (.claude/hooks/scope-guard.sh): reviewed, never committed
 .claude/audit/
 .claude/settings.local.json
+
+# Confidential case files: this repository is public, never commit them
+/private/

@@ -104,7 +104,8 @@ not from a guess. The files are in the repository; contributors need to install 
 - **The principles** are in the [constitution](https://github.com/agent-engineering-studio/intrusion-sentinel/blob/main/.specify/memory/constitution.md).
   The scope in [`CLAUDE.md`](https://github.com/agent-engineering-studio/intrusion-sentinel/blob/main/CLAUDE.md) always wins over it.
 - **A bigger change** goes through `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`,
-  `/speckit-analyze`, `/speckit-implement` and `/speckit-converge`. A person starts each step and reads its result.
+  `/speckit-analyze`, `/speckit-implement` and `/speckit-converge`. The agent runs the steps one after the other and stops
+  only for a decision that belongs to a person, who reads the result.
   `CLAUDE.md` says which changes need it; a bug fix does not.
 - **Two skills** cover the repeated jobs: `new-detection` (test first, from a real log line) and `release` (prepares a
   version; a person commits, tags and pushes).
