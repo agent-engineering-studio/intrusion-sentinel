@@ -319,7 +319,9 @@ public sealed class CloudWatchTests : IDisposable
     public async Task The_query_goes_to_one_address_with_the_token_in_the_header()
     {
         var http = new FakeHttp(HttpStatusCode.OK, CloudRulesTests.HostAnswer());
-        await new LogAnalyticsClient(new HttpClient(http), new FakeCredential(), Options()).QueryAsync(AnyQuery, CancellationToken.None);
+        var credential = new FakeCredential();
+        await new LogAnalyticsClient(new HttpClient(http), credential, Options()).QueryAsync(AnyQuery, CancellationToken.None);
+        Assert.Equal([LogAnalyticsClient.Audience + "/.default"], credential.Scopes);
         Assert.Equal(LogAnalyticsClient.BaseAddress + "/v1/workspaces/00000000-0000-0000-0000-000000000001/query", http.Uri);
         Assert.Equal("Bearer secret-token", http.Authorization);
         Assert.Equal("""{"query":"X","timespan":"P3D"}""", http.Body);
@@ -344,6 +346,7 @@ public sealed class CloudWatchTests : IDisposable
         var client = new LogAnalyticsClient(new HttpClient(new FakeHttp(HttpStatusCode.OK, "")), new FakeCredential(fail: true), Options());
         var ex = await Assert.ThrowsAsync<LogAnalyticsException>(() => client.QueryAsync(AnyQuery, CancellationToken.None));
         Assert.DoesNotContain("tenant-detail", ex.ToString());
+        Assert.Contains("AADSTS500011", ex.Message);
     }
 
     [Fact]
@@ -426,8 +429,13 @@ public sealed class CloudWatchTests : IDisposable
 
     private sealed class FakeCredential(bool fail = false) : TokenCredential
     {
-        public override AccessToken GetToken(TokenRequestContext c, CancellationToken ct) =>
-            fail ? throw new AuthenticationFailedException("tenant-detail") : new AccessToken("secret-token", Now.AddHours(1));
+        public string[] Scopes { get; private set; } = [];
+
+        public override AccessToken GetToken(TokenRequestContext c, CancellationToken ct)
+        {
+            Scopes = c.Scopes;
+            return fail ? throw new AuthenticationFailedException("AADSTS500011: not found in tenant-detail") : new AccessToken("secret-token", Now.AddHours(1));
+        }
 
         public override ValueTask<AccessToken> GetTokenAsync(TokenRequestContext c, CancellationToken ct) => ValueTask.FromResult(GetToken(c, ct));
     }

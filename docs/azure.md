@@ -3,9 +3,9 @@
 Intrusion Sentinel can also watch an application that runs on **Azure**: it reads its logs every minute, sends a message
 to your phone when it recognises something serious, and lets Claude ask what happened.
 
-> **Experimental.** The queries and the rules are tested on Microsoft's own query engine with invented data, not yet on a
-> real Azure workspace: see [how it is tested](#how-it-is-tested). Run [`azure check`](#5-check-the-connection) on yours
-> first, and keep the alerts you already have in Azure.
+> **Experimental.** The connection and the reading of Application Insights work on a real Azure workspace. The other three
+> sources are tested only with invented data: see [how it is tested](#how-it-is-tested). Run
+> [`azure check`](#5-check-the-connection) on yours first, and keep the alerts you already have in Azure.
 
 It only **reads**. It cannot change, block or switch off anything in Azure: a person does that.
 
@@ -160,7 +160,7 @@ It reads each source once and sends no message:
 - `EMPTY`: it answers, but there is no data. For `app-insights` and `sql-audit`, go back to step 1. For `defender` and `waf` it
   can be normal, if nothing happened in 30 days: check that their logs are sent to this workspace;
 - `OFF`: rules that are not running, because a source or a list is missing;
-- `FAILED`: it says why. `HTTP 403` is the role of step 3, or a role given a few minutes ago. `Failed to resolve table`
+- `FAILED`: it says why. `no token from Microsoft Entra` is the sign-in: look up the code `AADSTS…` that follows. `HTTP 403` is the role of step 3, or a role given a few minutes ago. `Failed to resolve table`
   means that the source has never sent anything to this workspace.
 
 ## 6. Approve the hosts
@@ -231,10 +231,11 @@ No test needs an Azure account, and none contacts Azure.
 |---|---|---|
 | Microsoft's query parser | Every query, and every example in [Attacks on a cloud AI platform](cloud-ai-attacks.md), is valid for the tables as Microsoft documents them | With all the other tests, on any computer |
 | Microsoft's query engine (the [Kusto emulator](https://learn.microsoft.com/azure/data-explorer/kusto-emulator-overview)) | On invented logs, each query finds the attack and leaves normal traffic alone; a log that arrives two days late is still read; a source that stopped is seen as stopped | On GitHub, at every change to the queries |
-| [`azure check`](#5-check-the-connection) on a real workspace | The permission, the sign-in, the real columns and delays | **By you: not done yet** |
+| [`azure check`](#5-check-the-connection) on a real workspace | The permission, the sign-in, the real columns and delays | By a person. Done once, in December 2026, for `app-insights` with the sign-in of Azure CLI. **Not yet** for the other sources, nor with a machine's identity |
 
-The first step found two mistakes that hand-written answers had hidden: a reserved word used as a column name, and a sort
-that the language does not allow. The engine refuses both, so the queries would have failed on Azure.
+Each step found what the one before could not. The parser found a reserved word used as a column name, and a sort that the
+language does not allow. The real workspace found that the sign-in asked for a permission under a name that not every
+Microsoft Entra tenant knows. All three are fixed.
 
 **Why not LocalStack?** [LocalStack for Azure](https://docs.localstack.cloud/azure/developer-tools/kusto-query-language/)
 also answers queries, but in December 2026 it does not support `ingestion_time()`. Our queries need it, so as not to miss a
