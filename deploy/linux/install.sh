@@ -388,6 +388,9 @@ unset TG_TOKEN
 
 install -m 0644 "$HERE/$SERVICE.service" "$UNIT"
 managed_record "$UNIT"
+# The azure mode (experimental, docs/azure.md): a second service, installed switched off. Only a person enables it.
+install -m 0644 "$HERE/$SERVICE-azure.service" "/etc/systemd/system/$SERVICE-azure.service"
+managed_record "/etc/systemd/system/$SERVICE-azure.service"
 if [[ $START -eq 1 ]]; then
   guardians_start "${WITH[@]}"
   actions_start
@@ -396,6 +399,13 @@ if [[ $START -eq 1 ]]; then
   systemctl enable "$SERVICE" >/dev/null 2>&1
   # restart, not start: on a second run the new program and unit must take over.
   systemctl restart "$SERVICE"
+  # Only if it is running: it takes the new program too. A failure is said and does not stop the installation.
+  if systemctl is-active --quiet "$SERVICE-azure"; then
+    systemctl restart "$SERVICE-azure" || true
+    for i in $(seq 1 20); do curl -fsS -o /dev/null http://127.0.0.1:8472/healthz 2>/dev/null && break; sleep 1; done
+    curl -fsS -o /dev/null http://127.0.0.1:8472/healthz 2>/dev/null \
+      || echo "WARNING: the azure service does not answer, Azure is not being watched: journalctl -u $SERVICE-azure -n 50" >&2
+  fi
   # The address the service listens on, from the settings in use (a customer may have changed it).
   URL="$(grep -o '"Urls": *"[^"]*"' "$APP_DIR/appsettings.Production.json" | sed 's/.*"\(http[^"]*\)"$/\1/')"
   URL="${URL:-http://127.0.0.1:8470}"

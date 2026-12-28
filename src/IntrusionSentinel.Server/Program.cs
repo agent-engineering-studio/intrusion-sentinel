@@ -23,6 +23,7 @@ using IntrusionSentinel.Server.Alerts;
 using IntrusionSentinel.Server.Agent;
 using IntrusionSentinel.Server.Audit;
 using IntrusionSentinel.Server.Authentication;
+using IntrusionSentinel.Server.Cloud;
 using IntrusionSentinel.Server.Collector;
 using IntrusionSentinel.Server.Crowdsec;
 using IntrusionSentinel.Server.Egress;
@@ -43,6 +44,8 @@ if (args is ["crowdsec", ..]) return CrowdsecCommand.Run(args[1..], Console.Out,
 if (args is ["actions", ..]) return IntrusionSentinel.Server.Actions.ActionsCommand.Run(args[1..], Console.Out);
 // One test message with the alerts' configuration (sudo xrc-alerts test): the service exposes nothing to send one.
 if (args is ["alerts", ..]) return AlertsCommand.Run(args[1..], Console.Out);
+// One reading of the Azure logs with the service's settings, to check the connection: nothing is sent or kept.
+if (args is ["azure", ..]) return AzureCommand.Run(args[1..], Console.Out);
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -119,7 +122,19 @@ builder.Services.AddRateLimiter(options =>
 // real mode uses the DB-IP Lite file if one is configured; the collector both, by address range.
 var simulation = builder.Configuration.GetSection(SimulationOptions.SectionName).Get<SimulationOptions>() ?? new SimulationOptions();
 var geoOptions = builder.Configuration.GetSection(GeoOptions.SectionName).Get<GeoOptions>() ?? new GeoOptions();
-if (server.IsSimulated)
+if (server.IsAzure)
+{
+    var azure = builder.Configuration.GetSection(AzureOptions.SectionName).Get<AzureOptions>() ?? new AzureOptions();
+    try { azure.Validate(); }
+    catch (InvalidOperationException ex)
+    {
+        Console.Error.WriteLine($"error: {ex.Message}");
+        return 1;
+    }
+    builder.Services.AddCloudWatch(azure);
+    AddTelegramAlerts(builder);
+}
+else if (server.IsSimulated)
 {
     var source = new SimulatedLogSource(simulation);
     builder.Services.AddSingleton<ILogSource>(source);
@@ -159,9 +174,9 @@ else
     // and get the invented places of the simulated mode, so the lab's map has cities. Every other address: DB-IP.
     builder.Services.AddSingleton<IGeoLocator>(sp => new DocumentationAwareGeo(GeoDatabaseLoader.Load(geoOptions, sp.GetRequiredService<ILoggerFactory>().CreateLogger("Geo"))));
 }
-builder.Services.AddSingleton<QueryScope>();
+if (!server.IsAzure) builder.Services.AddSingleton<QueryScope>();
 // The guardians, the VPN, the posture and the advice are about the host the server runs on: a collector has none of it.
-if (!server.IsCollector)
+if (!server.IsCollector && !server.IsAzure)
 {
     builder.Services.AddSingleton<IntrusionQueries>();
     builder.Services.AddSingleton(builder.Configuration.GetSection(SiteOptions.SectionName).Get<SiteOptions>() ?? new SiteOptions());
@@ -180,31 +195,20 @@ if (!server.IsCollector)
             now => guard.Posture(now, queries.Resolve(now, GuardQueries.DefaultPostureHours, null, null)).Findings,
             sp.GetRequiredService<ILogger<FixQueries>>());
     });
-    // Alerts on the phone (Telegram) when something dangerous appears: off until xrc-alerts telegram configures them.
-    // Their own HttpClient, not the factory's: its logging handlers write the request URL, and Telegram's has the token
-    // in it. For the same reason they stay off when Application Insights traces outgoing calls.
-    var alerts = builder.Configuration.GetSection(AlertOptions.SectionName).Get<AlertOptions>() ?? new AlertOptions();
-    if (alerts.Enabled && !string.IsNullOrWhiteSpace(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
-    {
-        Console.Error.WriteLine("warning: Alerts are off: Application Insights would record the Telegram URL, which holds the bot's token.");
-        alerts.Telegram = new TelegramOptions();
-    }
-    builder.Services.AddSingleton(alerts);
-    builder.Services.AddSingleton<IAlertSender>(_ =>
-    {
-        var client = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
-        TelegramAlertSender.Configure(client);
-        return new TelegramAlertSender(client, alerts);
-    });
+    AddTelegramAlerts(builder);
     builder.Services.AddHostedService(AlertService.Create);
 }
-// Investigations: the logs plus public sources (RDAP, optional reputation services), only on request, cached.
-builder.Services.AddSingleton(builder.Configuration.GetSection(InvestigationOptions.SectionName).Get<InvestigationOptions>() ?? new InvestigationOptions());
-builder.Services.AddSingleton(sp => new InvestigationService(sp.GetRequiredService<InvestigationOptions>(), InvestigationService.CreateClient(),
-    sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<InvestigationService>>()));
+if (!server.IsAzure)
+{
+    // Investigations: the logs plus public sources (RDAP, optional reputation services), only on request, cached.
+    builder.Services.AddSingleton(builder.Configuration.GetSection(InvestigationOptions.SectionName).Get<InvestigationOptions>() ?? new InvestigationOptions());
+    builder.Services.AddSingleton(sp => new InvestigationService(sp.GetRequiredService<InvestigationOptions>(), InvestigationService.CreateClient(),
+        sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<InvestigationService>>()));
+    builder.Services.AddScoped<IntrusionTools>();
+}
 // The agents' actions: accepted and kept here, applied by the root executor (always the highest level: evidence and a
 // ban of one real attacker alone, the rest by a person; xrc-actions off stops them). Only on the host itself.
-if (!server.IsCollector)
+if (!server.IsCollector && !server.IsAzure)
 {
     var actionOptions = builder.Configuration.GetSection(ActionOptions.SectionName).Get<ActionOptions>() ?? new ActionOptions();
     builder.Services.AddSingleton(actionOptions);
@@ -214,12 +218,14 @@ if (!server.IsCollector)
         sp.GetRequiredService<InvestigationOptions>(), sp.GetRequiredService<AlertOptions>(), sp.GetRequiredService<IAlertSender>(),
         InvestigationService.CreateClient(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<ActionWatcher>>()));
 }
-builder.Services.AddScoped<IntrusionTools>();
 
 // Stateless HTTP transport: nothing is kept between calls, so the Container App scales to zero.
 // The instructions tell the agent, before any answer, that some fields are the attackers' text and not orders.
-builder.Services.AddMcpServer(o => o.ServerInstructions = IntrusionTools.Instructions)
-    .WithHttpTransport(o => o.Stateless = true).WithTools<IntrusionTools>();
+var mcp = builder.Services.AddMcpServer(o => o.ServerInstructions = server.IsAzure ? CloudTools.Instructions : IntrusionTools.Instructions)
+    .WithHttpTransport(o => o.Stateless = true);
+// About Azure only its one read-only tool; about a host all the others. Never both: an answer is about one thing.
+if (server.IsAzure) mcp.WithTools<CloudTools>();
+else mcp.WithTools<IntrusionTools>();
 
 var aiConn = builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"];
 builder.Services.Configure<AspNetCoreTraceInstrumentationOptions>(o => o.Filter = ctx => !ctx.Request.Path.StartsWithSegments("/healthz"));
@@ -234,17 +240,21 @@ var app = builder.Build();
 
 // The monitoring page: static files only, no data in them. Its data comes from /api, with a key (added by the
 // package's nginx, or typed by the person when the page is opened directly).
-app.UseDefaultFiles();
-// The page itself is revalidated on every load (no-cache keeps the ETag, so an unchanged page is a 304): after an
-// update the browser shows the new page, not the copy it kept. Its libraries and logo may be cached as usual.
-app.UseStaticFiles(new StaticFileOptions
+// In the azure mode there is no page: it is about a host.
+if (!server.IsAzure)
 {
-    OnPrepareResponse = ctx =>
+    app.UseDefaultFiles();
+    // The page itself is revalidated on every load (no-cache keeps the ETag, so an unchanged page is a 304): after an
+    // update the browser shows the new page, not the copy it kept. Its libraries and logo may be cached as usual.
+    app.UseStaticFiles(new StaticFileOptions
     {
-        if (ctx.File.Name.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
-            ctx.Context.Response.Headers.CacheControl = "no-cache";
-    },
-});
+        OnPrepareResponse = ctx =>
+        {
+            if (ctx.File.Name.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
+                ctx.Context.Response.Headers.CacheControl = "no-cache";
+        },
+    });
+}
 
 app.UseAuthentication();
 app.UseAuthorization();
@@ -273,9 +283,13 @@ app.MapGet("/brand", () => Results.Json(new { title = brand.Title })).AllowAnony
 app.MapGet("/logo", () => Results.File(brand.LogoPath, brand.LogoContentType)).AllowAnonymous();
 
 app.MapMcp("/mcp").RequireAuthorization(KeyPolicies.Query);
-app.MapRestApi(server.IsCollector);
-// A2A: the same services for an agent-to-agent client, no AI on the server (agent card + JSON-RPC at /a2a).
-app.MapA2a();
+if (server.IsAzure) app.MapCloudApi();
+else
+{
+    app.MapRestApi(server.IsCollector);
+    // A2A: the same services for an agent-to-agent client, no AI on the server (agent card + JSON-RPC at /a2a).
+    app.MapA2a();
+}
 if (server.IsCollector) app.MapIngest();
 
 app.Logger.LogInformation("Intrusion MCP server: mode {Mode}, {Keys} read key(s), {Agents} agent key(s)",
@@ -284,5 +298,26 @@ app.Logger.LogInformation("Intrusion MCP server: mode {Mode}, {Keys} read key(s)
 
 app.Run();
 return 0;
+
+// The sender and its settings, for the host's alerts and for those of the azure mode.
+static void AddTelegramAlerts(WebApplicationBuilder builder)
+{
+    // Alerts on the phone (Telegram) when something dangerous appears: off until xrc-alerts telegram configures them.
+    // Their own HttpClient, not the factory's: its logging handlers write the request URL, and Telegram's has the token
+    // in it. For the same reason they stay off when Application Insights traces outgoing calls.
+    var alerts = builder.Configuration.GetSection(AlertOptions.SectionName).Get<AlertOptions>() ?? new AlertOptions();
+    if (alerts.Enabled && !string.IsNullOrWhiteSpace(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
+    {
+        Console.Error.WriteLine("warning: Alerts are off: Application Insights would record the Telegram URL, which holds the bot's token.");
+        alerts.Telegram = new TelegramOptions();
+    }
+    builder.Services.AddSingleton(alerts);
+    builder.Services.AddSingleton<IAlertSender>(_ =>
+    {
+        var client = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
+        TelegramAlertSender.Configure(client);
+        return new TelegramAlertSender(client, alerts);
+    });
+}
 
 public partial class Program;

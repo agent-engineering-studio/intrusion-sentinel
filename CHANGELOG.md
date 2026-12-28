@@ -6,6 +6,17 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Guide [Attacks on a cloud AI platform](docs/cloud-ai-attacks.md): hijacked AI endpoints, with example queries for Azure, what to do
+  and a prevention checklist.
+- **Experimental:** the `azure` mode, a second service that reads the logs of an application on Azure from its Log Analytics
+  workspace every minute and sends the alerts to Telegram: calls to hosts nobody approved, to internal addresses or without
+  encryption, unapproved databases, too many configuration changes, new database logins, serious Defender alerts, SQL
+  injection seen by the web firewall, and sources that cannot be read or fell silent. It only reads. One MCP tool,
+  `intrusion_cloud_alerts`, `GET /api/cloud`, and `azure check` to test the connection. Not yet confirmed on a real
+  workspace. Guide: [Connect Azure](docs/azure.md).
+- `install.sh` also installs `intrusion-sentinel-azure.service`, switched off.
+
 ## [0.10.0] - 2026-12-27
 
 ### Changed

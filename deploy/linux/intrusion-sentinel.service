@@ -46,6 +46,8 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 RestrictSUIDSGID=true
 LockPersonality=true
 ReadOnlyPaths=/var/log
+# The azure service's key and certificate (docs/azure.md), if there is one.
+InaccessiblePaths=-/etc/intrusion-sentinel/azure.env -/etc/intrusion-sentinel/azure.pem
 CapabilityBoundingSet=
 
 [Install]
