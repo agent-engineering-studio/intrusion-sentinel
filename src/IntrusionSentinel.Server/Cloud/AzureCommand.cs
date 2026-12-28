@@ -52,7 +52,7 @@ public static class AzureCommand
             }
             try
             {
-                var last = (await logs.QueryAsync(CloudQueries.Freshness(source), CancellationToken.None)).Rows.FirstOrDefault()?.Time("last");
+                var last = (await logs.QueryAsync(CloudQueries.Freshness(source), CancellationToken.None)).Rows.FirstOrDefault()?.Time("lastSeen");
                 var always = CloudSources.AlwaysHasData(source);
                 output.WriteLine(last is { } at ? $"ok      {source}: the latest data arrived {(int)(now - at).TotalMinutes} minutes ago"
                     : always ? $"EMPTY   {source}: no data in the last day. Is it sent to this workspace?"

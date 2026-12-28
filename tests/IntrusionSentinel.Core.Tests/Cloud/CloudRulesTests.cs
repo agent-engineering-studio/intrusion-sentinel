@@ -18,7 +18,7 @@ public class CloudRulesTests
         JsonSerializer.Serialize(new { tables = new[] { new { name = "PrimaryResult", columns = columns.Select(c => new { name = c, type = "string" }), rows } } });
 
     internal static string HostAnswer(params (string Host, string Scheme)[] hosts) =>
-        Answer(["host", "scheme", "port", "calls", "failed", "first", "last"],
+        Answer(["host", "scheme", "port", "calls", "failed", "firstSeen", "lastSeen"],
             hosts.Select(h => new object?[] { h.Host, h.Scheme, "443", 3, 0, "2026-12-28T11:00:00Z", "2026-12-28T11:30:00Z" }).ToArray());
 
     private static IReadOnlyList<CloudSignal> Hosts(params (string, string)[] hosts) => CloudRules.Read(CloudQueries.Hosts, CloudTable.Parse(HostAnswer(hosts)), Policy, Now);
@@ -82,16 +82,16 @@ public class CloudRulesTests
     [Fact]
     public void Databases_changes_and_defender()
     {
-        var db = CloudRules.Read(CloudQueries.Databases, CloudTable.Parse(Answer(["server", "calls", "first", "last"],
+        var db = CloudRules.Read(CloudQueries.Databases, CloudTable.Parse(Answer(["server", "calls", "firstSeen", "lastSeen"],
             ["db.database.windows.net", 9, "2026-12-28T11:00:00Z", "2026-12-28T11:00:00Z"], ["203.0.113.9", 1, "2026-12-28T11:00:00Z", "2026-12-28T11:00:00Z"])), Policy, Now);
         Assert.Equal((CloudRules.UnapprovedDatabase, "203.0.113.9"), (Assert.Single(db).Rule, db[0].Subject));
 
-        var burst = Assert.Single(CloudRules.Read(CloudQueries.Changes, CloudTable.Parse(Answer(["name", "calls", "failed", "first", "last"],
+        var burst = Assert.Single(CloudRules.Read(CloudQueries.Changes, CloudTable.Parse(Answer(["name", "calls", "failed", "firstSeen", "lastSeen"],
             ["SaveEndpoint", 151, 2, "2026-12-28T11:00:00Z", "2026-12-28T11:20:00Z"])), Policy, Now));
         Assert.Equal((CloudRules.ConfigurationBurst, 151L, "2"), (burst.Rule, burst.Count, burst.Details["failed"]));
 
         // Two alerts with one name are two signals.
-        var alerts = CloudRules.Read(CloudQueries.Defender, CloudTable.Parse(Answer(["id", "name", "severity", "entity", "product", "first", "last"],
+        var alerts = CloudRules.Read(CloudQueries.Defender, CloudTable.Parse(Answer(["id", "name", "severity", "entity", "product", "firstSeen", "lastSeen"],
             ["id-1", "Potential SQL injection", "High", "db-1", "Defender", "2026-12-28T11:00:00Z", "2026-12-28T11:00:00Z"],
             ["id-2", "Potential SQL injection", "High", "db-2", "Defender", null, "2026-12-28T11:00:00Z"])), Policy, Now);
         Assert.Equal(["defender-alert|id-1", "defender-alert|id-2"], alerts.Select(a => a.Key));
@@ -101,7 +101,7 @@ public class CloudRulesTests
     [Fact]
     public void A_sql_login_is_a_signal_by_account_and_address()
     {
-        var s = CloudRules.Read(CloudQueries.SqlLogins, CloudTable.Parse(Answer(["server", "login", "ip", "program", "programs", "calls", "first", "last"],
+        var s = CloudRules.Read(CloudQueries.SqlLogins, CloudTable.Parse(Answer(["server", "login", "ip", "program", "programs", "calls", "firstSeen", "lastSeen"],
             ["sql-1", "admin", "203.0.113.9", "python", 2, 4, "2026-12-28T11:00:00Z", "2026-12-28T11:00:00Z"],
             ["sql-1", "admin", "203.0.113.10", "python", 1, 1, "2026-12-28T11:00:00Z", "2026-12-28T11:00:00Z"])), Policy, Now);
         Assert.Equal(2, s.Count);
@@ -111,7 +111,7 @@ public class CloudRulesTests
     [Fact]
     public void Sql_injection_that_passed_the_firewall_is_critical_and_apart_from_the_blocked_one()
     {
-        CloudSignal Waf(int passed, int refused) => Assert.Single(CloudRules.Read(CloudQueries.Waf, CloudTable.Parse(Answer(["ip", "site", "passed", "refused", "first", "last"],
+        CloudSignal Waf(int passed, int refused) => Assert.Single(CloudRules.Read(CloudQueries.Waf, CloudTable.Parse(Answer(["ip", "site", "passed", "refused", "firstSeen", "lastSeen"],
             ["203.0.113.147", "api.example.com", passed, refused, "2026-12-28T11:00:00Z", "2026-12-28T11:00:00Z"])), Policy, Now));
         Assert.Equal(("Critical", "waf-sql-injection|203.0.113.147|api.example.com|passed"), (Waf(1, 0).Severity, Waf(1, 0).Key));
         Assert.Equal(("Medium", "waf-sql-injection|203.0.113.147|api.example.com|blocked"), (Waf(0, 25).Severity, Waf(0, 25).Key));
@@ -156,7 +156,7 @@ public class CloudRulesTests
         Assert.All(all, q =>
         {
             Assert.Contains("ingestion_time() > ago(75m)", q.Text);
-            Assert.True(q.Id == CloudQueries.Changes || q.Text.Contains("top 200", StringComparison.Ordinal));
+            Assert.True(q.Id == CloudQueries.Changes || q.Text.Contains("top 200 by", StringComparison.Ordinal) || q.Text.EndsWith("| take 200", StringComparison.Ordinal));
         });
     }
 

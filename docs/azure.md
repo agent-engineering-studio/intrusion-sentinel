@@ -3,8 +3,9 @@
 Intrusion Sentinel can also watch an application that runs on **Azure**: it reads its logs every minute, sends a message
 to your phone when it recognises something serious, and lets Claude ask what happened.
 
-> **Experimental.** The rules are tested with sample data, not yet on a real Azure workspace. Run
-> [`azure check`](#5-check-the-connection) on yours first, and keep the alerts you already have in Azure.
+> **Experimental.** The queries and the rules are tested on Microsoft's own query engine with invented data, not yet on a
+> real Azure workspace: see [how it is tested](#how-it-is-tested). Run [`azure check`](#5-check-the-connection) on yours
+> first, and keep the alerts you already have in Azure.
 
 It only **reads**. It cannot change, block or switch off anything in Azure: a person does that.
 
@@ -221,6 +222,36 @@ servers may be what the attacker changes.
 
 Do not open or test the host in the message: it may be the attacker's. What to do, in order:
 [When it happens](cloud-ai-attacks.md#when-it-happens).
+
+## How it is tested
+
+No test needs an Azure account, and none contacts Azure.
+
+| Step | What it proves | Where it runs |
+|---|---|---|
+| Microsoft's query parser | Every query, and every example in [Attacks on a cloud AI platform](cloud-ai-attacks.md), is valid for the tables as Microsoft documents them | With all the other tests, on any computer |
+| Microsoft's query engine (the [Kusto emulator](https://learn.microsoft.com/azure/data-explorer/kusto-emulator-overview)) | On invented logs, each query finds the attack and leaves normal traffic alone; a log that arrives two days late is still read; a source that stopped is seen as stopped | On GitHub, at every change to the queries |
+| [`azure check`](#5-check-the-connection) on a real workspace | The permission, the sign-in, the real columns and delays | **By you: not done yet** |
+
+The first step found two mistakes that hand-written answers had hidden: a reserved word used as a column name, and a sort
+that the language does not allow. The engine refuses both, so the queries would have failed on Azure.
+
+**Why not LocalStack?** [LocalStack for Azure](https://docs.localstack.cloud/azure/developer-tools/kusto-query-language/)
+also answers queries, but in December 2026 it does not support `ingestion_time()`. Our queries need it, so as not to miss a
+log that arrives late.
+
+To run the engine yourself you need Docker on an Intel or AMD computer: it does not run on ARM, such as Apple silicon. By
+starting it you accept [Microsoft's licence](https://aka.ms/adx.emulator.license):
+
+```bash
+docker run --rm -d --name kusto -e ACCEPT_EULA=Y -m 4G -p 127.0.0.1:8080:8080 \
+  mcr.microsoft.com/azuredataexplorer/kustainer-linux:latest
+# wait about half a minute, then:
+KUSTO_EMULATOR=http://127.0.0.1:8080 dotnet test tests/IntrusionSentinel.Core.Tests --filter Category=KqlEngine
+docker stop kusto
+```
+
+The tests delete and create their tables: never point `KUSTO_EMULATOR` at a database you use.
 
 ## Sources
 
