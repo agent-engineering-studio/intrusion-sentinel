@@ -2043,7 +2043,7 @@ and has not yet been checked against a downloaded file.
 `Server:Mode=azure` reads the logs of an application on Azure through the Log Analytics query API. It is a separate service
 (`intrusion-sentinel-azure`, `127.0.0.1:8472`): it has none of the host's tools, no page, no investigations, fixes or
 actions. How to connect it: [Connect Azure](azure.md). The queries run in the tests on Microsoft's Kusto emulator (workflow
-`Azure queries`), but are not yet confirmed on a real workspace: [how it is tested](azure.md#how-it-is-tested).
+`Azure queries`), and `app-insights` has been read from a real workspace; the other sources not yet: [how it is tested](azure.md#how-it-is-tested).
 
 | Setting | Default | Meaning |
 |---|---|---|

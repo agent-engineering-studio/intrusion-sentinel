@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Azure.Core;
 using Azure.Identity;
 using IntrusionSentinel.Core.Cloud;
@@ -23,7 +24,10 @@ public interface ILogAnalytics
 public sealed class LogAnalyticsClient(HttpClient http, TokenCredential credential, AzureOptions options) : ILogAnalytics
 {
     public const string BaseAddress = "https://api.loganalytics.azure.com";
-    private static readonly string[] Scopes = [BaseAddress + "/.default"];
+
+    /// <summary>Whom the token is for: the same API by its older name. A tenant may not know the new one (AADSTS500011).</summary>
+    public const string Audience = "https://api.loganalytics.io";
+    private static readonly string[] Scopes = [Audience + "/.default"];
     private const int ServerSeconds = 60;
 
     public static HttpClient CreateHttp() => new(new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
@@ -46,8 +50,12 @@ public sealed class LogAnalyticsClient(HttpClient http, TokenCredential credenti
     {
         AccessToken token;
         try { token = await credential.GetTokenAsync(new TokenRequestContext(Scopes), ct); }
-        // The library's message can hold tenant ids and addresses: only its kind is said.
-        catch (AuthenticationFailedException ex) { throw new LogAnalyticsException($"no token from Microsoft Entra ({options.Credential}, {ex.GetType().Name})"); }
+        // The library's message can hold tenant ids and addresses: only its kind and Entra's error code are said.
+        catch (AuthenticationFailedException ex)
+        {
+            var code = Regex.Match(ex.Message, @"\bAADSTS[0-9]{1,10}\b").Value;
+            throw new LogAnalyticsException($"no token from Microsoft Entra ({options.Credential}, {(code.Length > 0 ? code : ex.GetType().Name)})");
+        }
 
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{BaseAddress}/v1/workspaces/{Guid.Parse(options.WorkspaceId!):D}/query")
         {

@@ -62,7 +62,7 @@ The installer can add the security programs your server does not have yet.
 
 **Is your application on Azure?** A second, experimental service reads its logs from Azure Monitor and warns you, for example,
 when the application starts calling an AI endpoint you never approved. It only reads: [Connect Azure](docs/azure.md).
-Its queries are tested on Microsoft's own query engine, not yet on a real workspace:
+It has read Application Insights from a real workspace; its other sources are tested only with invented logs:
 [how it is tested](docs/azure.md#how-it-is-tested).
 
 ## What it notices
