@@ -56,7 +56,7 @@ public sealed class AzureSetupCommandTests : IDisposable
     [InlineData("https://a.example.org")]
     [InlineData("a.example.org:443")]
     [InlineData("a.example.org/path")]
-    [InlineData("203.0.113.7")]
+    [InlineData("203.0.113.7:8080")]
     [InlineData("a.example.org\nAzure__WorkspaceId=evil")]
     public void A_host_that_is_not_an_exact_name_is_refused_and_nothing_is_written(string host)
     {
@@ -215,15 +215,56 @@ public sealed class AzureSetupCommandTests : IDisposable
         var first = new StringWriter();
         var last = new StringWriter();
 
+        var pages = (45 + AzureSetupCommand.PageSize - 1) / AzureSetupCommand.PageSize;
         await AzureSetupCommand.ProposeAsync(options, logs, [], 1, first, new FixedClock(Now));
-        await AzureSetupCommand.ProposeAsync(options, logs, [], 3, last, new FixedClock(Now));
+        await AzureSetupCommand.ProposeAsync(options, logs, [], pages, last, new FixedClock(Now));
 
-        Assert.StartsWith("page 1/3 total 45\n", first.ToString());
+        Assert.StartsWith($"page 1/{pages} total 45\n", first.ToString());
         Assert.Equal(1 + AzureSetupCommand.PageSize, first.ToString().TrimEnd('\n').Split('\n').Length);
-        Assert.StartsWith("page 3/3 total 45\n", last.ToString());
-        Assert.Equal(1 + 5, last.ToString().TrimEnd('\n').Split('\n').Length);
-        // What Azure returns of a command on a machine is cut to its last 4 KB: a page must fit.
-        Assert.True(first.ToString().Length < 4000);
+        Assert.StartsWith($"page {pages}/{pages} total 45\n", last.ToString());
+        Assert.Equal(1 + 45 - (pages - 1) * AzureSetupCommand.PageSize, last.ToString().TrimEnd('\n').Split('\n').Length);
+    }
+
+    [Fact]
+    public async Task A_page_fits_what_azure_returns_also_with_the_longest_names()
+    {
+        // What Azure returns of a command on a machine is cut to its last 4 KB: a page cut at its start loses its first
+        // line, and with it the count of the pages.
+        var options = AzureCommand.Read([$"Azure__WorkspaceId={Workspace}"]);
+        var longest = new string('a', 60) + "." + new string('b', 60) + "." + new string('c', 60) + ".azurewebsites.net";
+        var hosts = Enumerable.Range(1, AzureSetupCommand.PageSize).Select(i => ($"h{i:00}-{longest}", "https")).ToArray();
+        var logs = new FakeLogs { Hosts = CloudRulesTests.HostAnswer(hosts) };
+        var inventory = hosts.Select(h => new ResourceHost(h.Item1, new string('r', 200), new string('t', 200), new string('g', 200), new string('s', 200), Now)).ToArray();
+        var page = new StringWriter();
+
+        await AzureSetupCommand.ProposeAsync(options, logs, inventory, 1, page, new FixedClock(Now));
+
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(page.ToString()) < 4096, $"{System.Text.Encoding.UTF8.GetByteCount(page.ToString())} bytes");
+    }
+
+    [Fact]
+    public void An_address_in_numbers_can_be_approved_exactly_as_the_service_itself_allows()
+    {
+        Init("--workspace", Workspace, "--name", "Shop", "--key-hash", Hash);
+
+        Assert.Equal(0, Hosts("", "add", "a.example.org", "203.0.113.7").Code);
+        Assert.Equal((0, "a.example.org\n203.0.113.7\n"), Hosts("", "list"));
+        // And a later change still works with it in the list.
+        Assert.Equal(0, Hosts("b.example.org\n", "add").Code);
+        Assert.Equal((0, "a.example.org\n203.0.113.7\nb.example.org\n"), Hosts("", "list"));
+    }
+
+    [Fact]
+    public void A_line_of_an_approved_host_written_by_hand_in_another_way_is_seen_and_replaced()
+    {
+        Init("--workspace", Workspace, "--name", "Shop", "--key-hash", Hash);
+        File.AppendAllLines(Env, ["azure__approvedhosts__5=lower.example.org", "Azure__ApprovedHosts__9 = spaced.example.org"]);
+
+        // The service reads both lines: so the list shows both, and a new list leaves neither behind.
+        Assert.Equal((0, "lower.example.org\nspaced.example.org\n"), Hosts("", "list"));
+        Assert.Equal(0, Hosts("only.example.org\n", "set").Code);
+        Assert.Equal(["only.example.org"], AzureCommand.Read(File.ReadAllLines(Env)).ApprovedHosts);
+        Assert.DoesNotContain(File.ReadAllLines(Env), l => l.Contains("lower.example.org", StringComparison.Ordinal) || l.Contains("spaced.example.org", StringComparison.Ordinal));
     }
 
     private sealed class FakeLogs : ILogAnalytics

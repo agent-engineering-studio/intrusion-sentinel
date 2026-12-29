@@ -20,12 +20,12 @@ namespace IntrusionSentinel.Server.Cloud;
 /// </summary>
 public static class AzureSetupCommand
 {
-    /// <summary>How many hosts one page of a proposal carries: about 3 KB.</summary>
-    public const int PageSize = 20;
+    /// <summary>How many hosts one page of a proposal carries: under 4 KB also with the longest names.</summary>
+    public const int PageSize = 12;
 
     private const string Usage =
         "usage: azure init --workspace <id> --name <text> --key-hash <sha256> [--client-id <id>] [--instance <name>]\n" +
-        "       azure hosts list|add <host>...|remove <host>...|set [--instance <name>]\n" +
+        "       azure hosts list|add [<host>...]|remove <host>...|set [--instance <name>]   (add without a host, and set, read them on the input)\n" +
         "       azure hosts propose --inventory <file> [--page <n>] [--instance <name>]";
 
     public static int Init(string[] args, TextWriter output, string directory = AzureEnvFile.DefaultDirectory)
@@ -92,6 +92,9 @@ public static class AzureSetupCommand
                     return 0;
                 case "add" when names.Count > 0:
                     return Save(path, lines, current.Concat(names), current.Count, output);
+                // No name given: the hosts to add come on the input, one a line. What is approved already stays.
+                case "add":
+                    return Save(path, lines, current.Concat(Given(input)), current.Count, output);
                 case "remove" when names.Count > 0:
                 {
                     var gone = names.Select(HostProposal.Normalize).ToHashSet(StringComparer.Ordinal);
@@ -99,9 +102,7 @@ public static class AzureSetupCommand
                 }
                 case "set" when names.Count == 0:
                 {
-                    var given = new List<string>();
-                    while (input.ReadLine() is { } line) if (!string.IsNullOrWhiteSpace(line)) given.Add(line.Trim());
-                    return Save(path, lines, given, current.Count, output);
+                    return Save(path, lines, Given(input), current.Count, output);
                 }
                 case "propose" when names.Count == 0 && o.TryGetValue("--inventory", out var inventory):
                 {
@@ -120,6 +121,13 @@ public static class AzureSetupCommand
         catch (InvalidOperationException ex) { output.WriteLine(ex.Message); return 1; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { output.WriteLine($"a file cannot be read or written ({ex.GetType().Name})"); return 1; }
         catch (Exception ex) when (ex is LogAnalyticsException or CloudAnswerException) { output.WriteLine($"the workspace did not answer: {ex.Message}"); return 1; }
+    }
+
+    private static List<string> Given(TextReader input)
+    {
+        var given = new List<string>();
+        while (input.ReadLine() is { } line) if (!string.IsNullOrWhiteSpace(line)) given.Add(line.Trim());
+        return given;
     }
 
     private static int Save(string path, string[] lines, IEnumerable<string> hosts, int before, TextWriter output)
@@ -155,9 +163,17 @@ public static class AzureSetupCommand
         output.WriteLine($"page {Math.Min(page, pages).ToString(CultureInfo.InvariantCulture)}/{pages.ToString(CultureInfo.InvariantCulture)} total {placed.Count.ToString(CultureInfo.InvariantCulture)}");
         foreach (var p in placed.Skip((Math.Min(page, pages) - 1) * PageSize).Take(PageSize))
             output.WriteLine(string.Join('\t', p.Group, p.Proposed ? "yes" : "no", p.New ? "new" : "-", p.Approved ? "approved" : "-",
-                p.Calls.ToString(CultureInfo.InvariantCulture), p.Host, p.Resource ?? "-", p.Type ?? "-", p.ResourceGroup ?? "-", p.Subscription ?? "-",
+                p.Calls.ToString(CultureInfo.InvariantCulture), p.Host, Cut(p.Resource), Cut(p.Type), Cut(p.ResourceGroup), Cut(p.Subscription),
                 p.Created?.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "-"));
         return 0;
+    }
+
+    // A field of a page: short, so that a page fits what Azure returns, and with nothing that could end the line.
+    private static string Cut(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "-";
+        var clean = new string(text.Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
+        return clean.Length > 40 ? clean[..39] + "…" : clean;
     }
 
     // The name in the messages: shown to people, written in a settings file. Nothing that could end the line or the value.

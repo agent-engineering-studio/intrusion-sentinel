@@ -7,6 +7,18 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **A complete setup on Azure after one sign-in**: `az login`, then `deploy/azure/setup.sh`. It asks Azure which
+  subscriptions, workspaces and resources there are and what your sign-in may do, asks you only for decisions, creates the
+  machine after showing what it would create, installs Intrusion Sentinel on it with no port open, and starts the watch.
+  It never tells you to run a command or to edit a file. What your sign-in may not do it writes in one request for an
+  administrator, and goes on. Not tried yet on a real subscription: [the setup](docs/azure.md#the-setup-sign-in-start-it-answer).
+- **The approved hosts are found, not typed.** The setup places each host the application called against the host names
+  Azure gives for your resources: yours (the same name, character by character), Microsoft's platform, not placed,
+  internal. It proposes the first two, marks a resource created in the last 30 days, and approves nothing before a yes.
+- On the machine: `azure init` writes the settings of a watch, and `azure hosts list|add|remove|set|propose` keeps the
+  approved hosts numbered, so that nobody writes `Azure__ApprovedHosts__N` by hand.
+- `sudo xrc-check` says whether the setup is whole, and for each part that is off, why and what fixes it. Every install
+  ends with it: an install that stopped half-way no longer looks finished.
 - An AI agent can ask **which abuse reports there are to send**: the MCP tool `intrusion_abuse_reports` and
   `GET /api/abuse-reports` list the attackers of the period with their network, the abuse desk, whether the report can be
   sent and whether the address made real connections. Read-only, with a key that may only read. Sending, alone or after a

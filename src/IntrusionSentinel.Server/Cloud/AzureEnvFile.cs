@@ -29,9 +29,11 @@ public static class AzureEnvFile
         foreach (var raw in hosts)
         {
             if (string.IsNullOrWhiteSpace(raw)) continue;
-            var host = HostProposal.Normalize(raw) is { } h && string.Equals(h, raw.Trim().TrimEnd('.'), StringComparison.OrdinalIgnoreCase) ? h : null;
+            var host = HostProposal.Normalize(raw) is { } h && string.Equals(h, raw.Trim().TrimEnd('.'), StringComparison.OrdinalIgnoreCase) ? h
+                // An address in numbers, exactly: the service takes one too (a managed identity's own token address, approved knowingly).
+                : System.Net.IPAddress.TryParse(raw.Trim(), out var ip) && ip.ToString() == raw.Trim() ? raw.Trim() : null;
             if (host is null)
-                throw new InvalidOperationException($"'{Show(raw)}' is not an exact host name. No wildcard, scheme, port, path or address: a pattern would also approve an attacker's host.");
+                throw new InvalidOperationException($"'{Show(raw)}' is not an exact host name. No wildcard, scheme, port or path: a pattern would also approve an attacker's host.");
             if (!clean.Contains(host, StringComparer.Ordinal)) clean.Add(host);
         }
         var kept = lines.Where(l => HostLine(l) is null).ToList();
@@ -127,10 +129,14 @@ public static class AzureEnvFile
 
     private static (int Index, string Host)? HostLine(string line)
     {
+        // As the service reads the file: the key without case and without spaces around it. Any line of this setting is
+        // one of ours, whatever stands for its number: left in the file it would stay approved, unseen by the list.
         var text = line.Trim();
-        if (!text.StartsWith(HostsPrefix, StringComparison.Ordinal)) return null;
         var eq = text.IndexOf('=');
-        if (eq < 0 || !int.TryParse(text[HostsPrefix.Length..eq], NumberStyles.None, CultureInfo.InvariantCulture, out var index)) return null;
+        if (eq < 0 || text[0] == '#') return null;
+        var key = text[..eq].Trim();
+        if (!key.StartsWith(HostsPrefix, StringComparison.OrdinalIgnoreCase)) return null;
+        var index = int.TryParse(key[HostsPrefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : int.MaxValue;
         return (index, Unquote(text[(eq + 1)..].Trim()));
     }
 

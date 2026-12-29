@@ -2126,6 +2126,25 @@ has no recent reading, or in the last day was too big to read completely; `rules
 `IntrusionSentinel.Server azure check [--env-file <file>]` reads every source once and sends nothing: exit 0 if all answered and
 `app-insights` and `sql-audit` have data, 1 if not, 2 for a wrong command.
 
+**The settings, without a file written by hand.** These are what [the setup](azure.md#the-setup-sign-in-start-it-answer)
+runs on the machine; a person can run them too, as root. Each takes `--instance <name>` for a named watch.
+
+| Command | What it does |
+|---|---|
+| `azure init --workspace <id> --name <text> --key-hash <sha256> [--client-id <id>]` | Writes the settings of a watch. It takes the **fingerprint** of the key, never the key. A named watch gets a free port by itself. Run again, it changes only what is given and keeps the approved hosts |
+| `azure hosts list` | The approved hosts, one a line |
+| `azure hosts add [<host>…]`, `azure hosts remove <host>…` | Adds or removes hosts. Without a host, `add` reads them on its input, one a line. The lines `Azure__ApprovedHosts__N` are written again, numbered from 0 with no gap, also those written by hand in another case or with spaces |
+| `azure hosts set` | Replaces the list with the hosts given on its input, one a line |
+| `azure hosts propose --inventory <file> [--page <n>]` | The hosts the application called in the last day, each placed against a list of the organisation's resources and their host names: `yours` (the same name, and one Azure itself gave), `named` (the same name, but one a person chose on the resource, such as a custom domain), `platform` (`login.microsoftonline.com`, `graph.microsoft.com`, `management.azure.com`), `not-placed`, `internal`. Only `yours` and `platform` are marked as proposed. It approves nothing. In pages of 12 |
+
+Only an exact host name, or an exact address in numbers, is accepted: a pattern, a scheme, a port or a path is refused and
+nothing is written. After a change, restart the watch: `sudo systemctl restart intrusion-sentinel-azure`.
+
+**Is the setup whole?** `sudo xrc-check` lists each part that should be on (the install itself, the key, the watch of
+the machine, the alert channel, each watch of Azure with its approved hosts and its sources, the monitoring page): `ok`,
+or `OFF` with the reason and the fix. `--quiet` shows only what is off. Exit 0 whole, 1 not. A source of logs with no
+data is a `note`, not a fault of the setup: someone must send those logs to the workspace. `install.sh` ends with it.
+
 ---
 
 ## A server nobody can call: collector and agent (experimental)

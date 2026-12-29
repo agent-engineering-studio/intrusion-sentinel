@@ -33,7 +33,6 @@ public sealed class HostProposalTests
     [InlineData("app-shop-prod-01.azurewebsites.net.")]     // nor a trailing dot
     [InlineData("app-shop-prod-01.azurewebsites.net:443")]  // nor the port
     [InlineData("kv-shop-prod-01.vault.azure.net")]         // the inventory gave it as an address
-    [InlineData("shop.example.com")]                        // a custom domain Azure lists for the site
     public void The_same_host_written_another_way_is_still_yours(string host)
     {
         Assert.Equal(HostProposal.Yours, One(host).Group);
@@ -53,6 +52,26 @@ public sealed class HostProposalTests
 
         Assert.Equal((HostProposal.NotPlaced, false), (p.Group, p.Proposed));
         Assert.Null(p.Resource);
+    }
+
+    [Fact]
+    public void A_name_someone_chose_on_a_resource_is_shown_with_it_and_never_proposed()
+    {
+        // A custom domain of the web app: whoever may change the site may add one, an attacker with that right too. When
+        // it was added is not known, so it is not "new" either: it is simply not under the yes that approves the rest.
+        var p = One("shop.example.com");
+
+        Assert.Equal((HostProposal.Named, false, false), (p.Group, p.Proposed, p.New));
+        Assert.Equal("app-shop-prod-01", p.Resource);
+    }
+
+    [Fact]
+    public void A_called_host_that_is_no_host_name_is_still_shown_and_can_never_be_placed()
+    {
+        var placed = HostProposal.Place([new CalledHost("203.0.113.7", 5), new CalledHost("odd_name$(id)", 1), new CalledHost("intranet", 2)], Inventory, [], Now);
+
+        Assert.Equal(["203.0.113.7", "intranet", "odd_name??id?"], placed.Select(p => p.Host));
+        Assert.All(placed, p => Assert.Equal((HostProposal.NotPlaced, false), (p.Group, p.Proposed)));
     }
 
     [Fact]

@@ -381,6 +381,8 @@ crowdsec_whitelist || true
 install -m 0755 "$HERE/xrc-alerts" /usr/local/sbin/xrc-alerts
 # The local geolocation databases (city and network owner): the command is always there; sudo xrc-geo update fetches them.
 install -m 0755 "$HERE/xrc-geo" /usr/local/sbin/xrc-geo
+# Is the setup whole: the command is always there; it runs at the end of this script and whenever a person asks.
+install -m 0755 "$HERE/xrc-check" /usr/local/sbin/xrc-check
 # The agents' actions: the executor is always there (sudo xrc-actions off stops the agents in an emergency).
 actions_setup
 if [[ -f "$ETC_DIR/alerts.env" ]]; then chgrp "$USER_NAME" "$ETC_DIR/alerts.env" && chmod 0640 "$ETC_DIR/alerts.env"; echo "alerts: $ETC_DIR/alerts.env kept"; fi
@@ -459,6 +461,9 @@ if [[ -n "${DASHBOARD_NEW_PASSWORD:-}" ]]; then
   echo "  user: $DASHBOARD_USER  password: $DASHBOARD_NEW_PASSWORD"
   echo "The password is shown only now. To change it: DASHBOARD_USER=… DASHBOARD_PASSWORD=… sudo -E ./install.sh"
 fi
+# Is the setup whole? Said at the end of every run that starts the services: an install must never look finished when a
+# part of it is off. It does not fail the install: what it finds is for a person to fix.
+if [[ $START -eq 1 ]]; then echo; /usr/local/sbin/xrc-check --quiet || true; fi
 [[ -n "$OLD_VERSION" ]] && { echo "upgraded to $NEW_VERSION"; exit 0; }
 cat <<'EOF'
 

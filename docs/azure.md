@@ -9,6 +9,71 @@ to your phone when it recognises something serious, and lets Claude ask what hap
 
 It only **reads**. It cannot change, block or switch off anything in Azure: a person does that.
 
+## The setup: sign in, start it, answer
+
+Most of what follows on this page, a program does for you. On your computer, with the
+[Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) and a copy of this repository:
+
+```bash
+az login
+deploy/azure/setup.sh
+```
+
+It asks Azure, not you: which subscriptions you can read, which workspaces hold logs, which host names your resources
+have, what your sign-in may do. It asks you only for decisions, and never tells you to run a command or to edit a file.
+
+| It asks | It does |
+|---|---|
+| In which workspace the logs of the application are, and how the messages should call it | Finds every workspace you can read, in every subscription |
+| Where the machine goes, and its name | Shows what would be created, and creates it only after your yes. A machine that exists is kept |
+| Who may sign in to the machine, as administrator or not | Gives those roles if you may. If you may not, it goes on and writes them in one request |
+| Nothing | Installs Intrusion Sentinel on the machine, through Azure's own agent: no port is opened and you open no terminal |
+| To store two keys, which it shows once | Makes them on your computer and sends the machine only their fingerprints |
+| Whether to approve the hosts it found | Reads the hosts your application called and the host names of your resources, and places each: see below |
+| The address of your Teams channel, typed hidden | Sends it to the machine as a protected parameter, never on a command line |
+| Nothing | Starts the watch and checks that the setup is whole |
+
+**The approved hosts are found, not typed.** The setup shows the hosts the application called in the last day in groups:
+
+- **Yours**: exactly the host name that Azure itself gave to one of your resources, with the resource and its group. A
+  resource created in the last 30 days is marked **new**.
+- **Microsoft's platform**: its sign-in and management hosts, three fixed names. They serve every organisation, an
+  attacker's too: once approved, a call to them is no longer reported.
+- **Names someone chose** on one of your resources, such as a custom domain of a web app. Whoever may change the resource
+  may add one, and Azure does not say when: not proposed.
+- **Not placed**: in no subscription you can read. Perhaps in one you cannot see, perhaps not yours. Not proposed: you
+  name the ones you know. A call to an address in numbers, or to a name that is not a host name, is listed here too.
+- **Internal addresses**: never proposed. Approving one switches its watch off.
+
+It proposes the first two and approves nothing before your yes. What was approved before stays: the setup adds, it does
+not remove. "Yours" means the same name, character by character: a
+name that resembles one of yours, or ends like one, is not placed. And being found is not being approved: an attacker
+inside your subscription can create a resource too, so read the list, and look twice at what is new.
+
+**What your sign-in may not do**, the setup does not attempt. A *Contributor* can create the machine but cannot give
+roles. The setup reads that before it needs it, finishes everything else, and writes one file,
+`sentinel-request-for-administrator.txt`, with every command an administrator has to run, the names filled in. When that
+is done, start the setup again: it finds what exists and finishes what is left.
+
+**Nothing happens without a yes.** The setup asks before it creates the machine, before it works on a machine that
+exists, before it installs or upgrades, and before it gives or requests roles, which it lists first, one by one, with
+the resource each is on. *Reader* is asked on the whole resource group of the machine, because Bastion needs it to show
+the machine: the people you name then see every resource in that group.
+
+**Run it again** whenever you like: after the administrator gave the roles, when the application calls new hosts, to set
+the alert channel later, or to see whether everything is still on. It creates nothing twice.
+
+On the machine, `sudo xrc-check` says at any time whether the setup is whole, and for each part that is off, why and
+what fixes it. Every install ends with it.
+
+> **Not tried yet on a real subscription.** The setup is tried against a stand-in for the Azure command line, which
+> shows what it asks and in which order, not that Azure answers so. Three points come from Microsoft's documentation and
+> are not confirmed: the properties that hold the host names of each kind of resource (13 kinds are read; a host of
+> another kind is shown as not placed), the permission check, and the protected parameter that carries the Teams address.
+> Creating a new machine through the setup is not covered by its tests either. The first run on a real subscription is the test: read each step.
+
+The rest of this page is the same setup **by hand**, step by step, for who wants to see every setting.
+
 ## What it notices
 
 | It warns when | Level | It needs |

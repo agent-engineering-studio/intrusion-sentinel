@@ -9,8 +9,10 @@ public sealed record ResourceHost(string Host, string Resource, string Type, str
 public sealed record CalledHost(string Host, long Calls, bool Internal = false);
 
 /// <summary>
-/// Where a called host was placed. <c>Group</c>: <c>yours</c> (exactly the host name of one of the organisation's
-/// resources), <c>platform</c> (one of Microsoft's sign-in and platform hosts), <c>not-placed</c> (neither: perhaps in a
+/// Where a called host was placed. <c>Group</c>: <c>yours</c> (exactly the host name Azure itself gave to one of the
+/// organisation's resources), <c>named</c> (exactly a name that someone chose on one of those resources, such as a custom
+/// domain of a web app: whoever may write the resource may write the name, so it is shown and never proposed),
+/// <c>platform</c> (one of Microsoft's sign-in and platform hosts), <c>not-placed</c> (none of these: perhaps in a
 /// subscription the person cannot read, perhaps not theirs), <c>internal</c> (an internal or metadata address, never
 /// proposed). <c>Proposed</c>: the setup offers it for approval; nothing is approved before a person says yes.
 /// <c>New</c>: its resource was created in the last 30 days, so it deserves a second look.
@@ -26,6 +28,7 @@ public sealed record HostPlacement(string Host, long Calls, string Group, bool P
 public static class HostProposal
 {
     public const string Yours = "yours";
+    public const string Named = "named";
     public const string Platform = "platform";
     public const string NotPlaced = "not-placed";
     public const string Internal = "internal";
@@ -38,6 +41,17 @@ public static class HostProposal
     /// a pattern such as "*.microsoft.com" would also cover hosts that anyone can register under Microsoft's services.
     /// </summary>
     public static readonly IReadOnlyList<string> PlatformHosts = ["login.microsoftonline.com", "graph.microsoft.com", "management.azure.com"];
+
+    /// <summary>
+    /// The endings of the host names Azure itself gives to a resource. A resource's host that ends otherwise is a name a
+    /// person chose (a custom domain): it is the organisation's only as far as whoever wrote it is. Each starts with a dot.
+    /// </summary>
+    public static readonly IReadOnlyList<string> AzureEndings =
+    [
+        ".azurewebsites.net", ".vault.azure.net", ".documents.azure.com", ".cosmos.azure.com", ".core.windows.net", ".search.windows.net",
+        ".cognitiveservices.azure.com", ".openai.azure.com", ".services.ai.azure.com", ".azurecontainerapps.io", ".azure-api.net",
+        ".service.signalr.net", ".azconfig.io", ".servicebus.windows.net", ".database.windows.net", ".redis.cache.windows.net",
+    ];
 
     public static IReadOnlyList<HostPlacement> Place(IEnumerable<CalledHost> called, IEnumerable<ResourceHost> inventory, IEnumerable<string> approved,
         DateTimeOffset now)
@@ -52,19 +66,27 @@ public static class HostProposal
         var placed = new Dictionary<string, HostPlacement>(StringComparer.Ordinal);
         foreach (var c in called)
         {
-            // An internal address is a number, not a name: it is kept as it is, to be shown apart and never proposed.
-            if ((Normalize(c.Host) ?? (c.Internal ? Address(c.Host) : null)) is not { } host) continue;
+            // An internal address is a number, not a name: it is kept as it is, to be shown apart and never proposed. What is
+            // neither a name nor an internal address (a public address, a name with odd characters) is among the most
+            // suspicious calls: it is shown too, cleaned, and can never be placed.
+            var name = Normalize(c.Host);
+            var host = name ?? Address(c.Host) ?? Shown(c.Host);
+            if (host is null) continue;
             var calls = c.Calls + (placed.TryGetValue(host, out var seen) ? seen.Calls : 0);
             var isApproved = done.Contains(host);
             placed[host] =
                 c.Internal || seen is { Group: Internal } ? new HostPlacement(host, calls, Internal, false, false, isApproved)
-                : mine.TryGetValue(host, out var r) ? new HostPlacement(host, calls, Yours, true, r.Created is { } at && now - at < NewWithin && at <= now,
-                    isApproved, r.Resource, r.Type, r.Group, r.Subscription, r.Created)
-                : platform.Contains(host) ? new HostPlacement(host, calls, Platform, true, false, isApproved)
+                : name is not null && mine.TryGetValue(host, out var r)
+                    ? AzureEndings.Any(e => host.EndsWith(e, StringComparison.Ordinal))
+                        ? new HostPlacement(host, calls, Yours, true, r.Created is { } at && now - at < NewWithin && at <= now,
+                            isApproved, r.Resource, r.Type, r.Group, r.Subscription, r.Created)
+                        // A name someone chose on the resource: when it was added is not known, so it is never "old enough".
+                        : new HostPlacement(host, calls, Named, false, false, isApproved, r.Resource, r.Type, r.Group, r.Subscription, r.Created)
+                : name is not null && platform.Contains(host) ? new HostPlacement(host, calls, Platform, true, false, isApproved)
                 : new HostPlacement(host, calls, NotPlaced, false, false, isApproved);
         }
         return [.. placed.Values
-            .OrderBy(p => p.Group switch { Yours => 0, Platform => 1, NotPlaced => 2, _ => 3 })
+            .OrderBy(p => p.Group switch { Yours => 0, Platform => 1, Named => 2, NotPlaced => 3, _ => 4 })
             .ThenByDescending(p => p.Calls).ThenBy(p => p.Host, StringComparer.Ordinal)];
     }
 
@@ -100,6 +122,14 @@ public static class HostProposal
 
     private static string? Address(string? value) =>
         System.Net.IPAddress.TryParse(value?.Trim(), out var ip) ? ip.ToString() : null;
+
+    // A called host that is no host name: shown so that a person sees it, with every odd character replaced.
+    private static string? Shown(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var text = new string(value.Trim().Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' or ':' ? c : '?').ToArray());
+        return text.Length > 100 ? text[..100] : text;
+    }
 
     /// <summary>
     /// The list the setup sends: one resource host a line, tab-separated: host, resource, type, group, subscription,
