@@ -33,8 +33,8 @@ param addressPrefix string = '10.90.0.0/24'
 @description('Public addresses or ranges that may reach HTTPS (port 443): your office, your VPN. Empty: nobody. Whatever you write is let in: never a range wider than you need.')
 param allowedHttpsSources array = []
 
-@description('E-mail address warned when the machine stops. Empty: no alert, and nobody is told that the watch has stopped.')
-param alertEmail string = ''
+@description('E-mail addresses warned when the machine stops, for example ["security@example.com"]. Empty: no alert, and nobody is told that the watch has stopped.')
+param alertEmails array = []
 
 @description('Size of the system disk, in GB.')
 @minValue(30)
@@ -243,23 +243,21 @@ resource machine 'Microsoft.Compute/virtualMachines@2024-07-01' = {
 }
 
 // If this machine stops, the watch of Azure stops with it and Intrusion Sentinel cannot say so: Azure does.
-resource contact 'Microsoft.Insights/actionGroups@2023-01-01' = if (!empty(alertEmail)) {
+resource contact 'Microsoft.Insights/actionGroups@2023-01-01' = if (!empty(alertEmails)) {
   name: alertName
   location: 'Global'
   properties: {
     groupShortName: 'sentinel'
     enabled: true
-    emailReceivers: [
-      {
-        name: 'owner'
-        emailAddress: alertEmail
-        useCommonAlertSchema: true
-      }
-    ]
+    emailReceivers: [for (address, i) in alertEmails: {
+      name: 'owner-${i + 1}'
+      emailAddress: address
+      useCommonAlertSchema: true
+    }]
   }
 }
 
-resource stopped 'Microsoft.Insights/metricAlerts@2018-03-01' = if (!empty(alertEmail)) {
+resource stopped 'Microsoft.Insights/metricAlerts@2018-03-01' = if (!empty(alertEmails)) {
   name: alertName
   location: 'global'
   dependsOn: [

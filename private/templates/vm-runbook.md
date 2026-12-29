@@ -36,7 +36,7 @@ Give the key a passphrase. The file without `.pub` is the private key: send it t
 GROUP=CHANGE-group
 IDENTITY=$(az identity show -g CHANGE-group -n CHANGE-identity --query id -o tsv)
 OFFICE='[]'                 # nobody for now: open port 443 only when the MCP server is published
-MAIL=CHANGE-mail            # who is told when the machine stops
+MAIL='["CHANGE-mail"]'      # who is told when the machine stops: one address or more
 ```
 
 ## 3. Preview: it creates nothing
@@ -45,7 +45,7 @@ MAIL=CHANGE-mail            # who is told when the machine stops
 az deployment group what-if --resource-group "$GROUP" \
   --template-file deploy/azure/sentinel-vm.bicep \
   --parameters vmName=CHANGE-vm-name adminPublicKey="$(cat ~/.ssh/CHANGE-key-name.pub)" \
-               identityId="$IDENTITY" allowedHttpsSources="$OFFICE" alertEmail="$MAIL"
+               identityId="$IDENTITY" allowedHttpsSources="$OFFICE" alertEmails="$MAIL"
 ```
 
 It must list resources to create only, none to change or delete. Read it before you go on.
@@ -56,7 +56,7 @@ It must list resources to create only, none to change or delete. Read it before 
 az deployment group create --resource-group "$GROUP" \
   --template-file deploy/azure/sentinel-vm.bicep \
   --parameters vmName=CHANGE-vm-name adminPublicKey="$(cat ~/.ssh/CHANGE-key-name.pub)" \
-               identityId="$IDENTITY" allowedHttpsSources="$OFFICE" alertEmail="$MAIL" \
+               identityId="$IDENTITY" allowedHttpsSources="$OFFICE" alertEmails="$MAIL" \
   --query properties.outputs
 ```
 

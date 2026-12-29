@@ -48,7 +48,7 @@ which git ignores, and fill them in there. `private/README.md` says how.
 GROUP=CHANGE-group                       # the resource group of the machine
 IDENTITY=$(az identity show --resource-group CHANGE-group --name CHANGE-identity --query id --output tsv)
 OFFICE='["198.51.100.25/32"]'            # example: who may call port 443. '[]' means nobody
-MAIL=security@example.com                # who is told when the machine stops
+MAIL='["security@example.com"]'          # who is told when the machine stops: one address or more
 ```
 
 Without your own identity, leave out `IDENTITY` and the line `identityId=` in the next two steps.
@@ -62,10 +62,10 @@ again later with the right value.
 az deployment group what-if --resource-group "$GROUP" \
   --template-file deploy/azure/sentinel-vm.bicep \
   --parameters vmName=sentinel-01 adminPublicKey="$(cat ~/.ssh/sentinel-vm.pub)" \
-               identityId="$IDENTITY" allowedHttpsSources="$OFFICE" alertEmail="$MAIL"
+               identityId="$IDENTITY" allowedHttpsSources="$OFFICE" alertEmails="$MAIL"
 ```
 
-It changes nothing. Expect seven resources to create, five without `alertEmail`, and none to change or delete. If it lists
+It changes nothing. Expect seven resources to create, five without `alertEmails`, and none to change or delete. If it lists
 anything you did not expect, stop.
 
 ## 3. Create it
@@ -76,11 +76,11 @@ The same command, with `create` in place of `what-if`:
 az deployment group create --resource-group "$GROUP" \
   --template-file deploy/azure/sentinel-vm.bicep \
   --parameters vmName=sentinel-01 adminPublicKey="$(cat ~/.ssh/sentinel-vm.pub)" \
-               identityId="$IDENTITY" allowedHttpsSources="$OFFICE" alertEmail="$MAIL" \
+               identityId="$IDENTITY" allowedHttpsSources="$OFFICE" alertEmails="$MAIL" \
   --query properties.outputs
 ```
 
-It prints the machine's **public address**. Azure sends an e-mail to confirm the alert's address.
+It prints the machine's **public address**. Azure sends an e-mail to every address of the alert, to confirm it.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -88,7 +88,7 @@ It prints the machine's **public address**. Azure sends an e-mail to confirm the
 | `adminPublicKey` | — | Your SSH **public** key. Required |
 | `identityId` | — | Your own identity. Empty: the machine gets one |
 | `allowedHttpsSources` | nobody | Who may reach port 443 |
-| `alertEmail` | — | Who is told when the machine stops. Empty: nobody |
+| `alertEmails` | nobody | Who is told when the machine stops: a list of e-mail addresses, like `'["a@example.com","b@example.com"]'` |
 | `vmSize` | `Standard_B2s` | Take a size with 8 GB if you add Suricata |
 | `adminUsername` | `sentinel` | The administrator on the machine |
 | `addressPrefix` | `10.90.0.0/24` | The machine's network. Change it if you already use this range |
