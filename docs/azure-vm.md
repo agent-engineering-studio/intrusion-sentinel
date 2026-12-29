@@ -110,8 +110,7 @@ people or for file copy, choose the *Basic* tier or higher.
 With the SSH key, only who holds the key file gets in. For a team, let each person sign in with their own account instead:
 nobody shares a key, your organisation's sign-in rules apply, and you take the access away by removing a role.
 
-> The template's part was tried on one real subscription: the extension installs. **The sign-in itself is not tried yet**,
-> and Microsoft lists the *Basic* tier of Bastion as the lowest for it.
+> Tried on one real subscription, with the free tier of Bastion (*Bastion Developer*).
 
 1. Run steps 2 and 3 again with `entraLogin=true` added to the parameters. On a machine that already exists, step 2 must
    list **one resource to create** (the extension `AADSSHLoginForLinux`) and **one to change** (the machine, which gets a
@@ -125,7 +124,9 @@ nobody shares a key, your organisation's sign-in rules apply, and you take the a
      --role "Virtual Machine Administrator Login" --scope "$VM"
    ```
 
-3. In Bastion, choose **Microsoft Entra ID** as the authentication type.
+3. In Bastion, choose **Microsoft Entra ID** as the authentication type. If the page still says that the role is missing,
+   sign out of the Azure portal and in again: it shows the roles you had when you signed in. Do not press **Configure
+   Entra ID** there: it tries to give the role with your own account.
 
 Who has the administrator role can stop the watch: give it to few people. Keep the SSH key in a safe place, for the day
 the sign-in with the account does not work.

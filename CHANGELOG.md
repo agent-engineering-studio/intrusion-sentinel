@@ -6,6 +6,8 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-29
+
 ### Added
 - Guide [Attacks on a cloud AI platform](docs/cloud-ai-attacks.md): hijacked AI endpoints, with example queries for Azure, what to do
   and a prevention checklist.
@@ -28,7 +30,8 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 - **Experimental:** a template that creates the Azure virtual machine for the `azure` mode, closed to the internet, with an
   alert by e-mail to one address or more when it stops: [A machine on Azure](docs/azure-vm.md). Tried on one real
   subscription: the creation, the alert and a terminal through Azure Bastion with an SSH key. With `entraLogin=true` people
-  sign in with their Microsoft Entra ID account instead of a shared key: the extension installs, the sign-in is not tried yet.
+  sign in with their Microsoft Entra ID account instead of a shared key: tried too, through Bastion's free tier, once a
+  person had given the login role.
 
 ### Fixed
 - The queries of the `azure` mode (never in a release) and five examples in the guide could not run: `first` and `last` are
@@ -217,7 +220,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.5...v0.10.0
 [0.9.5]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.3...v0.9.4
