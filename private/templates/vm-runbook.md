@@ -64,6 +64,9 @@ az deployment group create --resource-group "$GROUP" \
 
 Azure portal → `CHANGE-vm-name` → **Connect** → **Bastion** → user `sentinel`, **SSH private key from local file**.
 
+For a team: add `entraLogin=true` to steps 3 and 4, then give each person a login role on the machine
+([docs/azure-vm.md](../../docs/azure-vm.md#sign-in-with-a-microsoft-entra-id-account)). Write here who has which role.
+
 ## 6. Install
 
 On the machine, follow [docs/install.md](../../docs/install.md), then [docs/azure.md](../../docs/azure.md).

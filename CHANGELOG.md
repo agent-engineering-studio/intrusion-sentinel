@@ -26,7 +26,9 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
   for each, `intrusion-sentinel-azure@<name>`, with its own key, port and state:
   [more than one workspace](docs/azure.md#more-than-one-workspace).
 - **Experimental:** a template that creates the Azure virtual machine for the `azure` mode, closed to the internet, with an
-  alert when it stops: [A machine on Azure](docs/azure-vm.md). Not yet tried on a real subscription.
+  alert by e-mail to one address or more when it stops: [A machine on Azure](docs/azure-vm.md). Tried on one real
+  subscription: the creation, the alert and a terminal through Azure Bastion with an SSH key. With `entraLogin=true` people
+  sign in with their Microsoft Entra ID account instead of a shared key: the extension installs, the sign-in is not tried yet.
 
 ### Fixed
 - The queries of the `azure` mode (never in a release) and five examples in the guide could not run: `first` and `last` are

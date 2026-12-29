@@ -36,6 +36,9 @@ param allowedHttpsSources array = []
 @description('E-mail addresses warned when the machine stops, for example ["security@example.com"]. Empty: no alert, and nobody is told that the watch has stopped.')
 param alertEmails array = []
 
+@description('Let people sign in to the machine with their Microsoft Entra ID account, through Azure Bastion or `az ssh`. It installs Microsoft\'s extension AADSSHLoginForLinux and gives the machine a system-assigned identity, which the extension needs. Nobody gets in until a person gives them the role Virtual Machine Administrator Login or Virtual Machine User Login on the machine.')
+param entraLogin bool = false
+
 @description('Size of the system disk, in GB.')
 @minValue(30)
 param osDiskSizeGb int = 64
@@ -179,7 +182,8 @@ resource machine 'Microsoft.Compute/virtualMachines@2024-07-01' = {
         type: 'SystemAssigned'
       }
     : {
-        type: 'UserAssigned'
+        // The sign-in extension works only with a system-assigned identity: with entraLogin the machine has both.
+        type: entraLogin ? 'SystemAssigned, UserAssigned' : 'UserAssigned'
         userAssignedIdentities: {
           '${identityId}': {}
         }
@@ -239,6 +243,19 @@ resource machine 'Microsoft.Compute/virtualMachines@2024-07-01' = {
         enabled: true
       }
     }
+  }
+}
+
+// Sign-in with a Microsoft Entra ID account. The extension lets in only who has one of the two login roles on the machine.
+resource entraSignIn 'Microsoft.Compute/virtualMachines/extensions@2024-07-01' = if (entraLogin) {
+  parent: machine
+  name: 'AADSSHLoginForLinux'
+  location: location
+  properties: {
+    publisher: 'Microsoft.Azure.ActiveDirectory'
+    type: 'AADSSHLoginForLinux'
+    typeHandlerVersion: '1.0'
+    autoUpgradeMinorVersion: true
   }
 }
 

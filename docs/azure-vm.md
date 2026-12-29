@@ -3,8 +3,9 @@
 To [watch an application on Azure](azure.md), Intrusion Sentinel needs a small Linux machine. This page creates it on
 Azure with one template, [`deploy/azure/sentinel-vm.bicep`](https://github.com/agent-engineering-studio/intrusion-sentinel/blob/main/deploy/azure/sentinel-vm.bicep).
 
-> **Experimental.** The template has not been tried on a real subscription yet. Step 2 shows what it would create
-> **before** it creates anything: read that list first.
+> **Experimental.** The template was tried on one real subscription: the creation, the alert by e-mail and a terminal
+> through Azure Bastion with an SSH key. Step 2 shows what it would create **before** it creates anything: read that list
+> first.
 
 All the values below are **examples**. Replace every `CHANGE` with yours.
 
@@ -89,6 +90,7 @@ It prints the machine's **public address**. Azure sends an e-mail to every addre
 | `identityId` | — | Your own identity. Empty: the machine gets one |
 | `allowedHttpsSources` | nobody | Who may reach port 443 |
 | `alertEmails` | nobody | Who is told when the machine stops: a list of e-mail addresses, like `'["a@example.com","b@example.com"]'` |
+| `entraLogin` | `false` | `true`: people sign in with their Microsoft Entra ID account. See [step 4](#4-open-a-terminal-on-the-machine) |
 | `vmSize` | `Standard_B2s` | Take a size with 8 GB if you add Suricata |
 | `adminUsername` | `sentinel` | The administrator on the machine |
 | `addressPrefix` | `10.90.0.0/24` | The machine's network. Change it if you already use this range |
@@ -102,6 +104,34 @@ user `sentinel`, **SSH private key from local file** → your `~/.ssh/sentinel-v
 The free tier, *Bastion Developer*, is enough to start. Microsoft describes it for development and test: it allows one
 connection at a time and **cannot copy files**. So the machine downloads the package itself, in the next step. For more
 people or for file copy, choose the *Basic* tier or higher.
+
+### Sign in with a Microsoft Entra ID account
+
+With the SSH key, only who holds the key file gets in. For a team, let each person sign in with their own account instead:
+nobody shares a key, your organisation's sign-in rules apply, and you take the access away by removing a role.
+
+> The template's part was tried on one real subscription: the extension installs. **The sign-in itself is not tried yet**,
+> and Microsoft lists the *Basic* tier of Bastion as the lowest for it.
+
+1. Run steps 2 and 3 again with `entraLogin=true` added to the parameters. On a machine that already exists, step 2 must
+   list **one resource to create** (the extension `AADSSHLoginForLinux`) and **one to change** (the machine, which gets a
+   system-assigned identity next to yours). If it lists anything else, stop.
+2. A person gives each colleague one of two roles **on the machine**: *Virtual Machine Administrator Login* (may use
+   `sudo`) or *Virtual Machine User Login* (may not). The template gives no role to anyone.
+
+   ```bash
+   VM=$(az vm show --resource-group "$GROUP" --name sentinel-01 --query id --output tsv)
+   az role assignment create --assignee colleague@example.com \
+     --role "Virtual Machine Administrator Login" --scope "$VM"
+   ```
+
+3. In Bastion, choose **Microsoft Entra ID** as the authentication type.
+
+Who has the administrator role can stop the watch: give it to few people. Keep the SSH key in a safe place, for the day
+the sign-in with the account does not work.
+
+With `entraLogin` the machine has **two identities**. Intrusion Sentinel must read the logs with yours: the setting
+`Azure__ManagedIdentityClientId` of step 5 is then required, not optional.
 
 If Bastion cannot connect, see Microsoft's
 [troubleshooting page](https://learn.microsoft.com/troubleshoot/azure/bastion/troubleshoot-connection-blocked-ports).
@@ -147,5 +177,6 @@ gave to the machine's identity too.
 ## Sources
 
 [Bastion tiers](https://learn.microsoft.com/azure/bastion/bastion-sku-comparison) ·
+[Sign in to a Linux machine with Microsoft Entra ID](https://learn.microsoft.com/entra/identity/devices/howto-vm-sign-in-azure-ad-linux) ·
 [Going out from a virtual network](https://learn.microsoft.com/azure/virtual-network/ip-services/default-outbound-access) ·
 [Alert when a machine stops](https://learn.microsoft.com/azure/azure-monitor/vm/tutorial-monitor-vm-alert-availability)
