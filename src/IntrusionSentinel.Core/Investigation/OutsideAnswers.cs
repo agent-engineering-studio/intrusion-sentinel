@@ -40,7 +40,7 @@ public static class OutsideAnswers
         if (root.TryGetProperty("entities", out var top)) Walk(top, 0);
 
         return new RegistryInfo(Clean(network), Clean(Str(root, "name")), Clean(Str(root, "handle")), Clean(Str(root, "country")), Clean(registrant),
-            abuse.Select(a => Clean(a)!).Where(a => a.Contains('@') && !a.Any(char.IsWhiteSpace)).Distinct(StringComparer.OrdinalIgnoreCase).Take(3).ToList(),
+            abuse.Select(a => Clean(a)).OfType<string>().Where(IsOneAddress).Distinct(StringComparer.OrdinalIgnoreCase).Take(3).ToList(),
             source);
     }
 
@@ -132,6 +132,20 @@ public static class OutsideAnswers
 
     private static DateTimeOffset? Date(string? text) =>
         DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d) ? d : null;
+
+    /// <summary>
+    /// One e-mail address and nothing else. The registry's record is written by whoever runs the network, the attacker's
+    /// too: a value that holds several addresses, a display name or a comment would add recipients to an abuse report.
+    /// </summary>
+    public static bool IsOneAddress(string value)
+    {
+        var at = value.IndexOf('@');
+        if (at <= 0 || at != value.LastIndexOf('@') || at == value.Length - 1 || value.Length > 254) return false;
+        if (value.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c > 126 || ",;:<>()[]\"'\\".Contains(c))) return false;
+        var domain = value[(at + 1)..];
+        return domain.Contains('.') && !domain.StartsWith('.') && !domain.EndsWith('.') && !domain.Contains("..", StringComparison.Ordinal)
+               && domain.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-');
+    }
 
     /// <summary>Outside text: no control characters, at most 200 characters, null when empty.</summary>
     public static string? Clean(string? text)

@@ -6,6 +6,16 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- An AI agent can ask **which abuse reports there are to send**: the MCP tool `intrusion_abuse_reports` and
+  `GET /api/abuse-reports` list the attackers of the period with their network, the abuse desk, whether the report can be
+  sent and whether the address made real connections. Read-only, with a key that may only read. Sending, alone or after a
+  person looked, is decided in the agent: [the list of abuse reports](docs/reference.md#the-list-of-abuse-reports-for-an-agent).
+
+### Changed
+- [A machine on Azure](docs/azure-vm.md) now says everything the template writes (system, size, disk, network, firewall
+  rules, identity, alert, cost) and who signs in to what, and how.
+
 ## [0.12.1] - 2026-12-29
 
 ### Changed

@@ -215,11 +215,61 @@ public sealed class ActionService
         var package = AbusePackage.From(inv, _site?.Current.Ip, _options.AbuseSignature);
         if (package is null) return null;
         var action = Views(now).LastOrDefault(v => v.Action == ActionIds.ReportAbuse && v.Target == inv.Ip);
+        // No report for an address the toolkit does not count as an attacker (noise that a reputation service dislikes,
+        // an address not seen for a week): an action would refuse it too. One already asked for stays readable.
+        if (action is null && !AbuseCandidates.IsCandidate(inv, now)) return null;
         var sent = action?.History.LastOrDefault(e => e.Status == ActionStatuses.Sent);
         return package with
         {
             ActionId = action?.Id, Status = action?.Status, ApprovedBy = action?.ApprovedBy, SentBy = sent?.By, SentAt = sent?.At,
         };
+    }
+
+    private readonly SemaphoreSlim _candidatesGate = new(1, 1);
+    private (DateTimeOffset At, int Hours, AbuseCandidatesResult Result)? _candidates;
+
+    /// <summary>How long one answer of the list is reused: a client that polls does not make the server ask again.</summary>
+    public static readonly TimeSpan CandidatesReuse = TimeSpan.FromSeconds(60);
+
+    /// <summary>The most dossiers one request asks for, to find <see cref="AbuseCandidates.Max"/> candidates.</summary>
+    public const int MaxCandidateLookups = 40;
+
+    /// <summary>
+    /// The abuse reports an agent could send: the attackers of the last <paramref name="hours"/> (at most
+    /// <see cref="AbuseCandidates.MaxHours"/>, the period a report-abuse action looks at) that the toolkit counts as such,
+    /// each with its network, its abuse desk and the state of its report. Read-only: nothing is kept on disk or changed.
+    /// One request at a time and one address after the other, so the registries are never asked in a burst; the answer
+    /// is reused for a minute.
+    /// </summary>
+    public async Task<AbuseCandidatesResult> CandidatesAsync(IntrusionQueries queries, DateTimeOffset now, int? hours, CancellationToken ct)
+    {
+        var span = Math.Clamp(hours ?? AbuseCandidates.MaxHours, 1, AbuseCandidates.MaxHours);
+        await _candidatesGate.WaitAsync(ct);
+        try
+        {
+            if (_candidates is { } kept && kept.Hours == span && now - kept.At < CandidatesReuse && now >= kept.At) return kept.Result;
+            var period = queries.Resolve(now, span, null, null);
+            var summary = queries.Summary(now, period, IntrusionQueries.MaxTop, ThreatLevel.Targeted);
+            var attackers = summary.TopAttackers
+                .Where(r => ThreatLevels.Of(r.Level) >= ThreatLevel.Targeted)
+                .OrderByDescending(r => (int)ThreatLevels.Of(r.Level)).ThenByDescending(r => r.Attempts).ThenBy(r => r.Ip, StringComparer.Ordinal)
+                .ToList();
+            var candidates = new List<AbuseCandidate>();
+            var looked = 0;
+            foreach (var report in attackers)
+            {
+                if (candidates.Count >= AbuseCandidates.Max || looked >= MaxCandidateLookups) break;
+                // A caller that went away stops the work here: nothing half-asked is kept as an answer.
+                ct.ThrowIfCancellationRequested();
+                looked++;
+                var inv = await _investigations.InvestigateAsync(queries, now, period, report.Ip, true, ct);
+                if (AbuseCandidates.IsCandidate(inv, now)) candidates.Add(AbuseCandidates.Of(inv, Package(inv, now)));
+            }
+            var result = AbuseCandidates.Build(summary.Host, summary.Simulated, period, candidates, attackers.Count - looked);
+            _candidates = (now, span, result);
+            return result;
+        }
+        finally { _candidatesGate.Release(); }
     }
 
     /// <summary>Records that the agent sent an approved abuse report. Nothing is sent from here.</summary>

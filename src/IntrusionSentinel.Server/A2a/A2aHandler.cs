@@ -131,10 +131,11 @@ public sealed class A2aHandler(QueryScope scope, TimeProvider clock, Investigati
                 var queries = await Open(user, host, now, ct);
                 var inv = await Investigations.InvestigateAsync(queries, now, queries.Resolve(now, 168, null, null), ip, true, ct);
                 var package = Acts.Package(inv, now) ?? throw new A2aException(InvalidParams,
-                    $"no abuse report for {ip}: verdict {inv.Verdict.Code}, no abuse desk in the registry or nothing to report");
+                    $"no abuse report for {ip}: {AbuseCandidates.WhyNot(inv, now)} (verdict {inv.Verdict.Code})");
                 return Done(contextId, "abuse-report", package, now, package.Status == ActionStatuses.Approved
                     ? "Approved: send it as it is, then record it with the skill abuse-report-sent."
-                    : "Not approved yet: ask for it with the skill act (action report-abuse) and wait for a person.");
+                    : "Not approved by a person on the server. Either ask for it with the skill act (action report-abuse) and wait, or decide in "
+                      + "your own process with whoever runs you: read notice and realConnections first, and send it unchanged.");
             }
             case "abuse-report-sent":
             {

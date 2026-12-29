@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-29
 
-**Status**: Draft
+**Status**: Approved by a person on 2026-12-29
 
 **Input**: User description: "The map is for everyone, but it is reached only after signing in: with Microsoft Entra ID when Sentinel runs in Azure, with user name and password otherwise. This changes what was done before. The administrator of Sentinel is the same role we give on the machine as administrator; the other users sign in and see only the map."
 

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-29
 
-**Status**: Draft
+**Status**: Approved by a person on 2026-12-29
 
 **Input**: User description: "The MCP server must give an external AI agent, connected to it, the list of the abuse reports to send, with their details. Whether to send them automatically or with a person in the loop is the agent's job. I only need the list and the details of the reports."
 

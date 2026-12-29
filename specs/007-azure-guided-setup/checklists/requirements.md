@@ -1,4 +1,4 @@
-# Specification Quality Checklist: A complete, guided setup on Azure
+# Specification Quality Checklist: A complete setup on Azure after one sign-in
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-29
@@ -31,5 +31,9 @@
 
 ## Notes
 
-- Written from the first real install on Azure, on 2026-12-29: each requirement answers something that went wrong or took an expert that day.
+- Written from the first real install on Azure, on 2026-12-29. A first draft still had a person run a command on the
+  machine and approve hosts from a list. The person asked for more on the same day: only the sign-in to Azure, and the
+  approved hosts read from the subscriptions and confirmed. The spec was rewritten.
+- One point is marked as not verified in Assumptions: carrying a secret to a machine with no port open without Azure
+  keeping it. It is a question for the plan.
 - Not yet approved by a person.

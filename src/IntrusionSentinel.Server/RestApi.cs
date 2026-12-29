@@ -170,8 +170,14 @@ public static class RestApi
             }
         }).RequireAuthorization(KeyPolicies.Act).AddEndpointFilter(RejectOversized);
 
+        // The abuse reports there are to send: read-only, the toolkit's proposal. Sending is the agent's own decision.
+        api.MapGet("/abuse-reports", async (int? hours, ActionService a, IntrusionQueries q, TimeProvider clock, CancellationToken ct) =>
+            Results.Ok(await a.CandidatesAsync(q, clock.GetUtcNow(), hours, ct)));
+
         // The abuse report as a package an agent sends with its own mail (recipients from the registry, the toolkit's text,
-        // the evidence as an attachment); then it records the send. Nothing is sent from here.
+        // the evidence as an attachment). Nothing is sent from here. A send that went through a person's approval is
+        // recorded below; one the agent decided in its own process is not known here.
+
         api.MapGet("/ips/{ip}/abuse-report", async (string ip, ActionService a, InvestigationService investigations, IntrusionQueries q,
             TimeProvider clock, CancellationToken ct) =>
         {
@@ -180,7 +186,7 @@ public static class RestApi
             var inv = await investigations.InvestigateAsync(q, now, q.Resolve(now, 168, null, null), ip.Trim(), true, ct);
             return a.Package(inv, now) is { } package
                 ? Results.Ok(package)
-                : Results.NotFound(new { error = "no abuse report for this address: no abuse desk in the registry, or nothing to report", verdict = inv.Verdict });
+                : Results.NotFound(new { error = "no abuse report for this address: " + AbuseCandidates.WhyNot(inv, now), verdict = inv.Verdict });
         });
 
         api.MapPost("/ips/{ip}/abuse-report/sent", (string ip, AbuseSentRequest body, HttpContext http, ActionService a, TimeProvider clock) =>
