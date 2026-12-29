@@ -1,0 +1,55 @@
+# systemd template of the azure mode (experimental, docs/azure.md) for a second, third… workspace: one instance reads one
+# workspace. `intrusion-sentinel-azure@staging` reads /etc/intrusion-sentinel/azure.d/staging.env and keeps its own state.
+# Installed switched off: a person writes the file and enables the instance. Same limits as intrusion-sentinel-azure.service.
+[Unit]
+Description=Intrusion Sentinel, Azure log watch of %i (read-only)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/intrusion-sentinel/azure.d/%i.env
+
+[Service]
+Type=simple
+User=intrusion-sentinel
+Group=intrusion-sentinel
+WorkingDirectory=/opt/intrusion-sentinel
+# Its own port, on this machine only, written in its file: without it the instance would ask for the other service's port.
+# The second check refuses a file with any other line that gives an address or a mode, whatever its case: the last one
+# would win. Both guard against a mistake in this file; the firewall and nginx decide who reaches the port.
+# For systemd "$$" is one dollar sign and "\\." a backslash and a dot.
+ExecStartPre=/usr/bin/grep -Eq "^Urls=http://127\\.0\\.0\\.1:[0-9]+$$" /etc/intrusion-sentinel/azure.d/%i.env
+ExecStartPre=/bin/sh -c 'test "$$(grep -Eic "^(urls|aspnetcore_urls|dotnet_urls|kestrel__|server__mode)" "$$1")" = 1' sh /etc/intrusion-sentinel/azure.d/%i.env
+ExecStart=/opt/intrusion-sentinel/IntrusionSentinel.Server
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=DOTNET_gcServer=0
+# The Telegram alerts, shared with the other services: written by xrc-alerts, optional.
+EnvironmentFile=-/etc/intrusion-sentinel/alerts.env
+# Its own key (ApiKeys__Hash), settings (Azure__*) and port (Urls). root and the service's group only (0640).
+EnvironmentFile=/etc/intrusion-sentinel/azure.d/%i.env
+Environment=Server__Mode=azure
+Restart=on-failure
+RestartSec=30
+
+# What was already said (cloud-state.json): the only thing it writes.
+StateDirectory=intrusion-sentinel-azure-%i
+StateDirectoryMode=0750
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictSUIDSGID=true
+LockPersonality=true
+# It reads Azure, not this machine: the logs are out of its sight.
+InaccessiblePaths=/var/log
+# Nor the host service's keys and state. The instances run as one user and sign in to Azure as one identity: they are not
+# hidden from each other.
+InaccessiblePaths=-/etc/intrusion-sentinel/env -/etc/intrusion-sentinel/dashboard.env -/etc/intrusion-sentinel/site.env -/var/lib/intrusion-sentinel
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

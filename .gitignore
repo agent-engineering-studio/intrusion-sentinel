@@ -31,5 +31,8 @@ _site/
 .claude/audit/
 .claude/settings.local.json
 
-# Confidential case files: this repository is public, never commit them
-/private/
+# Confidential files of the organisation that uses the toolkit: this repository is public, never commit them.
+# Only the README and the empty templates are published (see private/README.md).
+/private/*
+!/private/README.md
+!/private/templates/

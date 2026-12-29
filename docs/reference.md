@@ -2042,7 +2042,9 @@ and has not yet been checked against a downloaded file.
 
 `Server:Mode=azure` reads the logs of an application on Azure through the Log Analytics query API. It is a separate service
 (`intrusion-sentinel-azure`, `127.0.0.1:8472`): it has none of the host's tools, no page, no investigations, fixes or
-actions. How to connect it: [Connect Azure](azure.md). The queries run in the tests on Microsoft's Kusto emulator (workflow
+actions. One service reads one workspace: each further one is an instance, `intrusion-sentinel-azure@<name>`, with its own
+key, state and port in `/etc/intrusion-sentinel/azure.d/<name>.env` ([more than one workspace](azure.md#more-than-one-workspace)).
+How to connect it: [Connect Azure](azure.md); a template for its machine: [A machine on Azure](azure-vm.md). The queries run in the tests on Microsoft's Kusto emulator (workflow
 `Azure queries`), and `app-insights` has been read from a real workspace; the other sources not yet: [how it is tested](azure.md#how-it-is-tested).
 
 | Setting | Default | Meaning |

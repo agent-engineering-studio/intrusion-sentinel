@@ -19,6 +19,14 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
   queries also run on its engine, the Kusto emulator, in the workflow `Azure queries`:
   [how it is tested](docs/azure.md#how-it-is-tested).
 - `install.sh` also installs `intrusion-sentinel-azure.service`, switched off.
+- [`private/`](private/README.md): empty templates for the files an organisation keeps to itself (the request to the owner of the
+  Azure subscription, the commands to create the machine, an incident record and its indicators). Git publishes only the
+  templates and ignores everything else in that directory.
+- The `azure` mode can watch more than one workspace from the same machine, for example production and staging: one instance
+  for each, `intrusion-sentinel-azure@<name>`, with its own key, port and state:
+  [more than one workspace](docs/azure.md#more-than-one-workspace).
+- **Experimental:** a template that creates the Azure virtual machine for the `azure` mode, closed to the internet, with an
+  alert when it stops: [A machine on Azure](docs/azure-vm.md). Not yet tried on a real subscription.
 
 ### Fixed
 - The queries of the `azure` mode (never in a release) and five examples in the guide could not run: `first` and `last` are
