@@ -6,6 +6,17 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The alerts on Microsoft Teams were tried with a real workflow (an address that ends with `.api.powerplatform.com`): the
+  test message arrives.
+
+### Fixed
+- `install.sh` stopped half-way on a server without ModSecurity (for example `--with fail2ban` alone): the monitoring page's
+  nginx site named the WAF, which an nginx without that module refuses, and the commands that come after (`xrc-alerts`,
+  `xrc-geo`, the start of the service) were not installed. The site now names the WAF only when its module is there. The
+  reason nginx gives is shown too: it was read after the site had been removed, so it said that all was well. If an install
+  of yours ended with "dashboard: nginx -t fails", run the new `install.sh` again.
+
 ## [0.12.0] - 2026-12-29
 
 ### Added

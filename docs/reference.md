@@ -1565,7 +1565,8 @@ a message that the other took, the message is not sent again (it would be repeat
 the service's log says so once, and the channel that works receives one short notice that the other is silent: run
 `sudo xrc-alerts test` then, because until it is repaired that channel receives nothing.
 
-> **Not tried yet** with a real Teams workflow. If `xrc-alerts teams` says that your address is not Microsoft's, tell us
+> Tried with one real Teams workflow, whose address ends with `.api.powerplatform.com`: the test message arrived. The
+> other ending, `.logic.azure.com`, is not tried. If `xrc-alerts teams` says that your address is not Microsoft's, tell us
 > how its host name ends, never the address itself.
 
 **Or as configuration, in a `.env` file** (the same file for every reinstall, and for Docker and the lab): the bot's
