@@ -36,6 +36,10 @@ services:
       # sets it up as usual. The executor's decisions (/var/lib/sentinel-remediation) are not kept: a rebuilt
       # lab-01 has none of the fixes applied either, so its proposals show as open again.
       - lab-state:/var/lib/intrusion-sentinel
+      # What the attacker launched, facts only (lab/attacker/recorder.py): lab-01 reads it and compares it with its own
+      # logs (intrusion_lab_report), and does not write it (root on lab-01, a
+      # privileged container, could remount it: the toolkit is not root). Outside the StateDirectory, like tunnel-state.
+      - lab-runs:/var/lib/lab-runs:ro
     environment:
       LAB_API_KEY: ${LAB_API_KEY:?run make lab-up, which creates lab/.env}
       # The hidden production key, used (its hash) when a domain is set; never shown on the page.
@@ -91,6 +95,8 @@ services:
     volumes:
       # The employee's VPN configuration written by lab-01: the lost laptop of the VPN scenarios (read-only here).
       - lab-vpn:/lab/vpn:ro
+      # The record of the runs against lab-01, read by lab-01.
+      - lab-runs:/lab/runs
     ports:
       - "127.0.0.1:8090:8090"
     networks:
@@ -161,6 +167,8 @@ volumes:
   lab-vpn: {}
   # lab-01's package state (approved advice): kept by make lab-down and rebuilds, deleted by make lab-reset.
   lab-state: {}
+  # The record of the lab's runs: written by the attacker, read-only in lab-01, deleted by make lab-reset.
+  lab-runs: {}
 
 networks:
   # Docker gives its own addresses from the /28 at the top; the attackers' addresses are added below it.

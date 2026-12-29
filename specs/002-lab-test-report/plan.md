@@ -28,7 +28,7 @@ judges each finished run once with pure functions in Core, and keeps the results
 
 **Constraints**: the record is untrusted, at most 1 MiB and 2,000 lines read; no new port, endpoint, key or role
 
-**Scale/Scope**: 24 scenarios, 100 judged runs kept, about 8 new source files
+**Scale/Scope**: 24 scenarios, 100 judged runs kept, about 12 new source files
 
 ## Constitution Check
 
@@ -77,12 +77,15 @@ src/IntrusionSentinel.Core/LabTests/
 ├── LabExpectations.cs       # new: reads and checks the expectations
 ├── RunRecord.cs             # new: reads and checks the record
 ├── TestJudge.cs             # new: the outcome of a test
+├── GuardianHistory.cs       # new: the guardians' state during a period
+├── GapAdvisor.cs            # new: the finding and the fix of a gap
 ├── AttackCounter.cs         # new: attacks seen, each counted once
 ├── RunComparer.cs           # new: improved, unchanged, worse
 └── LabReport.cs             # new: the answer
 src/IntrusionSentinel.Server/
 ├── LabTests/LabTestService.cs   # new: samples, judges, keeps
 ├── LabTests/LabTestStore.cs     # new: lab-tests.json
+├── LabTests/LabRegistration.cs  # new: the gate on the marker
 ├── Tools/LabTools.cs            # new: intrusion_lab_report
 └── Program.cs                   # registers the three only with the marker
 tests/IntrusionSentinel.Core.Tests/LabTests/   # new

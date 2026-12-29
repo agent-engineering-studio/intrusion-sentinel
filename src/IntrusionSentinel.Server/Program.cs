@@ -28,6 +28,7 @@ using IntrusionSentinel.Server.Collector;
 using IntrusionSentinel.Server.Crowdsec;
 using IntrusionSentinel.Server.Egress;
 using IntrusionSentinel.Server.Fixes;
+using IntrusionSentinel.Server.LabTests;
 using IntrusionSentinel.Server.Remediation;
 using IntrusionSentinel.Server.Sources;
 using IntrusionSentinel.Server.Tools;
@@ -226,6 +227,9 @@ var mcp = builder.Services.AddMcpServer(o => o.ServerInstructions = server.IsAzu
 // About Azure only its one read-only tool; about a host all the others. Never both: an answer is about one thing.
 if (server.IsAzure) mcp.WithTools<CloudTools>();
 else mcp.WithTools<IntrusionTools>();
+// The lab's test report: only where the lab's image left its marker, never on a real server.
+if (!server.IsAzure) mcp.AddLabTests(server, builder.Configuration.GetSection(LogFileOptions.SectionName).Get<LogFileOptions>() ?? new LogFileOptions(),
+    builder.Configuration.GetSection(LabTestOptions.SectionName).Get<LabTestOptions>() ?? new LabTestOptions());
 
 var aiConn = builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"];
 builder.Services.Configure<AspNetCoreTraceInstrumentationOptions>(o => o.Filter = ctx => !ctx.Request.Path.StartsWithSegments("/healthz"));

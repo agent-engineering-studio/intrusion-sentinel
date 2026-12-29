@@ -284,6 +284,10 @@ public sealed class IntrusionQueries(ILogSource source, IGeoLocator geo, Intrusi
         return _analyzer.Reports(inPeriod, bans).ToList();
     }
 
+    /// <summary>The events of the period and of the 24 hours before it, host alerts tied to their address. For the toolkit's own
+    /// use (the lab's test report): the text in them is the attackers', and no tool returns it as it is.</summary>
+    public IReadOnlyList<LogEvent> Events(DateTimeOffset now, Period period) => Window(now, period);
+
     /// <summary>
     /// The period plus the 24 hours before it: a login at the start of the period is judged on the failures that
     /// preceded it, and a Falco alert is tied to the login that opened its session (a trusted source's is an

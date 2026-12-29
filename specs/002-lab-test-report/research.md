@@ -26,8 +26,9 @@ From reading the code. Nothing was measured on a running lab: points marked **to
 
 No history of the guardians' state exists: `IHostInspector.Inspect` describes the present.
 
-- **Decision**: the service samples `Inspect` every 10 seconds and keeps the changes for 24 hours. A guardian worked during a test if
-  every sample in the period, plus the last one before and the first one after, says so. Neighbouring samples count only within 30
+- **Decision**: the service asks `Inspect` every 10 seconds (its facts are read again after 30, and a sample has the time of the
+  facts) and keeps the changes for 24 hours. A guardian worked during a test if
+  every sample in the period, plus the last one before and the first one after, says so. Neighbouring samples count only within 45
   seconds of the period. No sample, or samples that disagree: the state is unknown, unless one of them shows a failure inside the
   period.
 - **Rationale**: many scenarios last about a second, so samples inside the period may not exist.
@@ -70,7 +71,7 @@ No history of the guardians' state exists: `IHostInspector.Inspect` describes th
 
 - **Decision**: each step of `full-night` is recorded with its own scenario and period, under the same run id. Tests overlap when
   their periods cross, they share a source **and** they share an expected signal. The tolerance (5 seconds each side) never reaches
-  into the next step.
+  into another step from the same source.
 - **Rationale**: in the night, `intrusion`, `inside` and `backdoor` share 198.51.100.213 but expect different signals, so all three
   can be judged. The night's sources are otherwise distinct.
 
@@ -79,6 +80,8 @@ No history of the guardians' state exists: `IHostInspector.Inspect` describes th
 Once SSH refuses passwords, `intrusion` cannot get in: `LoginAfterFailures` never appears. The password attacks (`ssh-fast`,
 `msf-ssh`, `campaign`) may leave no failed password in the log at all. Calling either a rule gap would be wrong.
 
+- A ban before the login has the same effect on `LoginAfterFailures`. The wrong passwords, which the analyzer already reports as
+  `SshBruteForce`, are therefore a second test of `intrusion`, and that one can be blocked.
 - **Decision**: an expectation may say what the attack `requires`: `ssh-password` (sshd accepts passwords, sampled with the
   guardians), `login` or `vpn` (the server shows that success). If the attacker launched it, the server refused it, the service was
   running and the source was not banned at the start, the test is `inconclusive` with the reason

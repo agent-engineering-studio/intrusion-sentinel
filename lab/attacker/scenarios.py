@@ -21,6 +21,8 @@ import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
+import recorder
+
 TARGETS = {
     "198.51.100.": os.environ.get("TARGET_IT", "198.51.100.20"),
     "203.0.113.": os.environ.get("TARGET_INTERNET", "203.0.113.250"),
@@ -88,6 +90,36 @@ def iface_for(source):
     raise RuntimeError(f"no interface for {source}")
 
 
+# The record of the current run (threading.local, as the web target): None for a run against an external server.
+_run = threading.local()
+
+
+def observe(kind, times=1):
+    """Counts what one attempt got: 'accepted', 'refused' or 'noAnswer'. A fact for the record, never a judgement."""
+    rec = getattr(_run, "record", None)
+    if rec is not None:
+        rec.observe(kind, times)
+
+
+def _observe_status(status, times=1):
+    observe("noAnswer" if status is None else "accepted" if status < 400 else "refused", times)
+
+
+def _not_launched():
+    rec = getattr(_run, "record", None)
+    if rec is not None:
+        rec.fail()
+
+
+def _step(scenario_id, fn, log):
+    """One scenario, with its start and its end in the record."""
+    rec = getattr(_run, "record", None)
+    if rec is None:
+        fn(log)
+    else:
+        rec.step(scenario_id, lambda: fn(log))
+
+
 # --- primitives -------------------------------------------------------------------------------------------------
 
 def ssh_try(source, user, password, log, command="true", script=None):
@@ -109,17 +141,21 @@ def ssh_try(source, user, password, log, command="true", script=None):
         # and ssh would hang. ServerAlive* cuts it short; if it still times out, it is a block, not a reason to fail the run.
         log(f"{source} → ssh {user}: nessuna risposta (bloccato da fail2ban o dal firewall)",
             f"{source} → ssh {user}: no answer (blocked by fail2ban or the firewall)")
+        observe("noAnswer")
         return "blocked"
     if r.returncode == 0:
+        observe("accepted")
         log(f"{source} → ssh {user}: ACCESSO RIUSCITO", f"{source} → ssh {user}: ACCESS GRANTED")
         for line in r.stdout.strip().splitlines()[:4]:
             log(f"    {line}")
         return "ok"
     if r.returncode == 5 or "Permission denied" in r.stderr:
+        observe("refused")
         log(f"{source} → ssh {user}: password rifiutata", f"{source} → ssh {user}: password rejected")
         return "denied"
     log(f"{source} → ssh {user}: nessuna risposta (bloccato da fail2ban o dal firewall)",
         f"{source} → ssh {user}: no answer (blocked by fail2ban or the firewall)")
+    observe("noAnswer")
     return "blocked"
 
 
@@ -165,6 +201,7 @@ def http_get(source, path, log=None, headers=None, quiet=False):
         conn.close()
     except OSError:
         status = None
+    _observe_status(status)
     if log and not quiet:
         tail = status if status else "nessuna risposta (bloccato)"
         tail_en = status if status else "no answer (blocked)"
@@ -183,6 +220,7 @@ def http_post(source, path, body, log, content_type="application/x-www-form-urle
         conn.close()
     except OSError:
         status = None
+    _observe_status(status)
     tail = status if status else "nessuna risposta (bloccato)"
     tail_en = status if status else "no answer (blocked)"
     log(f"{source} → POST {path} [{body[:60]}]: {tail}", f"{source} → POST {path} [{body[:60]}]: {tail_en}")
@@ -249,6 +287,7 @@ def _msf(source, modules, log, timeout=420):
     except Exception as ex:
         log(f"Metasploit non raggiungibile ({ex}): avvia il suo container con  make lab-up-msf",
             f"Metasploit unreachable ({ex}): start its container with  make lab-up-msf")
+        _not_launched()
         return
     target = target_for(source)
     log(f"metasploit → {target} ({len(modules)} moduli, dall'indirizzo del container Metasploit nel lab)",
@@ -357,6 +396,7 @@ def flood(log):
     counts = {}
     for s in statuses:
         counts[s] = counts.get(s, 0) + 1
+        _observe_status(s)  # counted here: the requests ran in the pool's threads, which have no record
     log("    risposte: " + ", ".join(f"{k or 'nessuna'}×{v}" for k, v in sorted(counts.items(), key=lambda kv: str(kv[0]))),
         "    responses: " + ", ".join(f"{k or 'none'}×{v}" for k, v in sorted(counts.items(), key=lambda kv: str(kv[0]))))
 
@@ -544,6 +584,7 @@ def _tunnel(source, private_key, conf, log, wait=8):
             args += ["preshared-key", keys[1]]
         res = subprocess.run(args, capture_output=True, text=True)
         if res.returncode != 0:
+            _not_launched()
             log(f"    wg: {res.stderr.strip()}")
             return 0
         subprocess.run(["ip", "addr", "add", conf["Address"].split(",")[0].strip(), "dev", VPN_IFACE], check=True)
@@ -560,6 +601,7 @@ def _tunnel(source, private_key, conf, log, wait=8):
                 break
             time.sleep(1)
         answered = " 0 received" not in ping.stdout
+        observe("accepted" if hs else "noAnswer")
         log(f"    handshake: {'RIUSCITO' if hs else 'nessuna risposta'}; ping al gateway VPN 10.88.0.1: {'risponde' if answered else 'nessuna risposta'}",
             f"    handshake: {'SUCCESSFUL' if hs else 'no answer'}; ping to VPN gateway 10.88.0.1: {'replies' if answered else 'no answer'}")
         return hs
@@ -582,6 +624,7 @@ def vpn_scan(log):
 
 
 def _no_vpn(log):
+    _not_launched()
     log(f"manca {STOLEN_CONF}: lab-01 non ha ancora la VPN (make lab-up ricostruisce le immagini)",
         f"{STOLEN_CONF} missing: lab-01 does not have the VPN yet (make lab-up rebuilds the images)")
 
@@ -641,19 +684,20 @@ def ai_agent(log):
 def full_night(log):
     # The order of a real intrusion: recon, then noisy attacks that fail2ban bans, then the patient intruder that
     # stays under the threshold and gets in, then what it does inside and the call home.
-    for title, title_en, fn in [("Scansione delle porte", "Port scan", port_scan),
-                                ("Protocolli industriali", "Industrial protocols", industrial_probe),
-                                ("Scansione del sito", "Website scan", web_scan),
-                                ("Forza bruta SSH veloce", "Fast SSH brute force", ssh_fast),
-                                ("Forza bruta sull'area riservata", "Reserved-area brute force", web_login),
-                                ("Flood di richieste", "Request flood", flood),
-                                ("Exploit web", "Web exploits", web_exploit),
-                                ("Attacco nascosto nel modulo", "Attack hidden in the form", hidden_post),
-                                ("Intrusione lenta", "Slow intrusion", intrusion),
-                                ("Dentro il server", "Inside the server", inside),
-                                ("Backdoor", "Backdoor", backdoor)]:
+    for scenario_id, title, title_en, fn in [
+        ("port-scan", "Scansione delle porte", "Port scan", port_scan),
+        ("industrial", "Protocolli industriali", "Industrial protocols", industrial_probe),
+        ("web-scan", "Scansione del sito", "Website scan", web_scan),
+        ("ssh-fast", "Forza bruta SSH veloce", "Fast SSH brute force", ssh_fast),
+        ("web-login", "Forza bruta sull'area riservata", "Reserved-area brute force", web_login),
+        ("flood", "Flood di richieste", "Request flood", flood),
+        ("web-exploit", "Exploit web", "Web exploits", web_exploit),
+        ("hidden-post", "Attacco nascosto nel modulo", "Attack hidden in the form", hidden_post),
+        ("intrusion", "Intrusione lenta", "Slow intrusion", intrusion),
+        ("inside", "Dentro il server", "Inside the server", inside),
+        ("backdoor", "Backdoor", "Backdoor", backdoor)]:
         log(f"— {title} —", f"— {title_en} —")
-        fn(log)
+        _step(scenario_id, fn, log)
 
 
 SCENARIOS = [
@@ -856,13 +900,19 @@ class Runner:
                 set_web_target(web_endpoint_of(external))
                 log(f"bersaglio: {external['host']} ({external['web']}) — dal nostro indirizzo",
                     f"target: {external['host']} ({external['web']}) — from our address")
-            scenario["run"](log)
+            else:
+                _run.record = recorder.Run(log)
+            if scenario["run"] is full_night:
+                full_night(log)  # each scenario it chains is a step of its own
+            else:
+                _step(scenario["id"], scenario["run"], log)
             run["status"] = "finito"
         except Exception as ex:  # a failed scenario is reported in the console, never hidden
             log(f"errore: {ex}", f"error: {ex}")
             run["status"] = "errore"
         finally:
             set_web_target(None)
+            _run.record = None
             run["finished"] = time.strftime("%H:%M:%S")
 
 

@@ -76,6 +76,8 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 # The lab's configuration: who can log in, what the firewall drops, what fail2ban watches, the sample site, the marker.
 COPY lab/server/files/ /
+# What each attack should cause: the same file the attacker has (intrusion_lab_report accepts a run only if they match).
+COPY --chmod=0644 lab/attacker/expectations.json /etc/intrusion-sentinel/lab-tests.json
 RUN useradd -m -s /bin/bash -G sudo operatore && echo 'operatore:Sentinel2026!' | chpasswd \
  && printf 'admin:%s\n' "$(openssl passwd -apr1 'Ferri#2026')" > /etc/nginx/lab.htpasswd \
  && sed -i "s#@MULTIARCH@#$(uname -m)-linux-gnu#" /etc/ulogd.conf \

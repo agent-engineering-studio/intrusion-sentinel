@@ -1149,6 +1149,42 @@ Targeted and dangerous addresses are always listed.
 
 ---
 
+### The report of the lab's tests
+
+The console launches the attacks; `intrusion_lab_report` says how `lab-01` did. The attacker writes what it launched in a file that
+`lab-01` mounts read-only (`/var/lib/lab-runs/runs.jsonl`). The toolkit compares it with its own logs and guardians, by fixed rules, 75 seconds
+after a run ends, once: a later change of the server does not change the judgement. The latest 100 runs stay in `lab-tests.json`, in the
+toolkit's state folder.
+
+| Outcome | When | `actor` |
+|---|---|---|
+| `detected-and-blocked` | The expected signal came, and a block (fail2ban, UFW, ModSecurity or CrowdSec's bouncer when they block) came before the attack succeeded or ended. ModSecurity must have refused every attack seen | `nobody` |
+| `detected-not-blocked` | The signal came, no block in time (`blockTooLate`: it came after) | `administrator`; `nobody` where no block is expected |
+| `missed-guardian-gap` | No signal, and `gapGuardian` was `missing`, `stopped` or `log-unreadable` during the attack | `administrator` |
+| `missed-rule-gap` | No signal with every guardian needed working | `developer` |
+| `inconclusive` | The test proves nothing: `reason` is `already-banned`, `overlapping-run`, `run-failed`, `run-interrupted`, `guardian-state-unknown`, `finding-already-open` or `attack-did-not-take-place` | `repeat-the-test` |
+
+- **Counts.** `launched` and `seen` are attacks, not log lines: a request seen by nginx and by ModSecurity is one. `partial` says that some were
+  missed. When a ban stopped the rest the two numbers are not compared (`countComparable: false`).
+  `blocked` counts the requests ModSecurity refused, when it blocks.
+- **Advice.** A gap the configuration can close names the open posture `finding` and the catalogue `fix`, if there is one. The report
+  proposes nothing: that is `intrusion_propose_fix`, and a person decides.
+- **Comparison.** `change` is `improved`, `unchanged`, `worse`, `first-run` or `not-comparable`, against the latest earlier run of the
+  same scenario that could be judged. With the same outcome, more attacks seen, then more
+  requests blocked, is `improved`. An attack the server now refuses is `improved`.
+- **What the attacker observed** never decides an outcome; if its view and the logs disagree, `disagreement` is true.
+- **The record is not trusted.** A line with an unknown field, value or address is refused whole and only counted (`rejectedLines`); lines
+  of another version of the expectations are counted in `otherVersionLines`. No text of the record or of the logs is in the answer.
+
+**Limits.** Evidence counts from 5 seconds before a run to 5 seconds after it, so an unrelated event from the same address in those seconds
+counts too. What a guardian writes in its log later than 75 seconds after the run is not counted. The guardians are read every 30 seconds: if one stops or starts around a run, its state may be unknown and the test
+`inconclusive`. A guardian that runs but whose log is no longer written looks healthy: its miss is then shown as
+`missed-rule-gap`, so look at that log before blaming the rules. A refused VPN key leaves no trace: there the attacker's own failure is
+trusted. A test tells what these fixed attacks cause, not that the server resists others.
+
+**Only in the lab.** The tool and the service exist only where the lab's marker is (`/etc/intrusion-sentinel/lab.json`), in `logs` mode. The
+settings `LabTests__RecordPath`, `LabTests__ExpectationsPath` and `LabTests__StatePath` are never needed, and do nothing elsewhere.
+
 ## Two ways to install: directly or in Docker
 
 The toolkit protects **one server**: the one whose logs it reads, whose firewall bans, whose VPN lets people in. It
@@ -1770,6 +1806,7 @@ https://<id>-8093.<region>.devtunnels.ms/       monitoring page (map and attacks
 | `make lab-ps` | Which containers are running, and whether they are healthy |
 | `make lab-logs` | Follows the logs; `SVC=server`, `attacker`, `tunnel` or `metasploit` for one container |
 | `make lab-shell` | Opens a shell in the server `lab-01` (or `SVC=…`); same as `docker exec -it intrusion-lab-server bash` |
+| `make lab-check-report` | Checks on `lab-01` [the report of the lab's tests](#the-report-of-the-labs-tests), about five minutes |
 | `make lab-open` | Opens the console in the browser |
 | `make lab-up-msf` / `make lab-down-msf` | Starts / stops the Metasploit container alone (it starts with `make up`) |
 | `make lab-reset` | Stops the lab and deletes everything, tunnel login included |
@@ -1818,6 +1855,9 @@ The period is the last 24 hours by default (`hours`, max 720), or `since`/`until
 | `intrusion_fix_catalog` | The only fixes a person can have applied here: each action's id, what it does, the posture checks it fixes, its risk (`Low`, or `Lockout`: it can cut someone off), its level, how to undo it, and whether it is manual only (then with the commands to run); `executorInstalled` says whether `xrc-remediate` is on the server. |
 | `intrusion_fixes` | Every fix in one list, newest first: the proposals and the SOC's advice, each with its status (`proposed`, `applying`, `awaiting-confirm`, `done`, `failed`, `rolled-back`, `undone`, `rejected`, `expired`), what the executor said, the command a person runs on the server to decide it (`decideCommand`), and `verification` (`open`, `fixed`, `unknown`) read from the host now. Filter: `hours`. |
 | `intrusion_propose_fix` | **Writes; needs the `propose` role.** Proposes a catalogue action (`kind: action`, `actionId`, `findingId`, `severity`, `reason`) or a free recommendation (`kind: advice`, `title`, `recommendation`, optional `command`). Answers with the id, the status `proposed` and the line to run on the server, `sudo xrc-remediate approve <id>`. Nothing changes on the host. The same action proposed again while still open returns the existing proposal. |
+
+On the Docker lab's test server there is one more, read-only and on MCP alone: `intrusion_lab_report`, see
+[the report of the lab's tests](#the-report-of-the-labs-tests).
 
 REST, same parameters as query strings: `GET /api/status`, `/api/banned?jail=`, `/api/attempts?hours=&jail=&attackType=&country=&top=&minLevel=`,
 `/api/ips/{ip}?hours=`, `/api/ips/{ip}/investigation?hours=&outside=` (default a week), `/api/actors?hours=&top=&minLevel=`, `/api/suspicious-logins?hours=`, `/api/summary?hours=&top=&minLevel=`, `/api/host-activity?hours=&attackType=&unlinkedOnly=`,
@@ -2459,6 +2499,7 @@ src/IntrusionSentinel.Core/     pure logic, no I/O
   Simulation/   synthetic host, its invented geography, the simulated host inspector
   Sources/      log source interface, simulated source
   Queries/      the answers behind the tools
+  LabTests/     the report of the lab's tests: the attacker's record, the judge, the comparison
   Collector/    (experimental) the ingest request and its rules, stored lines, store paths
   Cloud/        (experimental) the azure mode: the queries, the rules, the state and the messages
 src/IntrusionSentinel.Server/   ASP.NET host: MCP tools, REST face, API key, file source, DB-IP loader,
@@ -2466,6 +2507,7 @@ src/IntrusionSentinel.Server/   ASP.NET host: MCP tools, REST face, API key, fil
   Audit/        the audit collector: the same binary started as "… audit" by root
   Fixes/        the proposals' store and the fixes' queries (proposals + the executor's decisions)
   Remediation/  the executor: the same binary started as "… remediate" by root through xrc-remediate
+  LabTests/     only with the lab's marker: judges the lab's runs and keeps the results
   Collector/    (experimental) /ingest, the file and blob stores, a tenant's hosts as sources
   Agent/        (experimental) tails the host's logs and sends the new lines out
   Cloud/        (experimental) the azure mode: the query API's client, the watch, "… azure check"
