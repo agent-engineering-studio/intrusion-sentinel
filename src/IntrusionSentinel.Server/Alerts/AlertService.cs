@@ -48,10 +48,10 @@ public sealed class AlertService(
     {
         if (!options.Enabled)
         {
-            log.LogInformation("Alerts: off (no Telegram bot configured: sudo xrc-alerts telegram)");
+            log.LogInformation("Alerts: {State}", options.Describe());
             return;
         }
-        log.LogInformation("Alerts: Telegram on, every {Seconds} s, at most {Cap} an hour, in {Language}", (int)options.Interval.TotalSeconds, options.Cap, options.Lang);
+        log.LogInformation("Alerts: {State}, every {Seconds} s, at most {Cap} an hour, in {Language}", options.Describe(), (int)options.Interval.TotalSeconds, options.Cap, options.Lang);
         // Let the service start and the logs be read once before the first look.
         try { await Task.Delay(TimeSpan.FromSeconds(20), clock, stoppingToken); }
         catch (OperationCanceledException) { return; }
@@ -62,7 +62,7 @@ public sealed class AlertService(
             catch (Exception ex)
             {
                 // Never the service: a bug here only costs the alerts of this run.
-                Failure($"run failed: {ex.GetType().Name}: {TelegramAlertSender.Scrub(ex.Message, options.Telegram.BotToken)}");
+                Failure($"run failed: {ex.GetType().Name}: {options.Scrub(ex.Message)}");
             }
             try { await Task.Delay(options.Interval, clock, stoppingToken); }
             catch (OperationCanceledException) { return; }
@@ -127,11 +127,11 @@ public sealed class AlertService(
         var result = await sender.SendAsync(message.Text, ct);
         if (result.Ok)
         {
-            if (_failing) log.LogInformation("Alerts: Telegram reachable again");
+            if (_failing) log.LogInformation("Alerts: the messages leave again");
             _failing = false;
             return true;
         }
-        Failure($"Telegram did not take the message ({TelegramAlertSender.Scrub(result.Error ?? "no reason", options.Telegram.BotToken)}): tried again at the next run");
+        Failure($"no channel took the message ({options.Scrub(result.Error ?? "no reason")}): tried again at the next run");
         return false;
     }
 

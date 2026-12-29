@@ -55,6 +55,8 @@
 # asking, from the environment or the --env-file (written to /etc/intrusion-sentinel/alerts.env, 0640):
 #   TELEGRAM_BOT_TOKEN  the bot's token (@BotFather), with TELEGRAM_CHAT_ID; TELEGRAM_BOT_TOKEN=none switches them off
 #   TELEGRAM_CHAT_ID    the chat the alerts go to (a number; sudo xrc-alerts telegram finds it the first time)
+#   TEAMS_WORKFLOW_URL  the address of a Microsoft Teams workflow of the channel (a secret; sudo xrc-alerts teams asks
+#                       it hidden), or none. With Telegram also set, the alerts go to both
 #   ALERTS_LANGUAGE     it (default) or en
 #   ALERTS_PAGE_URL     the monitoring page's address, added to each message (https://…), or none
 # Investigations of an address (intrusion_investigate, the page's «Indaga»): passive public sources only, asked only for
@@ -118,7 +120,7 @@ OLD_VERSION="$(cat "$APP_DIR/VERSION" 2>/dev/null || true)"
 
 # --env-file: KEY=value lines, read as data (never run as a script), only the toolkit's own settings. A variable already
 # in the environment wins. Errors name the line, never its value (it may be a key or a token).
-ENV_KEYS_RE='^(INTRUSION_MCP_(API_KEY|API_KEY_HASH|PROPOSE_KEY)|PUBLIC_URL|SITE_(TITLE|LOGO)|TRUSTED_SOURCES|CROWDSEC_BOUNCER_COMMUNITY|DASHBOARD_(USER|PASSWORD|ALLOW|PORT)|VPN_[A-Z0-9_]+|SURICATA_INTERFACE|EGRESS_[A-Z0-9_]+|TELEGRAM_(BOT_TOKEN|CHAT_ID)|ALERTS_(LANGUAGE|PAGE_URL)|INVESTIGATION_(CROWDSEC_CTI_KEY|ABUSEIPDB_KEY|GREYNOISE_KEY|RDAP|REVERSE_DNS)|ABUSE_REPORT_SIGNATURE|DECOY_(READERS|WEB_PATHS))$'
+ENV_KEYS_RE='^(INTRUSION_MCP_(API_KEY|API_KEY_HASH|PROPOSE_KEY)|PUBLIC_URL|SITE_(TITLE|LOGO)|TRUSTED_SOURCES|CROWDSEC_BOUNCER_COMMUNITY|DASHBOARD_(USER|PASSWORD|ALLOW|PORT)|VPN_[A-Z0-9_]+|SURICATA_INTERFACE|EGRESS_[A-Z0-9_]+|TELEGRAM_(BOT_TOKEN|CHAT_ID)|TEAMS_WORKFLOW_URL|ALERTS_(LANGUAGE|PAGE_URL)|INVESTIGATION_(CROWDSEC_CTI_KEY|ABUSEIPDB_KEY|GREYNOISE_KEY|RDAP|REVERSE_DNS)|ABUSE_REPORT_SIGNATURE|DECOY_(READERS|WEB_PATHS))$'
 load_env_file() {
   local file="$1" line key value n=0
   [[ -f "$file" && -r "$file" ]] || { echo "--env-file: $file not found" >&2; exit 2; }
@@ -139,6 +141,8 @@ load_env_file() {
 [[ -z "$ENV_FILE_IN" ]] || load_env_file "$ENV_FILE_IN"
 # The bot's token goes to xrc-alerts only, never in the environment of the other programs this script runs.
 TG_TOKEN="${TELEGRAM_BOT_TOKEN:-}"; export -n TELEGRAM_BOT_TOKEN 2>/dev/null || true; unset TELEGRAM_BOT_TOKEN
+# The Teams workflow's address is a secret too: the same.
+TEAMS_URL="${TEAMS_WORKFLOW_URL:-}"; export -n TEAMS_WORKFLOW_URL 2>/dev/null || true; unset TEAMS_WORKFLOW_URL
 # shellcheck source=guardians.sh
 . "$HERE/guardians.sh"
 # shellcheck source=dashboard.sh
@@ -161,8 +165,8 @@ case "$(uname -m)" in x86_64) HOST_RID=linux-x64 ;; aarch64|arm64) HOST_RID=linu
 [[ -z "$PKG_RID" || "$PKG_RID" == "$HOST_RID" ]] || { echo "this package is for $PKG_RID, this server is $HOST_RID: use the $HOST_RID package" >&2; exit 1; }
 
 # The alerts' settings are checked before anything changes, too (the xrc-alerts of this package).
-if [[ -n "$TG_TOKEN${TELEGRAM_CHAT_ID:-}${ALERTS_LANGUAGE:-}${ALERTS_PAGE_URL:-}" ]]; then
-  TELEGRAM_BOT_TOKEN="$TG_TOKEN" bash "$HERE/xrc-alerts" from-env --check
+if [[ -n "$TG_TOKEN$TEAMS_URL${TELEGRAM_CHAT_ID:-}${ALERTS_LANGUAGE:-}${ALERTS_PAGE_URL:-}" ]]; then
+  TEAMS_WORKFLOW_URL="$TEAMS_URL" TELEGRAM_BOT_TOKEN="$TG_TOKEN" bash "$HERE/xrc-alerts" from-env --check
 fi
 
 # The investigations' settings are checked before anything changes, too.
@@ -381,10 +385,10 @@ install -m 0755 "$HERE/xrc-geo" /usr/local/sbin/xrc-geo
 actions_setup
 if [[ -f "$ETC_DIR/alerts.env" ]]; then chgrp "$USER_NAME" "$ETC_DIR/alerts.env" && chmod 0640 "$ETC_DIR/alerts.env"; echo "alerts: $ETC_DIR/alerts.env kept"; fi
 # Given in the environment or the --env-file: written there now (checked above); the service starts below with them.
-if [[ -n "$TG_TOKEN${TELEGRAM_CHAT_ID:-}${ALERTS_LANGUAGE:-}${ALERTS_PAGE_URL:-}" ]]; then
-  TELEGRAM_BOT_TOKEN="$TG_TOKEN" /usr/local/sbin/xrc-alerts from-env
+if [[ -n "$TG_TOKEN$TEAMS_URL${TELEGRAM_CHAT_ID:-}${ALERTS_LANGUAGE:-}${ALERTS_PAGE_URL:-}" ]]; then
+  TEAMS_WORKFLOW_URL="$TEAMS_URL" TELEGRAM_BOT_TOKEN="$TG_TOKEN" /usr/local/sbin/xrc-alerts from-env
 fi
-unset TG_TOKEN
+unset TG_TOKEN TEAMS_URL
 
 install -m 0644 "$HERE/$SERVICE.service" "$UNIT"
 managed_record "$UNIT"

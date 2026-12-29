@@ -132,7 +132,7 @@ if (server.IsAzure)
         return 1;
     }
     builder.Services.AddCloudWatch(azure);
-    AddTelegramAlerts(builder);
+    AddAlerts(builder);
 }
 else if (server.IsSimulated)
 {
@@ -195,7 +195,7 @@ if (!server.IsCollector && !server.IsAzure)
             now => guard.Posture(now, queries.Resolve(now, GuardQueries.DefaultPostureHours, null, null)).Findings,
             sp.GetRequiredService<ILogger<FixQueries>>());
     });
-    AddTelegramAlerts(builder);
+    AddAlerts(builder);
     builder.Services.AddHostedService(AlertService.Create);
 }
 if (!server.IsAzure)
@@ -300,24 +300,26 @@ app.Run();
 return 0;
 
 // The sender and its settings, for the host's alerts and for those of the azure mode.
-static void AddTelegramAlerts(WebApplicationBuilder builder)
+static void AddAlerts(WebApplicationBuilder builder)
 {
-    // Alerts on the phone (Telegram) when something dangerous appears: off until xrc-alerts telegram configures them.
-    // Their own HttpClient, not the factory's: its logging handlers write the request URL, and Telegram's has the token
-    // in it. For the same reason they stay off when Application Insights traces outgoing calls.
+    // Alerts on the phone (Telegram, Microsoft Teams) when something dangerous appears: off until xrc-alerts configures a
+    // channel. Their own HttpClients, not the factory's: its logging handlers write the request URL, and Telegram's has the
+    // token in it, Teams' is itself the secret. For the same reason they stay off when Application Insights traces outgoing calls.
     var alerts = builder.Configuration.GetSection(AlertOptions.SectionName).Get<AlertOptions>() ?? new AlertOptions();
     if (alerts.Enabled && !string.IsNullOrWhiteSpace(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
     {
-        Console.Error.WriteLine("warning: Alerts are off: Application Insights would record the Telegram URL, which holds the bot's token.");
+        Console.Error.WriteLine("warning: Alerts are off: Application Insights would record the address the alerts are sent to, which holds the Telegram bot's token or is the Teams workflow's secret.");
         alerts.Telegram = new TelegramOptions();
+        alerts.Teams = new TeamsOptions();
+    }
+    if (!string.IsNullOrWhiteSpace(alerts.Teams.WorkflowUrl) && !alerts.TeamsOn)
+    {
+        IntrusionSentinel.Core.Perimeter.TeamsMessage.IsWorkflowAddress(alerts.Teams.WorkflowUrl, out var why);
+        Console.Error.WriteLine($"warning: the Teams channel is off: {why}. Set it again with sudo xrc-alerts teams.");
     }
     builder.Services.AddSingleton(alerts);
-    builder.Services.AddSingleton<IAlertSender>(_ =>
-    {
-        var client = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
-        TelegramAlertSender.Configure(client);
-        return new TelegramAlertSender(client, alerts);
-    });
+    builder.Services.AddSingleton<IAlertSender>(sp => AlertChannels.From(alerts, onRefused: (channel, error) =>
+        sp.GetRequiredService<ILoggerFactory>().CreateLogger("Alerts").LogWarning("Alerts: {Channel} did not take a message ({Error}); another channel did", channel, alerts.Scrub(error))));
 }
 
 public partial class Program;

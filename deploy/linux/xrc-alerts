@@ -1,24 +1,31 @@
 #!/usr/bin/env bash
-# xrc-alerts: the toolkit's alerts on the phone (Telegram), installed by install.sh. A message for each new dangerous
+# xrc-alerts: the toolkit's alerts on the phone (Telegram, Microsoft Teams), installed by install.sh. A message for each new dangerous
 # address, when the server turns COMPROMISED, for each new incident and critical sign on the host (an SSH key added, a
 # miner, a guardian stopped); at most 10 an hour, but a break-in is always said.
 #
 #   xrc-alerts telegram        set up Telegram: asks the bot's token (hidden: create the bot with @BotFather), asks you
 #                              to write to the bot, finds your chat, saves, restarts the service, sends a test
-#   xrc-alerts test            send a test message now
+#   xrc-alerts teams           set up Microsoft Teams: asks the address of a workflow of the channel (hidden: make it in
+#                              Teams with Workflows, "Send webhook alerts to a channel"), checks that it is Microsoft's,
+#                              saves, restarts the service, sends a test. With Telegram also set, alerts go to both
+#   xrc-alerts test            send a test message now, to each channel that is on
 #   xrc-alerts language it|en  the language of the messages (default it)
 #   xrc-alerts page <url>      the monitoring page's address, added to each message (https://…), or "none"
-#   xrc-alerts status          on or off, the chat, the language (never the token)
-#   xrc-alerts off             no more alerts (the Telegram settings are removed)
+#   xrc-alerts status          which channels are on, the chat, the language (never the token or the address)
+#   xrc-alerts off             no more alerts (the settings of every channel are removed)
+#   xrc-alerts off telegram|teams
+#                              remove one channel only
 #   xrc-alerts from-env [--check]
 #                              the same settings from the environment, without asking (install.sh --env-file, Docker's
 #                              server.env, the lab's .env): TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID together
-#                              (TELEGRAM_BOT_TOKEN=none: off), ALERTS_LANGUAGE it|en, ALERTS_PAGE_URL https://… or none.
+#                              (TELEGRAM_BOT_TOKEN=none: off), TEAMS_WORKFLOW_URL (a workflow's address, or none),
+#                              ALERTS_LANGUAGE it|en, ALERTS_PAGE_URL https://… or none.
 #                              Nothing given: nothing changes. --check only checks them. No restart: the caller starts
 #                              the service
 #
-# The token is never shown, never put on a command line (curl reads it from a private file) and is kept in
-# /etc/intrusion-sentinel/alerts.env, readable by root and the toolkit's service only. Run as root.
+# The token and the Teams address are never shown, never put on a command line (curl reads the token from a private
+# file, the server reads the address on its input) and are kept in /etc/intrusion-sentinel/alerts.env, readable by root
+# and the toolkit's service only. Run as root.
 set -euo pipefail
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export LC_ALL=C.UTF-8
@@ -33,10 +40,13 @@ BIN=/opt/intrusion-sentinel/IntrusionSentinel.Server
 API=https://api.telegram.org
 TOKEN_RE='^[0-9]{5,}:[A-Za-z0-9_-]{30,}$'
 PAGE_RE='^https?://[A-Za-z0-9.:/_~%+-]+$'
+# A Teams workflow's address: https, a host of Microsoft's workflows, no space and no quote. The server checks it again.
+TEAMS_RE='^https://[A-Za-z0-9.-]+\.(logic\.azure\.com|api\.powerplatform\.com)(:443)?/[A-Za-z0-9._~%-][A-Za-z0-9._~:/?#@!$&()*+,;=%-]*$'
+TEAMS_HINT="l'indirizzo di un flusso di Teams finisce con logic.azure.com oppure api.powerplatform.com"
 WAIT_SECONDS=120
 
 die() { echo "xrc-alerts: $*" >&2; exit 1; }
-usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 # One private folder for the whole run, made here and not inside a $( ) (a subshell's variable would never reach the
 # trap): the curl configuration with the token lives in it for the length of one call, and the folder goes at exit.
@@ -61,7 +71,7 @@ set_lines() {
   install -d -m 0750 -g "$USER_NAME" "$ETC_DIR"
   tmp="$(umask 077 && mktemp "$ETC_DIR/.alerts.XXXXXX")"
   {
-    printf '# Written by xrc-alerts: the alerts of the toolkit (Telegram). Readable by root and the service only.\n'
+    printf '# Written by xrc-alerts: the alerts of the toolkit (Telegram, Microsoft Teams). Readable by root and the service only.\n'
     if [[ -f "$ENV_FILE" ]]; then grep -v -e '^# Written by xrc-alerts' -e "^$prefix" "$ENV_FILE" || true; fi
     [[ $# -eq 0 ]] || printf '%s\n' "$@"
   } > "$tmp"
@@ -127,18 +137,40 @@ cmd_telegram() {
   "$BIN" alerts test --env-file "$ENV_FILE" || die "il messaggio di prova non è partito: sudo xrc-alerts test"
 }
 
+cmd_teams() {
+  local url reason
+  [[ -x "$BIN" ]] || die "$BIN non trovato: installa prima il toolkit (install.sh)"
+  echo "1. In Teams apri il canale degli avvisi, premi i tre puntini accanto al suo nome e scegli Flussi di lavoro"
+  echo "   (Workflows). Scegli il modello «Send webhook alerts to a channel», salva e copia l'indirizzo del flusso."
+  read -rsp "2. Incolla qui l'indirizzo (non viene mostrato): " url; echo
+  url="$(printf '%s' "$url" | tr -d '[:space:]')"
+  [[ "$url" =~ $TEAMS_RE ]] || die "non sembra giusto ($TEAMS_HINT): nulla è stato salvato"
+  # The server's own check, with the address on its input: never on a command line.
+  reason="$(printf '%s\n' "$url" | "$BIN" alerts check-teams)" || die "indirizzo rifiutato (${reason:-nessun motivo}): nulla è stato salvato"
+  set_lines 'Alerts__Teams__' "Alerts__Teams__WorkflowUrl=$url"
+  unset url
+  echo "Salvato in $ENV_FILE (leggibile solo da root e dal servizio)."
+  restart_service
+  "$BIN" alerts test --env-file "$ENV_FILE" || die "un messaggio di prova non è partito: sudo xrc-alerts test"
+}
+
 cmd_status() {
-  local chat lang page
-  if [[ ! -f "$ENV_FILE" ]] || ! grep -q '^Alerts__Telegram__BotToken=.' "$ENV_FILE"; then echo "Avvisi: spenti (sudo xrc-alerts telegram)"; return 0; fi
-  chat="$(sed -n 's/^Alerts__Telegram__ChatId=//p' "$ENV_FILE" | tail -n 1)"
+  local chat lang page channels=""
+  if [[ -f "$ENV_FILE" ]] && grep -q '^Alerts__Telegram__BotToken=.' "$ENV_FILE"; then
+    chat="$(sed -n 's/^Alerts__Telegram__ChatId=//p' "$ENV_FILE" | tail -n 1)"
+    channels="Telegram (chat $chat)"
+  fi
+  if [[ -f "$ENV_FILE" ]] && grep -q '^Alerts__Teams__WorkflowUrl=.' "$ENV_FILE"; then channels="${channels:+$channels, }Teams"; fi
+  if [[ -z "$channels" ]]; then echo "Avvisi: spenti (sudo xrc-alerts telegram, oppure sudo xrc-alerts teams)"; return 0; fi
   lang="$(sed -n 's/^Alerts__Language=//p' "$ENV_FILE" | tail -n 1)"
   page="$(sed -n 's/^Alerts__PageUrl=//p' "$ENV_FILE" | tail -n 1)"
-  echo "Avvisi: Telegram, chat $chat, lingua ${lang:-it}${page:+, pagina $page}"
+  echo "Avvisi: $channels, lingua ${lang:-it}${page:+, pagina $page}"
 }
 
 # The settings from the environment (see from-env above): all checked before anything is written, the token never shown.
 cmd_from_env() {
-  local check="$1" token chat lang="${ALERTS_LANGUAGE:-}" page="${ALERTS_PAGE_URL:-}"
+  local check="$1" token chat teams reason lang="${ALERTS_LANGUAGE:-}" page="${ALERTS_PAGE_URL:-}"
+  teams="$(printf '%s' "${TEAMS_WORKFLOW_URL:-}" | tr -d '[:space:]')"
   token="$(printf '%s' "${TELEGRAM_BOT_TOKEN:-}" | tr -d '[:space:]')"
   chat="$(printf '%s' "${TELEGRAM_CHAT_ID:-}" | tr -d '[:space:]')"
   if [[ "$token" != none && ( -n "$token" || -n "$chat" ) ]]; then
@@ -146,18 +178,32 @@ cmd_from_env() {
     [[ "$token" =~ $TOKEN_RE ]] || die "TELEGRAM_BOT_TOKEN non sembra il token di un bot (numeri, due punti, almeno 30 caratteri): nulla è stato salvato"
     [[ "$chat" =~ ^-?[0-9]{1,20}$ ]] || die "TELEGRAM_CHAT_ID deve essere un numero (es. 123456789, o -100… per un gruppo): nulla è stato salvato"
   fi
+  [[ -z "$teams" || "$teams" == none || "$teams" =~ $TEAMS_RE ]] || die "TEAMS_WORKFLOW_URL non sembra giusto ($TEAMS_HINT), oppure none: nulla è stato salvato"
   [[ -z "$lang" || "$lang" == it || "$lang" == en ]] || die "ALERTS_LANGUAGE: it oppure en"
   [[ -z "$page" || "$page" == none || "$page" =~ $PAGE_RE ]] || die "ALERTS_PAGE_URL: http(s)://… oppure none"
   [[ "$check" == 1 ]] && return 0
+  # The server's own check, stricter than the pattern above, before anything is written: an address it would refuse
+  # must not be stored, or the installer would say "Teams" while the service starts with the alerts off.
+  if [[ -n "$teams" && "$teams" != none && -x "$BIN" ]]; then
+    reason="$(printf '%s\n' "$teams" | "$BIN" alerts check-teams)" || die "TEAMS_WORKFLOW_URL rifiutato (${reason:-nessun motivo}): nulla è stato salvato"
+  fi
 
   if [[ "$token" == none ]]; then
     if [[ -f "$ENV_FILE" ]]; then set_lines 'Alerts__Telegram__'; fi
-    echo "avvisi: spenti (TELEGRAM_BOT_TOKEN=none)"
+    echo "avvisi: Telegram spento (TELEGRAM_BOT_TOKEN=none)"
   elif [[ -n "$token" ]]; then
     set_lines 'Alerts__Telegram__' "Alerts__Telegram__BotToken=$token" "Alerts__Telegram__ChatId=$chat"
     echo "avvisi: Telegram, chat $chat (il token è in $ENV_FILE, mai mostrato)"
   fi
   unset token
+  if [[ "$teams" == none ]]; then
+    if [[ -f "$ENV_FILE" ]]; then set_lines 'Alerts__Teams__'; fi
+    echo "avvisi: Teams spento (TEAMS_WORKFLOW_URL=none)"
+  elif [[ -n "$teams" ]]; then
+    set_lines 'Alerts__Teams__' "Alerts__Teams__WorkflowUrl=$teams"
+    echo "avvisi: Teams (l'indirizzo è in $ENV_FILE, mai mostrato)"
+  fi
+  unset teams
   if [[ -n "$lang" ]]; then set_lines 'Alerts__Language=' "Alerts__Language=$lang"; echo "avvisi: lingua $lang"; fi
   if [[ "$page" == none ]]; then set_lines 'Alerts__PageUrl='
   elif [[ -n "$page" ]]; then set_lines 'Alerts__PageUrl=' "Alerts__PageUrl=$page"; echo "avvisi: pagina $page"; fi
@@ -165,7 +211,8 @@ cmd_from_env() {
 
 case "${1:-}" in
   telegram) [[ $# -eq 1 ]] || usage; cmd_telegram ;;
-  test)     [[ $# -eq 1 ]] || usage; [[ -f "$ENV_FILE" ]] || die "avvisi non configurati: sudo xrc-alerts telegram"
+  teams)    [[ $# -eq 1 ]] || usage; cmd_teams ;;
+  test)     [[ $# -eq 1 ]] || usage; [[ -f "$ENV_FILE" ]] || die "avvisi non configurati: sudo xrc-alerts telegram, oppure sudo xrc-alerts teams"
             exec "$BIN" alerts test --env-file "$ENV_FILE" ;;
   language) [[ $# -eq 2 && ( "$2" == it || "$2" == en ) ]] || usage
             set_lines 'Alerts__Language=' "Alerts__Language=$2"; restart_service ;;
@@ -176,8 +223,15 @@ case "${1:-}" in
             restart_service ;;
   status)   [[ $# -eq 1 ]] || usage; cmd_status ;;
   from-env) if [[ $# -eq 1 ]]; then cmd_from_env 0; elif [[ $# -eq 2 && "$2" == --check ]]; then cmd_from_env 1; else usage; fi ;;
-  off)      [[ $# -eq 1 ]] || usage
-            if [[ -f "$ENV_FILE" ]]; then set_lines 'Alerts__Telegram__'; fi
-            echo "Avvisi spenti."; restart_service ;;
+  off)      case "$#:${2:-}" in
+              1:)         if [[ -f "$ENV_FILE" ]]; then set_lines 'Alerts__Telegram__'; set_lines 'Alerts__Teams__'; fi
+                          echo "Avvisi spenti." ;;
+              2:telegram) if [[ -f "$ENV_FILE" ]]; then set_lines 'Alerts__Telegram__'; fi
+                          echo "Telegram spento." ;;
+              2:teams)    if [[ -f "$ENV_FILE" ]]; then set_lines 'Alerts__Teams__'; fi
+                          echo "Teams spento." ;;
+              *) usage ;;
+            esac
+            restart_service ;;
   *) usage ;;
 esac

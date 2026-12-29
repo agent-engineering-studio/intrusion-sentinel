@@ -45,7 +45,7 @@ public sealed class ActionWatcher(ActionService actions, IntrusionQueries querie
             if (v.DecidedBy == ActionDeciders.Agent && v.History.Any(e => e.Status == ActionStatuses.Applied) && _said.Add(v.Id) && alerts.Enabled)
             {
                 var result = await sender.SendAsync(Notice(v, alerts.Lang), ct);
-                if (!result.Ok) log.LogWarning("Agent action {Id}: the Telegram notice failed: {Error}", v.Id, result.Error);
+                if (!result.Ok) log.LogWarning("Agent action {Id}: the notice failed: {Error}", v.Id, alerts.Scrub(result.Error ?? "no reason"));
             }
             if (v.Action == ActionIds.ReportAbuseIpDb && v.Status == ActionStatuses.Approved)
                 await FileAbuseIpDbAsync(v, now, ct);

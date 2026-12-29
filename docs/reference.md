@@ -1203,11 +1203,11 @@ processor (`uname -m` on the server: `x86_64` → x64, `aarch64` → arm64):
 From the command line, and straight to the server:
 
 ```bash
-gh release download v0.10.0 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
-scp intrusion-sentinel-0.10.0-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
+gh release download v0.11.0 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
+scp intrusion-sentinel-0.11.0-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
 ```
 
-Or build it from this repository: `make package VERSION=0.10.0` (add `RID=linux-arm64` for ARM); the file lands in
+Or build it from this repository: `make package VERSION=0.11.0` (add `RID=linux-arm64` for ARM); the file lands in
 `out/`.
 
 ### 2. Install it
@@ -1217,8 +1217,8 @@ On the server (Debian or Ubuntu, with fail2ban already running):
 ```bash
 cd /tmp
 sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf intrusion-sentinel-0.10.0-linux-x64.tar.gz
-cd intrusion-sentinel-0.10.0-linux-x64
+tar -xzf intrusion-sentinel-0.11.0-linux-x64.tar.gz
+cd intrusion-sentinel-0.11.0-linux-x64
 sudo ./install.sh
 ```
 
@@ -1539,9 +1539,34 @@ sudo xrc-alerts telegram        # checks the token, shows a one-time code to sen
 sudo xrc-alerts test            # another test message, any time
 sudo xrc-alerts language en     # messages in English (default: Italian)
 sudo xrc-alerts page https://monitor.example.com:8471   # the page's link in each message
-sudo xrc-alerts status          # on or off, chat and language (never the token)
+sudo xrc-alerts status          # which channels are on, chat and language (never the token or the address)
 sudo xrc-alerts off             # no more alerts
 ```
+
+**Or in Microsoft Teams**, instead of Telegram or next to it. The alerts then stay in your organisation's Microsoft 365:
+
+1. In Teams, open the channel for the alerts, press **More options (…)** next to its name and choose **Workflows**.
+2. Choose the template **Send webhook alerts to a channel**, save it, and copy the address it gives. The address is a
+   secret: whoever has it can write in the channel.
+3. On the server:
+
+```bash
+sudo xrc-alerts teams           # asks the address hidden, checks that it is Microsoft's, saves, sends a test
+sudo xrc-alerts off teams       # removes Teams only (off telegram: Telegram only)
+```
+
+The message is the same text as on Telegram, sent as plain text: nothing a log carried can become a link, an image or a
+mention. The server accepts only an `https` address whose host ends with `.logic.azure.com` or `.api.powerplatform.com`,
+and follows no redirect. That check tells Microsoft's hosts from the others: it cannot tell **whose** workflow it is.
+The alerts stay in your organisation only if the workflow is one of your own Teams.
+
+With both channels set, every alert goes to both, and `xrc-alerts test` says the outcome of each. If one channel refuses
+a message that the other took, the message is not sent again (it would be repeated). When a channel starts to refuse,
+the service's log says so once, and the channel that works receives one short notice that the other is silent: run
+`sudo xrc-alerts test` then, because until it is repaired that channel receives nothing.
+
+> **Not tried yet** with a real Teams workflow. If `xrc-alerts teams` says that your address is not Microsoft's, tell us
+> how its host name ends, never the address itself.
 
 **Or as configuration, in a `.env` file** (the same file for every reinstall, and for Docker and the lab): the bot's
 token and the chat go together, so the first time let `sudo xrc-alerts telegram` find the chat and read it with
@@ -1988,6 +2013,7 @@ records the key's id as its source (`mcp:propose`, `api:propose`).
 | `Remediation:MaxItems` | 500 | How many proposals are kept; past it the oldest go first |
 | `Alerts:Telegram:BotToken` | — | The Telegram bot's token (**secret**: never logged, never on a command line). Written by `sudo xrc-alerts telegram`, or by `install.sh` from `TELEGRAM_BOT_TOKEN` (environment, `--env-file`, Docker's `server.env`, the lab's `.env`), in `/etc/intrusion-sentinel/alerts.env` (0640, root and the service). Without it, or without the chat, no alert is sent |
 | `Alerts:Telegram:ChatId` | — | The chat the alerts go to: found by `xrc-alerts telegram` from the message you send the bot (`getUpdates`), after you confirm the name; or `TELEGRAM_CHAT_ID` at install |
+| `Alerts:Teams:WorkflowUrl` | — | The address of a Microsoft Teams workflow (**secret**: never logged, never printed, never on a command line). Written by `sudo xrc-alerts teams`, or by `install.sh` from `TEAMS_WORKFLOW_URL`, in the same `alerts.env`. Only `https`, only a host that ends with `.logic.azure.com` or `.api.powerplatform.com`: any other address is never called, and the service says so at start-up |
 | `Alerts:Language` | `it` | `it` or `en` (`xrc-alerts language en`) |
 | `Alerts:IntervalSeconds` | 60 | How often the last 24 hours are read again (at least 15) |
 | `Alerts:MaxPerHour` | 10 | The most messages in an hour; past it, one "… and N more" at the next free slot. A break-in and the signs on the host are always said and do not count |
@@ -2279,7 +2305,7 @@ service, with `__` for each level: `Policy__AllowedCountries__0=IT`, `Logs__Time
 | Variable | Used by | What it is |
 |---|---|---|
 | `INTRUSION_MCP_API_KEY` | `make run` | A key of your choice for the local server, read from the environment and never written in a file |
-| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.10.0`) |
+| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.11.0`) |
 | `RID` | `make package` | `linux-x64` (default) or `linux-arm64` |
 | `TAG` | `make docker-build`, `docker-push`, `deploy` | The demo image's tag (default `dev`) |
 | `SVC` | `make lab-logs`, `make lab-shell` | The lab container: `server` (default for the shell), `attacker`, `tunnel`, `metasploit` |

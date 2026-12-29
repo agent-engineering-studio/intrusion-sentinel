@@ -33,8 +33,11 @@ param addressPrefix string = '10.90.0.0/24'
 @description('Public addresses or ranges that may reach HTTPS (port 443): your office, your VPN. Empty: nobody. Whatever you write is let in: never a range wider than you need.')
 param allowedHttpsSources array = []
 
-@description('E-mail address warned when the machine stops. Empty: no alert, and nobody is told that the watch has stopped.')
-param alertEmail string = ''
+@description('E-mail addresses warned when the machine stops, for example ["security@example.com"]. Empty: no alert, and nobody is told that the watch has stopped.')
+param alertEmails array = []
+
+@description('Let people sign in to the machine with their Microsoft Entra ID account, through Azure Bastion or `az ssh`. It installs Microsoft\'s extension AADSSHLoginForLinux and gives the machine a system-assigned identity, which the extension needs. Nobody gets in until a person gives them the role Virtual Machine Administrator Login or Virtual Machine User Login on the machine.')
+param entraLogin bool = false
 
 @description('Size of the system disk, in GB.')
 @minValue(30)
@@ -179,7 +182,8 @@ resource machine 'Microsoft.Compute/virtualMachines@2024-07-01' = {
         type: 'SystemAssigned'
       }
     : {
-        type: 'UserAssigned'
+        // The sign-in extension works only with a system-assigned identity: with entraLogin the machine has both.
+        type: entraLogin ? 'SystemAssigned, UserAssigned' : 'UserAssigned'
         userAssignedIdentities: {
           '${identityId}': {}
         }
@@ -242,24 +246,35 @@ resource machine 'Microsoft.Compute/virtualMachines@2024-07-01' = {
   }
 }
 
+// Sign-in with a Microsoft Entra ID account. The extension lets in only who has one of the two login roles on the machine.
+resource entraSignIn 'Microsoft.Compute/virtualMachines/extensions@2024-07-01' = if (entraLogin) {
+  parent: machine
+  name: 'AADSSHLoginForLinux'
+  location: location
+  properties: {
+    publisher: 'Microsoft.Azure.ActiveDirectory'
+    type: 'AADSSHLoginForLinux'
+    typeHandlerVersion: '1.0'
+    autoUpgradeMinorVersion: true
+  }
+}
+
 // If this machine stops, the watch of Azure stops with it and Intrusion Sentinel cannot say so: Azure does.
-resource contact 'Microsoft.Insights/actionGroups@2023-01-01' = if (!empty(alertEmail)) {
+resource contact 'Microsoft.Insights/actionGroups@2023-01-01' = if (!empty(alertEmails)) {
   name: alertName
   location: 'Global'
   properties: {
     groupShortName: 'sentinel'
     enabled: true
-    emailReceivers: [
-      {
-        name: 'owner'
-        emailAddress: alertEmail
-        useCommonAlertSchema: true
-      }
-    ]
+    emailReceivers: [for (address, i) in alertEmails: {
+      name: 'owner-${i + 1}'
+      emailAddress: address
+      useCommonAlertSchema: true
+    }]
   }
 }
 
-resource stopped 'Microsoft.Insights/metricAlerts@2018-03-01' = if (!empty(alertEmail)) {
+resource stopped 'Microsoft.Insights/metricAlerts@2018-03-01' = if (!empty(alertEmails)) {
   name: alertName
   location: 'global'
   dependsOn: [
