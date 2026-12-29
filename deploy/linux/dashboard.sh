@@ -29,6 +29,12 @@ dashboard_nginx() {
   touch "$NGINX_MARKER"
 }
 
+# Whether this nginx has the ModSecurity module: loaded from modules-enabled (the Debian and Ubuntu package) or built in.
+nginx_has_modsecurity() {
+  compgen -G '/etc/nginx/modules-enabled/*modsecurity*' >/dev/null && return 0
+  nginx -V 2>&1 | grep -qi 'modsecurity'
+}
+
 dashboard_setup() {
   dashboard_nginx || return 1
   install -d -m 0750 "$DASHBOARD_DIR"
@@ -65,6 +71,10 @@ dashboard_setup() {
 
   local allow="" a
   for a in $DASHBOARD_ALLOW; do allow="$allow    allow $a;"$'\n'; done
+  # "modsecurity off" is a directive of the ModSecurity module: without the module nginx does not know it and refuses the
+  # whole configuration. Written only when the module is there (installed by --with modsecurity, before this runs).
+  local waf=""
+  if nginx_has_modsecurity; then waf="    modsecurity off;"; fi
   local site=/etc/nginx/sites-available/$DASHBOARD_SITE
   [[ -d /etc/nginx/sites-available ]] || site=/etc/nginx/conf.d/$DASHBOARD_SITE.conf
   cat > "$site" <<SITE
@@ -83,8 +93,8 @@ server {
 $allow    deny all;
 
     # The WAF watches the customer's sites, not the package's own page and API: otherwise its polling and the AI agent's
-    # calls would be inspected by the CRS and fill the audit log the package itself reads.
-    modsecurity off;
+    # calls would be inspected by the CRS and fill the audit log the package itself reads. Empty without the WAF.
+$waf
 
     add_header X-Frame-Options DENY always;
     add_header X-Content-Type-Options nosniff always;
@@ -118,10 +128,12 @@ $allow    deny all;
 }
 SITE
   [[ -d /etc/nginx/sites-enabled ]] && ln -sf "$site" /etc/nginx/sites-enabled/$DASHBOARD_SITE
-  if ! nginx -t >/dev/null 2>&1; then
+  # The reason is read before the site is removed: after, nginx -t passes and would say that all is well.
+  local why
+  if ! why="$(nginx -t 2>&1)"; then
     rm -f "$site" /etc/nginx/sites-enabled/$DASHBOARD_SITE
-    echo "dashboard: nginx -t fails with the page's site: removed it, nginx unchanged" >&2
-    nginx -t 2>&1 | tail -3 >&2
+    echo "dashboard: nginx -t fails with the page's site: removed it, nginx unchanged. nginx said:" >&2
+    printf '%s\n' "$why" | tail -3 >&2
     return 1
   fi
   echo "dashboard: https://$(hostname -I 2>/dev/null | awk '{print $1}'):$DASHBOARD_PORT (map: public; other tabs: user $(cut -d: -f1 "$DASHBOARD_DIR/htpasswd"))"

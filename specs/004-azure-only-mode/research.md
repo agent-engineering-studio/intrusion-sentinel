@@ -8,9 +8,10 @@ Read on Microsoft Learn on 2026-12-29. Nothing here was tried against a real ser
   Body: `{"type":"message","attachments":[{"contentType":"application/vnd.microsoft.card.adaptive","content":{…}}]}`.
 - **Rationale**: Office 365 connectors and their incoming webhooks were retired in May 2026. Microsoft names the Workflows
   app as the replacement, and says that it takes Adaptive Card and MessageCard payloads.
-- **Not verified**: the names of the hosts of these addresses. From what is known they end in `.logic.azure.com` or
-  `.api.powerplatform.com`. The check accepts only these, over `https`. If a real address has another ending, the list is
-  one constant to change, and the quickstart says to report it.
+- **The hosts of these addresses**: from what is known they end in `.logic.azure.com` or `.api.powerplatform.com`. The
+  check accepts only these, over `https`. **Tried on 2026-12-29** with one real workflow, of the second kind
+  (`….environment.api.powerplatform.com:443/powerautomate/…`): the address was accepted and the test message arrived in the
+  channel. The first ending is still not confirmed. If a real address has another ending, the list is one constant to change.
 - **Alternatives**: a Teams bot (needs an app registration and an approval, too much to warn a channel); e-mail through
   Azure Communication Services (a resource to create, against the spec's constraint).
 

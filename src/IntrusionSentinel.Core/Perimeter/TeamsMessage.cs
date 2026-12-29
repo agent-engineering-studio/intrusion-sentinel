@@ -18,7 +18,7 @@ public static class TeamsMessage
 
     /// <summary>
     /// The endings of the hosts of a Teams workflow address. Each starts with a dot, so "evillogic.azure.com" does not
-    /// match. Not yet confirmed with a real address: see specs/004-azure-only-mode/research.md.
+    /// match. The second was seen on a real workflow; the first is not confirmed: see specs/004-azure-only-mode/research.md.
     /// </summary>
     public static readonly IReadOnlyList<string> HostEndings = [".logic.azure.com", ".api.powerplatform.com"];
 

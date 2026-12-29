@@ -6,6 +6,21 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-29
+
+### Changed
+- The alerts on Microsoft Teams were tried with a real workflow (an address that ends with `.api.powerplatform.com`): the
+  test message arrives.
+
+### Fixed
+- `install.sh` stopped half-way on a server without ModSecurity (for example `--with fail2ban` alone): the monitoring page's
+  nginx site named the WAF, which an nginx without that module refuses, and the commands that come after (`xrc-alerts`,
+  `xrc-geo`, the start of the service) were not installed. The site now names the WAF only when its module is there. The
+  reason nginx gives is shown too: it was read after the site had been removed, so it said that all was well. If an install
+  of yours ended with "dashboard: nginx -t fails", run the new `install.sh` again.
+
+## [0.12.0] - 2026-12-29
+
 ### Added
 - The alerts can go to a channel of **Microsoft Teams**, instead of Telegram or next to it: `sudo xrc-alerts teams` asks the
   address of a workflow of the channel (Teams Workflows, "Send webhook alerts to a channel"), or `TEAMS_WORKFLOW_URL` at
@@ -231,7 +246,9 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.12.0...v0.12.1
+[0.12.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.5...v0.10.0
 [0.9.5]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.9.4...v0.9.5
