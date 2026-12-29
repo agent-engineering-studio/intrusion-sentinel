@@ -1,0 +1,144 @@
+using IntrusionSentinel.Core.Cloud;
+using Xunit;
+
+namespace IntrusionSentinel.Core.Tests.Cloud;
+
+/// <summary>Placing the hosts an application called against the organisation's resources (specs/007-azure-guided-setup).</summary>
+public sealed class HostProposalTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 29, 12, 0, 0, TimeSpan.Zero);
+
+    private static readonly ResourceHost[] Inventory =
+    [
+        new("app-shop-prod-01.azurewebsites.net", "app-shop-prod-01", "Microsoft.Web/sites", "rg-shop-prod", "Production", Now.AddDays(-400)),
+        new("https://kv-shop-prod-01.vault.azure.net/", "kv-shop-prod-01", "Microsoft.KeyVault/vaults", "rg-shop-prod", "Production", Now.AddDays(-400)),
+        new("shop.example.com", "app-shop-prod-01", "Microsoft.Web/sites", "rg-shop-prod", "Production", Now.AddDays(-400)),
+        new("stshopprod.blob.core.windows.net", "stshopprod", "Microsoft.Storage/storageAccounts", "rg-shop-prod", "Production", Now.AddDays(-5)),
+    ];
+
+    private static HostPlacement One(string host, params string[] approved) =>
+        Assert.Single(HostProposal.Place([new CalledHost(host, 10)], Inventory, approved, Now));
+
+    [Fact]
+    public void A_host_that_is_exactly_a_resources_host_name_is_yours_and_says_which_resource()
+    {
+        var p = One("app-shop-prod-01.azurewebsites.net");
+
+        Assert.Equal((HostProposal.Yours, true, false), (p.Group, p.Proposed, p.New));
+        Assert.Equal(("app-shop-prod-01", "Microsoft.Web/sites", "rg-shop-prod", "Production"), (p.Resource, p.Type, p.ResourceGroup, p.Subscription));
+    }
+
+    [Theory]
+    [InlineData("APP-SHOP-PROD-01.azurewebsites.net")]      // case does not matter
+    [InlineData("app-shop-prod-01.azurewebsites.net.")]     // nor a trailing dot
+    [InlineData("app-shop-prod-01.azurewebsites.net:443")]  // nor the port
+    [InlineData("kv-shop-prod-01.vault.azure.net")]         // the inventory gave it as an address
+    [InlineData("shop.example.com")]                        // a custom domain Azure lists for the site
+    public void The_same_host_written_another_way_is_still_yours(string host)
+    {
+        Assert.Equal(HostProposal.Yours, One(host).Group);
+    }
+
+    [Theory]
+    [InlineData("app-shop-prod-01.azurewebsites.net.evil.example")]   // ends differently
+    [InlineData("evil-app-shop-prod-01.azurewebsites.net")]           // another name that contains it
+    [InlineData("app-shop-prod-02.azurewebsites.net")]                // the next number: nobody of yours made it
+    [InlineData("app-shop-prod-01.azurewebsites.com")]                // another ending
+    [InlineData("app-sh0p-prod-01.azurewebsites.net")]                // a look-alike
+    [InlineData("anything.azurewebsites.net")]                        // the service's own domain proves nothing
+    [InlineData("kv-shop-prod-01.vault.azure.net.example.org")]
+    public void A_host_that_only_resembles_one_of_yours_is_not_placed_and_not_proposed(string host)
+    {
+        var p = One(host);
+
+        Assert.Equal((HostProposal.NotPlaced, false), (p.Group, p.Proposed));
+        Assert.Null(p.Resource);
+    }
+
+    [Fact]
+    public void Microsofts_platform_hosts_are_proposed_by_their_exact_names_only()
+    {
+        Assert.Equal((HostProposal.Platform, true), (One("login.microsoftonline.com").Group, One("login.microsoftonline.com").Proposed));
+        Assert.Equal(HostProposal.Platform, One("graph.microsoft.com").Group);
+        // Anyone can have a name under Microsoft's services: only the fixed ones count.
+        Assert.Equal(HostProposal.NotPlaced, One("evil.microsoftonline.com").Group);
+        Assert.Equal(HostProposal.NotPlaced, One("login.microsoftonline.com.evil.example").Group);
+        Assert.Equal(HostProposal.NotPlaced, One("something.blob.core.windows.net").Group);
+    }
+
+    [Fact]
+    public void A_resource_created_in_the_last_30_days_is_marked_new()
+    {
+        Assert.True(One("stshopprod.blob.core.windows.net").New);
+        Assert.Equal(Now.AddDays(-5), One("stshopprod.blob.core.windows.net").Created);
+        Assert.False(One("app-shop-prod-01.azurewebsites.net").New);
+    }
+
+    [Fact]
+    public void An_internal_or_metadata_address_is_never_proposed_even_when_it_is_already_approved()
+    {
+        var placed = HostProposal.Place([new CalledHost("localhost.internal", 3, Internal: true)], Inventory, ["localhost.internal"], Now);
+
+        var p = Assert.Single(placed);
+        Assert.Equal((HostProposal.Internal, false, true), (p.Group, p.Proposed, p.Approved));
+    }
+
+    [Fact]
+    public void What_is_already_approved_is_said_and_nothing_is_approved_by_being_placed()
+    {
+        Assert.True(One("app-shop-prod-01.azurewebsites.net", "APP-SHOP-PROD-01.azurewebsites.net").Approved);
+        Assert.False(One("app-shop-prod-01.azurewebsites.net").Approved);
+        Assert.True(One("unknown.example.org", "unknown.example.org").Approved);
+    }
+
+    [Fact]
+    public void The_groups_come_in_order_and_the_most_called_first_and_a_host_called_twice_is_one_line()
+    {
+        var placed = HostProposal.Place(
+        [
+            new CalledHost("unknown.example.org", 900),
+            new CalledHost("graph.microsoft.com", 4),
+            new CalledHost("kv-shop-prod-01.vault.azure.net", 100),
+            new CalledHost("app-shop-prod-01.azurewebsites.net", 40),
+            new CalledHost("App-Shop-Prod-01.azurewebsites.net:443", 2),
+            new CalledHost("gateway.internal.example", 7, Internal: true),
+        ], Inventory, [], Now);
+
+        Assert.Equal(["kv-shop-prod-01.vault.azure.net", "app-shop-prod-01.azurewebsites.net", "graph.microsoft.com", "unknown.example.org", "gateway.internal.example"],
+            placed.Select(p => p.Host));
+        Assert.Equal(42, placed[1].Calls);
+    }
+
+    [Theory]
+    [InlineData("*.azurewebsites.net")]
+    [InlineData("203.0.113.7")]
+    [InlineData("2001:db8::1")]
+    [InlineData("user@app-shop-prod-01.azurewebsites.net")]
+    [InlineData("app shop.example.com")]
+    [InlineData("localhost")]
+    [InlineData("-bad.example.com")]
+    [InlineData("")]
+    public void What_is_not_a_host_name_is_no_host(string value)
+    {
+        Assert.Null(HostProposal.Normalize(value));
+    }
+
+    [Fact]
+    public void The_list_of_resources_is_read_as_data_and_a_line_that_is_not_one_is_skipped()
+    {
+        var inventory = HostProposal.ReadInventory(
+        [
+            "app-shop-prod-01.azurewebsites.net\tapp-shop-prod-01\tMicrosoft.Web/sites\trg-shop-prod\tProduction\t2025-11-24T10:00:00Z",
+            "https://kv-shop-prod-01.vault.azure.net/\tkv-shop-prod-01\tMicrosoft.KeyVault/vaults\trg-shop-prod\tProduction\t",
+            "*.example.org\tpattern\tx\ty\tz\t",              // a pattern is not a host name
+            "not a line of the list",
+            "evil.example.org\tname\u0007with a bell\tx\ty\tz",
+            "",
+        ]);
+
+        Assert.Equal(["app-shop-prod-01.azurewebsites.net", "kv-shop-prod-01.vault.azure.net", "evil.example.org"], inventory.Select(r => r.Host));
+        Assert.Equal(new DateTimeOffset(2025, 11, 24, 10, 0, 0, TimeSpan.Zero), inventory[0].Created);
+        Assert.Null(inventory[1].Created);
+        Assert.DoesNotContain('\u0007', inventory[2].Resource);
+    }
+}

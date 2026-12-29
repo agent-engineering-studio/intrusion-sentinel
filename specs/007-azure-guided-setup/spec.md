@@ -1,10 +1,10 @@
 # Feature Specification: A complete setup on Azure after one sign-in
 
-**Feature Branch**: `specs-005-006`
+**Feature Branch**: `007-azure-setup`
 
 **Created**: 2026-12-29
 
-**Status**: Draft
+**Status**: Approved by a person on 2026-12-29
 
 **Input**: User description: "I had to use an AI assistant a lot to install Sentinel on Azure: the approved domains, the administrators, Entra ID and the rest. The install must be complete with these. The approved domains must be read from the subscriptions automatically and confirmed. A person should only sign in to Azure; if they have the permissions, the setup goes on. They should not be given commands to run one by one."
 
