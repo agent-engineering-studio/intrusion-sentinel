@@ -6,6 +6,17 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- The alerts can go to a channel of **Microsoft Teams**, instead of Telegram or next to it: `sudo xrc-alerts teams` asks the
+  address of a workflow of the channel (Teams Workflows, "Send webhook alerts to a channel"), or `TEAMS_WORKFLOW_URL` at
+  install. The text is sent as plain text, so nothing a log carried becomes a link or a mention; the address is a secret,
+  never logged; only an address of Microsoft's workflow hosts is accepted. `xrc-alerts test` says the outcome of each
+  channel, `xrc-alerts off teams` removes one. Not tried yet with a real workflow:
+  [the alerts](docs/reference.md#6-alerts-on-the-phone-telegram-optional).
+
+### Changed
+- The service's log says which alert channels are on: `Alerts: on (teams)`, `on (telegram, teams)`, or `OFF`.
+
 ## [0.11.0] - 2026-12-29
 
 ### Added

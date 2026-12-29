@@ -3,9 +3,10 @@ using IntrusionSentinel.Core.Alerts;
 namespace IntrusionSentinel.Server.Alerts;
 
 /// <summary>
-/// <c>… alerts test [--env-file &lt;file&gt;]</c>: sends one test message with the configuration the service uses
-/// (<see cref="DefaultEnvFile"/>, the <c>Alerts__*</c> lines <c>xrc-alerts telegram</c> writes). Used by
-/// <c>sudo xrc-alerts test</c>: the service exposes nothing to send one. Never prints the token. Exit 0 sent, 1 not
+/// <c>… alerts test [--env-file &lt;file&gt;]</c>: sends one test message to every channel that is on, with the
+/// configuration the service uses (<see cref="DefaultEnvFile"/>, the <c>Alerts__*</c> lines <c>xrc-alerts</c> writes),
+/// and says the outcome of each. Used by <c>sudo xrc-alerts test</c>: the service exposes nothing to send one. Never
+/// prints a secret. <c>… alerts check-teams</c> reads a workflow's address on the input and says whether it is one. Exit 0 sent, 1 not
 /// sent (or not configured), 2 usage. Also <c>… alerts chat-id</c> (<see cref="ChatId"/>), for <c>xrc-alerts telegram</c>.
 /// </summary>
 public static class AlertsCommand
@@ -14,7 +15,20 @@ public static class AlertsCommand
     private const string Usage = "uso: alerts test [--env-file <file>] | alerts chat-id --since <secondi unix> --code <codice>";
 
     public static int Run(string[] args, TextWriter output) =>
-        args is ["chat-id", ..] ? ChatId(args[1..], Console.In, output, Console.Error) : Run(args, output, o => new TelegramAlertSender(NewClient(), o));
+        args is ["chat-id", ..] ? ChatId(args[1..], Console.In, output, Console.Error)
+        : args is ["check-teams"] ? CheckTeams(Console.In, output)
+        : Run(args, output, o => AlertChannels.From(o));
+
+    /// <summary>
+    /// <c>… alerts check-teams</c>: the address on the input (never on the command line, where other users could read
+    /// it). Exit 0 when it is a Teams workflow's, 1 with the reason when it is not. The reason never repeats it.
+    /// </summary>
+    internal static int CheckTeams(TextReader input, TextWriter output)
+    {
+        if (Core.Perimeter.TeamsMessage.IsWorkflowAddress(input.ReadLine(), out var reason)) return 0;
+        output.WriteLine(reason);
+        return 1;
+    }
 
     /// <summary>
     /// <c>… alerts chat-id --since &lt;unix seconds&gt; --code &lt;code&gt;</c>: reads a <c>getUpdates</c> answer of the
@@ -64,7 +78,7 @@ public static class AlertsCommand
         }
     }
 
-    internal static int Run(string[] args, TextWriter output, Func<AlertOptions, IAlertSender> senderFor)
+    internal static int Run(string[] args, TextWriter output, Func<AlertOptions, AlertChannels> channelsFor)
     {
         if (args is not ["test", .. var rest]) { output.WriteLine(Usage); return 2; }
         var file = DefaultEnvFile;
@@ -75,24 +89,23 @@ public static class AlertsCommand
         try { options = Read(File.ReadAllLines(file)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            output.WriteLine($"{file} non si legge ({ex.GetType().Name}): configura gli avvisi con sudo xrc-alerts telegram");
+            output.WriteLine($"{file} non si legge ({ex.GetType().Name}): configura gli avvisi con sudo xrc-alerts telegram, o sudo xrc-alerts teams");
             return 1;
         }
         if (!options.Enabled)
         {
-            output.WriteLine($"Avvisi non configurati in {file}: sudo xrc-alerts telegram");
+            output.WriteLine($"Avvisi non configurati in {file}: sudo xrc-alerts telegram, o sudo xrc-alerts teams");
             return 1;
         }
 
         var message = AlertPlanner.Test(options.Lang, Environment.MachineName, options.PageUrl);
-        var result = senderFor(options).SendAsync(message.Text, CancellationToken.None).GetAwaiter().GetResult();
-        if (result.Ok)
-        {
-            output.WriteLine("Messaggio di prova inviato: controlla Telegram.");
-            return 0;
-        }
-        output.WriteLine("Messaggio di prova NON inviato: " + TelegramAlertSender.Scrub(result.Error ?? "nessun motivo", options.Telegram.BotToken));
-        return 1;
+        // Each channel says its own outcome: with two, one that works must not hide the other that does not.
+        var outcomes = channelsFor(options).SendEachAsync(message.Text, CancellationToken.None).GetAwaiter().GetResult();
+        foreach (var (name, result) in outcomes)
+            output.WriteLine(result.Ok
+                ? $"Messaggio di prova inviato: controlla {Label(name)}."
+                : $"Messaggio di prova NON inviato a {Label(name)}: " + options.Scrub(result.Error ?? "nessun motivo"));
+        return outcomes.Count > 0 && outcomes.All(o => o.Result.Ok) ? 0 : 1;
     }
 
     /// <summary>The <c>Alerts__…</c> lines of an environment file, as the service would bind them.</summary>
@@ -112,6 +125,7 @@ public static class AlertsCommand
             {
                 case "Alerts__Telegram__BotToken": o.Telegram.BotToken = value; break;
                 case "Alerts__Telegram__ChatId": o.Telegram.ChatId = value; break;
+                case "Alerts__Teams__WorkflowUrl": o.Teams.WorkflowUrl = value; break;
                 case "Alerts__Language": o.Language = value; break;
                 case "Alerts__PageUrl": o.PageUrl = value; break;
             }
@@ -119,10 +133,5 @@ public static class AlertsCommand
         return o;
     }
 
-    private static HttpClient NewClient()
-    {
-        var client = new HttpClient();
-        TelegramAlertSender.Configure(client);
-        return client;
-    }
+    private static string Label(string channel) => channel == "teams" ? "Teams" : "Telegram";
 }

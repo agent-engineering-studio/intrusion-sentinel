@@ -183,12 +183,16 @@ become known. The workspace must keep the logs for at least 60 days.
 ## 7. Start it, with the alerts on your phone
 
 ```bash
-sudo xrc-alerts telegram                            # once: skip it if the alerts are already on
+sudo xrc-alerts teams                               # once: a channel of Microsoft Teams, or: sudo xrc-alerts telegram
 sudo systemctl enable --now intrusion-sentinel-azure
 journalctl -u intrusion-sentinel-azure -n 20
 ```
 
-The log must say `alerts on`. If it says `OFF`, nobody will be warned. After every change to the settings:
+`xrc-alerts teams` asks the address of a workflow of the channel: in Teams, **More options (…)** next to the channel's
+name → **Workflows** → **Send webhook alerts to a channel**. With Teams the alerts stay in your Microsoft 365; with
+Telegram they go to another company's service. You can set both: [the alerts](reference.md#6-alerts-on-the-phone-telegram-optional).
+
+The log must say `alerts on (teams)`, or the channels you set. If it says `OFF`, nobody will be warned. After every change to the settings:
 `sudo systemctl restart intrusion-sentinel-azure`.
 
 ## 8. Connect Claude

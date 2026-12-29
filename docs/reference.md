@@ -1539,9 +1539,34 @@ sudo xrc-alerts telegram        # checks the token, shows a one-time code to sen
 sudo xrc-alerts test            # another test message, any time
 sudo xrc-alerts language en     # messages in English (default: Italian)
 sudo xrc-alerts page https://monitor.example.com:8471   # the page's link in each message
-sudo xrc-alerts status          # on or off, chat and language (never the token)
+sudo xrc-alerts status          # which channels are on, chat and language (never the token or the address)
 sudo xrc-alerts off             # no more alerts
 ```
+
+**Or in Microsoft Teams**, instead of Telegram or next to it. The alerts then stay in your organisation's Microsoft 365:
+
+1. In Teams, open the channel for the alerts, press **More options (…)** next to its name and choose **Workflows**.
+2. Choose the template **Send webhook alerts to a channel**, save it, and copy the address it gives. The address is a
+   secret: whoever has it can write in the channel.
+3. On the server:
+
+```bash
+sudo xrc-alerts teams           # asks the address hidden, checks that it is Microsoft's, saves, sends a test
+sudo xrc-alerts off teams       # removes Teams only (off telegram: Telegram only)
+```
+
+The message is the same text as on Telegram, sent as plain text: nothing a log carried can become a link, an image or a
+mention. The server accepts only an `https` address whose host ends with `.logic.azure.com` or `.api.powerplatform.com`,
+and follows no redirect. That check tells Microsoft's hosts from the others: it cannot tell **whose** workflow it is.
+The alerts stay in your organisation only if the workflow is one of your own Teams.
+
+With both channels set, every alert goes to both, and `xrc-alerts test` says the outcome of each. If one channel refuses
+a message that the other took, the message is not sent again (it would be repeated). When a channel starts to refuse,
+the service's log says so once, and the channel that works receives one short notice that the other is silent: run
+`sudo xrc-alerts test` then, because until it is repaired that channel receives nothing.
+
+> **Not tried yet** with a real Teams workflow. If `xrc-alerts teams` says that your address is not Microsoft's, tell us
+> how its host name ends, never the address itself.
 
 **Or as configuration, in a `.env` file** (the same file for every reinstall, and for Docker and the lab): the bot's
 token and the chat go together, so the first time let `sudo xrc-alerts telegram` find the chat and read it with
@@ -1988,6 +2013,7 @@ records the key's id as its source (`mcp:propose`, `api:propose`).
 | `Remediation:MaxItems` | 500 | How many proposals are kept; past it the oldest go first |
 | `Alerts:Telegram:BotToken` | — | The Telegram bot's token (**secret**: never logged, never on a command line). Written by `sudo xrc-alerts telegram`, or by `install.sh` from `TELEGRAM_BOT_TOKEN` (environment, `--env-file`, Docker's `server.env`, the lab's `.env`), in `/etc/intrusion-sentinel/alerts.env` (0640, root and the service). Without it, or without the chat, no alert is sent |
 | `Alerts:Telegram:ChatId` | — | The chat the alerts go to: found by `xrc-alerts telegram` from the message you send the bot (`getUpdates`), after you confirm the name; or `TELEGRAM_CHAT_ID` at install |
+| `Alerts:Teams:WorkflowUrl` | — | The address of a Microsoft Teams workflow (**secret**: never logged, never printed, never on a command line). Written by `sudo xrc-alerts teams`, or by `install.sh` from `TEAMS_WORKFLOW_URL`, in the same `alerts.env`. Only `https`, only a host that ends with `.logic.azure.com` or `.api.powerplatform.com`: any other address is never called, and the service says so at start-up |
 | `Alerts:Language` | `it` | `it` or `en` (`xrc-alerts language en`) |
 | `Alerts:IntervalSeconds` | 60 | How often the last 24 hours are read again (at least 15) |
 | `Alerts:MaxPerHour` | 10 | The most messages in an hour; past it, one "… and N more" at the next free slot. A break-in and the signs on the host are always said and do not count |

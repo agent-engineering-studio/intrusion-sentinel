@@ -390,7 +390,7 @@ public sealed class AlertTests : IDisposable
         _sender.Fail = null;
         _clock.Now = Start.AddMinutes(2);
         Assert.Equal(1, await Run(s)); // the same alert, not lost
-        Assert.Contains(log.Lines, l => l.Contains("reachable again", StringComparison.Ordinal));
+        Assert.Contains(log.Lines, l => l.Contains("leave again", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -437,20 +437,20 @@ public sealed class AlertTests : IDisposable
         AlertOptions? used = null;
         var output = new StringWriter();
 
-        var code = AlertsCommand.Run(["test", "--env-file", env], output, o => { used = o; return _sender; });
+        var code = AlertsCommand.Run(["test", "--env-file", env], output, o => { used = o; return new AlertChannels([("telegram", _sender)]); });
 
         Assert.Equal(0, code);
         Assert.Equal((FakeToken, "424242", "en"), (used!.Telegram.BotToken, used.Telegram.ChatId, used.Lang));
         Assert.StartsWith("TEST · ", Assert.Single(_sender.Texts));
 
         _sender.Fail = $"HTTP 401: bot{FakeToken} Unauthorized";
-        Assert.Equal(1, AlertsCommand.Run(["test", "--env-file", env], output, _ => _sender));
+        Assert.Equal(1, AlertsCommand.Run(["test", "--env-file", env], output, _ => new AlertChannels([("telegram", _sender)])));
         Assert.DoesNotContain(FakeToken, output.ToString());
 
         File.WriteAllLines(env, ["Alerts__Language=it"]);
-        Assert.Equal(1, AlertsCommand.Run(["test", "--env-file", env], output, _ => _sender));
-        Assert.Equal(1, AlertsCommand.Run(["test", "--env-file", Path.Combine(_dir.FullName, "none.env")], output, _ => _sender));
-        Assert.Equal(2, AlertsCommand.Run(["send"], output, _ => _sender));
+        Assert.Equal(1, AlertsCommand.Run(["test", "--env-file", env], output, _ => new AlertChannels([("telegram", _sender)])));
+        Assert.Equal(1, AlertsCommand.Run(["test", "--env-file", Path.Combine(_dir.FullName, "none.env")], output, _ => new AlertChannels([("telegram", _sender)])));
+        Assert.Equal(2, AlertsCommand.Run(["send"], output, _ => new AlertChannels([("telegram", _sender)])));
     }
 
     [Fact]

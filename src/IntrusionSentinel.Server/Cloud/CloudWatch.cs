@@ -36,7 +36,7 @@ public sealed class CloudWatch(AzureOptions options, ILogAnalytics logs, IAlertS
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         log.LogInformation("Azure: reading {Sources} every {Seconds} s; alerts {Alerts}", string.Join(", ", options.ActiveSources), (int)options.Interval.TotalSeconds,
-            alerts.Enabled ? "on" : "OFF (no Telegram bot configured: nobody will be warned)");
+            alerts.Describe());
         while (!stoppingToken.IsCancellationRequested)
         {
             try { await RunOnceAsync(stoppingToken); }
@@ -130,7 +130,7 @@ public sealed class CloudWatch(AzureOptions options, ILogAnalytics logs, IAlertS
             if (!result.Ok)
             {
                 // Not marked as said: it is tried again at the next round.
-                if (!_sendFailing) log.LogWarning("Azure: Telegram did not take a message ({Error}); tried again", TelegramAlertSender.Scrub(result.Error ?? "no reason", alerts.Telegram.BotToken));
+                if (!_sendFailing) log.LogWarning("Azure: no channel took a message ({Error}); tried again", alerts.Scrub(result.Error ?? "no reason"));
                 _sendFailing = true;
                 break;
             }

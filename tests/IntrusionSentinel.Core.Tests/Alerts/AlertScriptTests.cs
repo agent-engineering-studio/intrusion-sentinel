@@ -137,13 +137,20 @@ public sealed class AlertScriptTests
     [InlineData("TELEGRAM_BOT_TOKEN=not-a-token\nTELEGRAM_CHAT_ID=42", 1, "non sembra il token")]
     [InlineData("TELEGRAM_BOT_TOKEN=" + FakeToken + "\nTELEGRAM_CHAT_ID=abc", 1, "deve essere un numero")]
     [InlineData("ALERTS_LANGUAGE=fr", 1, "it oppure en")]
+    [InlineData("TEAMS_WORKFLOW_URL=https://prod-00.westeurope.logic.azure.com:443/workflows/0123456789abcdef/triggers/manual/paths/invoke?api-version=2016-06-01&sig=AAFakeTokenSignature", 0, "OK")]
+    [InlineData("TEAMS_WORKFLOW_URL=none", 0, "OK")]
+    [InlineData("TEAMS_WORKFLOW_URL=https://prod-00.westeurope.logic.azure.com/?sig=AAFakeTokenSignature", 1, "flusso di Teams")]   // no path: the server would refuse it
+    [InlineData("TEAMS_WORKFLOW_URL=https://evil.example/hook?sig=AAFakeTokenSignature", 1, "flusso di Teams")]
+    [InlineData("TEAMS_WORKFLOW_URL=http://prod-00.westeurope.logic.azure.com/workflows/a?sig=AAFakeTokenSignature", 1, "flusso di Teams")]
+    [InlineData("TEAMS_WORKFLOW_URL=https://logic.azure.com.evil.example/workflows/a?sig=AAFakeTokenSignature", 1, "flusso di Teams")]
+    [InlineData("TEAMS_WORKFLOW_URL=https://prod-00.westeurope.logic.azure.com/workflows/a b?sig=AAFakeTokenSignature\"; id", 1, "flusso di Teams")]
     [InlineData("ALERTS_PAGE_URL=javascript:alert(1)", 1, "http(s)")]
     public void From_env_checks_every_setting_before_writing_and_never_prints_the_token(string env, int exit, string expected)
     {
         if (OperatingSystem.IsWindows() || !File.Exists("/bin/bash")) return;
         var lines = Script.Split('\n');
         var program = "set -euo pipefail\n"
-                      + string.Join('\n', lines.Where(l => l.StartsWith("TOKEN_RE=", StringComparison.Ordinal) || l.StartsWith("PAGE_RE=", StringComparison.Ordinal) || l.StartsWith("die() ", StringComparison.Ordinal)))
+                      + string.Join('\n', lines.Where(l => l.StartsWith("TOKEN_RE=", StringComparison.Ordinal) || l.StartsWith("PAGE_RE=", StringComparison.Ordinal) || l.StartsWith("TEAMS_RE=", StringComparison.Ordinal) || l.StartsWith("TEAMS_HINT=", StringComparison.Ordinal) || l.StartsWith("die() ", StringComparison.Ordinal)))
                       + "\nset_lines() { echo WROTE; }\n" + Function("cmd_from_env") + "\n}\ncmd_from_env 1 && echo OK\n";
         var (code, output) = RunBash(program, env.Split('\n').Select(l => l.Split('=', 2)).ToDictionary(p => p[0], p => p[1]));
         Assert.Equal(exit, code);
