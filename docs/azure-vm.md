@@ -25,9 +25,109 @@ The template gives **no permission** to anyone. The permission to read the logs 
 **Where to put it.** In a resource group of its own, in a subscription **other than the one you watch**: whoever takes
 control of the watched subscription must not be able to switch off the watch.
 
+## The machine in detail
+
+Everything below is what the template writes. Nothing is left to a default you cannot see.
+
+| Part | Value | Why |
+|---|---|---|
+| System | Ubuntu Server 24.04 LTS, Canonical's image, latest version at creation | The system the package is built and tried on |
+| Size | `Standard_B2s`: 2 vCPU, 4 GB of memory, burstable | Enough for the watch of Azure and of the machine itself. With Suricata take a size with 8 GB (`vmSize`) |
+| System disk | 64 GB, Standard SSD, locally redundant, deleted with the machine | Room for the system, the package and the logs of the machine itself. Change it with `osDiskSizeGb` |
+| Start-up protection | Trusted Launch, with Secure Boot and a virtual TPM | The system that starts is the one that was installed |
+| Boot diagnostics | On, in Azure's own storage | To see why a machine does not start, without opening a port |
+| Administrator | `sentinel`, SSH key only: password sign-in is disabled | There is no password to guess |
+| Network | Its own virtual network, `10.90.0.0/24`, one subnet, with Azure's default way out switched off | Nothing else lives next to the machine, and it goes out only by its own address |
+| Private address | Given by Azure in that range, the first free one (`10.90.0.4` on a new network) | |
+| Public address | One IPv4, static, Standard tier | It does not change at a restart, so a firewall elsewhere can name it |
+| Identity | Yours (user-assigned) if you give `identityId`, otherwise one of the machine's own. With `entraLogin`, both | It is what reads the logs: no key is stored on the machine |
+| Region | The resource group's, unless you give `location` | |
+
+**The firewall (network security group).** These are all the rules the template adds. Azure's own default rules still apply
+under them: traffic inside the virtual network is let through, and everything that comes from the internet is refused.
+
+| Direction | Rule | Lets through |
+|---|---|---|
+| In | `AllowHttpsFromApprovedSources`, only if you give `allowedHttpsSources` | TCP 443 from the addresses you listed, and no other |
+| In | none for SSH | Port 22 is never open to the internet. A terminal comes through Azure Bastion |
+| Out | `AllowWebOut` | TCP 80 and 443 to the internet: Microsoft Entra ID, the Log Analytics API, Teams, the package repositories, GitHub |
+| Out | `AllowClockOut` | UDP 123 to the internet: the clock |
+| Out | `DenyOtherInternetOut` | Refuses everything else towards the internet |
+
+**The alert when the machine stops**, only if you give `alertEmails`: Azure reads the machine's availability every minute
+and writes to the addresses when it stays under 1 for five minutes. It is of severity 1, and it also fires for a few
+minutes when the machine is created or restarted on purpose: the second e-mail, "Resolved", follows by itself.
+
+**What it costs.** The machine, its disk and its public address are billed by the hour, also when nothing happens. Azure
+Bastion's free tier and the alert add nothing. The logs are read where they already are: no copy is made.
+
+## Who signs in, and how
+
+Five different things are called "access" on this machine. Each has its own way and its own owner.
+
+| Who or what | Signs in to | How | Who gives the access |
+|---|---|---|---|
+| A person, for a terminal | The machine | **Azure Bastion** from the Azure portal: no SSH port is open. Either with the SSH key of the administrator `sentinel`, or, with `entraLogin=true`, with their own Microsoft Entra ID account | With Entra ID: whoever may assign roles on the machine. With the key: whoever holds the key file |
+| The machine | Your logs in Azure | Its **managed identity**. No password and no key on the disk: Azure gives it a token | Whoever may assign roles on the Log Analytics workspace: *Log Analytics Data Reader* |
+| An AI agent (Claude) | Intrusion Sentinel's MCP server | A **key** in the header `X-API-Key`. The machine keeps only its fingerprint | Whoever installed: the key is made at install |
+| A person, for the page | The monitoring page | A user name and a password made at install | Whoever installed |
+| Intrusion Sentinel | Your Teams channel | The secret address of a Teams workflow | Whoever made the workflow in Teams |
+
+### A terminal with a Microsoft Entra ID account
+
+This is the way to choose for a team. Each person uses their own account, with the second factor and the rules of your
+organisation, and you take the access away by removing a role. It needs three things, and the template does the first:
+
+1. **On the machine**: Microsoft's extension `AADSSHLoginForLinux` and a system-assigned identity, which the extension
+   needs. `entraLogin=true` adds both.
+2. **A role on the machine** for each person, given by someone who may assign roles (an *Owner*, a *User Access
+   Administrator* or a *Role Based Access Control Administrator* of the resource group). A *Contributor* can create the
+   machine but **cannot** give roles on it: ask before you start, or the machine will exist and nobody will enter.
+
+   | Role | What the person may do on the machine |
+   |---|---|
+   | *Virtual Machine Administrator Login* | Sign in and use `sudo`: install, change settings, stop the watch |
+   | *Virtual Machine User Login* | Sign in without `sudo`: look, change nothing |
+
+3. **To see the machine in the portal**, each person also needs at least the role *Reader* on the machine and on its
+   network card, or on the resource group. Without it Bastion refuses the connection.
+
+A person who signs in this way is not `sentinel`: the prompt shows their own account. Their first shell is a plain
+`sh`: type `bash` for the usual one. Reading the services' logs needs `sudo` (`sudo journalctl …`).
+
+### A terminal with the SSH key
+
+Keep it as the way in for the day Entra ID does not answer, in a safe place, with a passphrase. In Bastion choose
+**SSH Private Key from Local File**, user `sentinel`. Whoever holds the key file is an administrator, and nothing says
+who used it: do not hand it around.
+
+### Which Bastion
+
+| Tier | Cost | What it gives |
+|---|---|---|
+| *Developer* | Free | One connection at a time, in the browser, with the key or with Entra ID. No file copy. Microsoft describes it for development and test |
+| *Basic* and above | By the hour | Its own subnet and public address, more connections, and from *Standard* the copy of files |
+
+In the portal the page **Connect → Bastion** proposes the paid *Premium* tier first and asks for more address space:
+choose *Developer* and leave the address space as it is.
+
+In Bastion's terminal, pasting a long line can lose or repeat characters. Paste one line at a time, and for a secret
+prefer a command that asks for it hidden.
+
+### The machine's identity, and why there can be two
+
+The identity is what signs in to Azure to read the logs. With your own identity (`identityId`) you give the role on the
+workspace **before** the machine exists, and the same identity can serve a second machine. With `entraLogin=true` the
+machine also gets a system-assigned identity, because the sign-in extension works only with that one. Intrusion Sentinel
+must then be told which identity to use, with its **client id** (`Azure__ManagedIdentityClientId`): otherwise it would ask
+for a token as the other one, which has no role, and every source would fail.
+
 ## Before you start
 
 - A resource group for the machine, where you have the role **Contributor**.
+- **Someone who may assign roles** in that resource group and on your Log Analytics workspace, if it is not you. A
+  *Contributor* cannot. They are needed twice: to let the machine read the logs, and to let people sign in with their
+  Microsoft Entra ID account ([who signs in, and how](#who-signs-in-and-how)). Ask them before you create the machine.
 - The [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli), signed in with `az login`.
 - This repository on your computer, for the template.
 - An SSH key pair for the machine. Give it a passphrase, and never send the private key to anyone. You will only choose
