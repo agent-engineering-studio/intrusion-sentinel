@@ -1,0 +1,5 @@
+type,value,classification,notes
+host,CHANGE-host:port,hostile,what it did
+domain,CHANGE-domain,hostile,registration date and registrar
+ip,CHANGE-address,suspect,first and last time seen (UTC)
+account,CHANGE-account,compromised,what it was used for

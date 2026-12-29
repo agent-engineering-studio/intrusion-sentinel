@@ -70,7 +70,7 @@ It runs on a Linux machine as a second service, next to the usual one, with its 
 first, with a version that includes this feature: see [Install](install.md).
 
 The best place is a small **Azure virtual machine outside the watched subscription**, in the same Microsoft
-Entra tenant: it can sign in without any password.
+Entra tenant: it can sign in without any password. [A machine on Azure](azure-vm.md) creates one with a template.
 If that machine stops, nobody warns you: watch it with something else, for example an Azure Monitor alert.
 
 ## 3. Give it permission to read
@@ -217,6 +217,42 @@ Ask: *"What happened in Azure in the last 24 hours, and is every source being wa
 
 **During an attack, connect it to a Claude on your computer, not to the application under attack.** Its list of MCP
 servers may be what the attacker changes.
+
+## More than one workspace
+
+Each service reads **one** workspace. For a second one, for example your staging environment, start one more
+**instance** on the same machine. Give it a short name, in lowercase letters and digits: here `staging`.
+
+1. Give the machine's identity the role of [step 3](#3-give-it-permission-to-read) on that workspace too.
+2. Write its settings in `/etc/intrusion-sentinel/azure.d/staging.env`, created as in [step 4](#4-write-the-settings),
+   with a **new key**, that workspace's id, a name you will recognise in the messages, and a port of its own:
+
+   ```bash
+   ApiKeys__Hash=CHANGE-the-fingerprint-of-a-new-key
+   Azure__WorkspaceId=CHANGE-the-staging-workspaceId
+   Azure__Name=Staging
+   Urls=http://127.0.0.1:8473
+   ```
+
+   Without the line `Urls=`, written exactly like this and only once, the instance does not start, and tries again every
+   30 seconds: `journalctl` shows it. Use 8473, 8474… and never a port another program uses. The
+   lists of approved hosts and databases are per instance: staging usually calls other hosts than production.
+3. Check it, then start it:
+
+   ```bash
+   sudo /opt/intrusion-sentinel/IntrusionSentinel.Server azure check --env-file /etc/intrusion-sentinel/azure.d/staging.env
+   sudo systemctl enable --now intrusion-sentinel-azure@staging
+   journalctl -u intrusion-sentinel-azure@staging -n 20
+   ```
+
+4. For Claude, publish it on its own path, as in [step 8](#8-connect-claude): `location /azure-mcp-staging/` with
+   `proxy_pass http://127.0.0.1:8473/;`.
+
+All the instances write to the same Telegram chat: `Azure__Name` says which one is speaking. Each keeps its own memory of
+what it already said. An update of the package restarts the instances that are running.
+
+The folder `azure.d` is hidden from the service that watches the machine itself. The instances are not hidden from each
+other: they run as the same user and sign in to Azure as the same identity.
 
 ## When an alert arrives
 

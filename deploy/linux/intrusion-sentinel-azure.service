@@ -42,6 +42,8 @@ LockPersonality=true
 InaccessiblePaths=/var/log
 # Nor the other service's keys and state.
 InaccessiblePaths=-/etc/intrusion-sentinel/env -/etc/intrusion-sentinel/dashboard.env -/etc/intrusion-sentinel/site.env -/var/lib/intrusion-sentinel
+# Nor the files of the instances that watch other workspaces (intrusion-sentinel-azure@.service).
+InaccessiblePaths=-/etc/intrusion-sentinel/azure.d
 CapabilityBoundingSet=
 
 [Install]

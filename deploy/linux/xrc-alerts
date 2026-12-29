@@ -79,6 +79,8 @@ restart_service() {
   if systemctl is-active --quiet "$SERVICE-azure"; then
     systemctl restart "$SERVICE-azure" && echo "Servizio $SERVICE-azure riavviato."
   fi
+  # And its instances, one for each further workspace: only those that are running.
+  systemctl try-restart "$SERVICE-azure@*" 2>/dev/null || true
 }
 
 cmd_telegram() {

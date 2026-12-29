@@ -391,6 +391,20 @@ managed_record "$UNIT"
 # The azure mode (experimental, docs/azure.md): a second service, installed switched off. Only a person enables it.
 install -m 0644 "$HERE/$SERVICE-azure.service" "/etc/systemd/system/$SERVICE-azure.service"
 managed_record "/etc/systemd/system/$SERVICE-azure.service"
+# One more workspace is one instance of the template: $SERVICE-azure@<name>, with /etc/intrusion-sentinel/azure.d/<name>.env.
+# The folder is out of the host service's sight (its unit says so).
+install -d -m 0750 -g "$USER_NAME" "$ETC_DIR/azure.d"
+install -m 0644 "$HERE/$SERVICE-azure@.service" "/etc/systemd/system/$SERVICE-azure@.service"
+managed_record "/etc/systemd/system/$SERVICE-azure@.service"
+# azure_restart <unit> <url>: only if a person switched it on, it takes the new program too. A failure is said and does not
+# stop the installation.
+azure_restart() {
+  local i
+  systemctl is-active --quiet "$1" || return 0
+  systemctl restart "$1" || true
+  for i in $(seq 1 20); do curl -fsS -o /dev/null "$2/healthz" 2>/dev/null && return 0; sleep 1; done
+  echo "WARNING: $1 does not answer, Azure is not being watched: journalctl -u $1 -n 50" >&2
+}
 if [[ $START -eq 1 ]]; then
   guardians_start "${WITH[@]}"
   actions_start
@@ -399,13 +413,20 @@ if [[ $START -eq 1 ]]; then
   systemctl enable "$SERVICE" >/dev/null 2>&1
   # restart, not start: on a second run the new program and unit must take over.
   systemctl restart "$SERVICE"
-  # Only if it is running: it takes the new program too. A failure is said and does not stop the installation.
-  if systemctl is-active --quiet "$SERVICE-azure"; then
-    systemctl restart "$SERVICE-azure" || true
-    for i in $(seq 1 20); do curl -fsS -o /dev/null http://127.0.0.1:8472/healthz 2>/dev/null && break; sleep 1; done
-    curl -fsS -o /dev/null http://127.0.0.1:8472/healthz 2>/dev/null \
-      || echo "WARNING: the azure service does not answer, Azure is not being watched: journalctl -u $SERVICE-azure -n 50" >&2
-  fi
+  azure_restart "$SERVICE-azure" http://127.0.0.1:8472
+  # Each instance answers on the port its own file gives.
+  for f in "$ETC_DIR"/azure.d/*.env; do
+    [[ -f "$f" ]] || continue
+    name="${f##*/}"; name="${name%.env}"
+    url="$(sed -n 's|^Urls=\(http://127\.0\.0\.1:[0-9][0-9]*\)$|\1|p' "$f" | tail -n 1)"
+    if [[ -n "$url" ]]; then
+      azure_restart "$SERVICE-azure@$name" "$url"
+    else
+      # No port to ask: restarted if it is running, and said, because the unit will refuse this file.
+      systemctl try-restart "$SERVICE-azure@$name" || true
+      echo "WARNING: $f has no line Urls=http://127.0.0.1:<port>: $SERVICE-azure@$name cannot start, that workspace is not being watched" >&2
+    fi
+  done
   # The address the service listens on, from the settings in use (a customer may have changed it).
   URL="$(grep -o '"Urls": *"[^"]*"' "$APP_DIR/appsettings.Production.json" | sed 's/.*"\(http[^"]*\)"$/\1/')"
   URL="${URL:-http://127.0.0.1:8470}"
