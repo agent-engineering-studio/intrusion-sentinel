@@ -37,7 +37,7 @@ only; T027 to T029 are a person's.
 - [x] T016 [US1] The routes in the package's nginx (`deploy/linux/dashboard.sh`) and the button "permit for a trial" in the administrator's part of `src/IntrusionSentinel.Server/wwwroot/index.html`, in Italian and in English
 - [x] T017 [US1] The console arms by permit in `lab/attacker/console.py`: the code checked with the watching server before arming and before every trial, the operator's name as the server gave it, a refusal when the server does not answer; the host also in `EXTERNAL_TARGETS`; outside the lab only the scenarios of this feature and the web ones of today, never a port scan, SSH, the VPN, a database port or Metasploit; tests in `lab/attacker/tests/test_arming.py` (FR-001 to FR-004, FR-006, SC-004)
 - [x] T018 [US1] The comparison in `lab/attacker/compare.py`: reads `GET /api/cloud` of the permit's watch, and gives the outcome by the table of [data-model.md](./data-model.md); tests with stored answers in `lab/attacker/tests/test_compare.py` (FR-015, FR-016, SC-007)
-- [ ] T019 [US1] A test that the watch reads a request with the mark as any other, in `tests/IntrusionSentinel.Core.Tests/Cloud/CloudRulesTests.cs` (FR-017)
+- [x] T019 [US1] A test that the watch reads a request with the mark as any other, in `tests/IntrusionSentinel.Core.Tests/Cloud/CloudRulesTests.cs` (FR-017)
 
 ## Phase 5: User Story 3 - production (P2)
 
@@ -46,12 +46,12 @@ only; T027 to T029 are a person's.
 
 ## Phase 6: User Story 4 - the report (P2)
 
-- [ ] T022 [US4] The report in `lab/attacker/report.py` and in the console's page: what passed and was not seen first, and what changed since the set before for the same application; tests in `lab/attacker/tests/test_report.py` (FR-018, SC-006)
+- [x] T022 [US4] The report in `lab/attacker/report.py` and in the console's page: what passed and was not seen first, and what changed since the set before for the same application; tests in `lab/attacker/tests/test_report.py` (FR-018, SC-006)
 
 ## Phase 7: The rest
 
-- [ ] T023 `docs/lab.md`, `docs/reference.md` (the settings `Trials:Targets`, the routes, the outcomes), `docs/azure.md`, `lab/README.md`, `CHANGELOG.md` (FR-005, principle VI)
-- [ ] T024 `lab/isolation-check.sh`: the forwarder and the two tools have no way out but the console's network, and only for an armed host (SC-004)
+- [x] T023 `docs/lab.md`, `docs/reference.md` (the settings `Trials:Targets`, the routes, the outcomes), `docs/azure.md`, `lab/README.md`, `CHANGELOG.md` (FR-005, principle VI)
+- [x] T024 `lab/isolation-check.sh`: the forwarder and the two tools have no way out but the console's network, and only for an armed host (SC-004)
 - [ ] T025 `dotnet test IntrusionSentinel.slnx` with no warning, and `make lab-check-trials`
 - [ ] T026 The diff to `safety-reviewer`, and what it finds corrected
 - [ ] T027 A person merges the pull request of T001

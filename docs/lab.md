@@ -66,6 +66,13 @@ make lab-down     # stops the lab, keeps its state
 make lab-reset    # stops it and deletes everything
 ```
 
+## Test an application on Azure
+
+The lab can also test an application of yours on Azure that a server watches, with a permit that an administrator gets
+on that server's page. It needs settings on both sides and a person at every step: see
+[Trials of an application on Azure](../lab/README.md#trials-of-an-application-on-azure) and
+[RESPONSIBLE_USE.md](../RESPONSIBLE_USE.md). `make lab-check-trials` runs the same scenarios against `lab-01`.
+
 ## More
 
 The lab in detail, with every scenario and setting: [lab/README.md](../lab/README.md).

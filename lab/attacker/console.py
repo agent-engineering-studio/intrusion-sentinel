@@ -28,6 +28,7 @@ from pathlib import Path
 
 import arming
 import checks
+import report
 import scenarios
 import trial
 import trials
@@ -107,7 +108,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"mode": t["mode"], "host": t.get("host"), "api": None if t["mode"] == "lab" else t["api"],
                                     "external_enabled": bool(ALLOWED_EXTERNAL)})
         if url.path == "/api/trial":
-            return self._send(200, {**desk.state(), "log": _trial_log[-60:], "trials": (desk.recent or trials.read(most=20))[-20:][::-1],
+            state, kept = desk.state(), trials.read()
+            # The report of the armed application, or of the one tried last (lab-01, with no permit).
+            about = state.get("host") or next(iter(report.hosts(kept)), None)
+            return self._send(200, {**state, "log": _trial_log[-60:], "trials": kept[-20:][::-1],
+                                    "report": report.build(kept, about) if about else None,
                                     "scenarios": [{"id": s[0], "expect": s[2], "title": s[3], "title_en": s[4]} for s in trial.SCENARIOS]})
         return self._send(404, {"error": "not found"})
 

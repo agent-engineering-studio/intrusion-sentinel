@@ -9,8 +9,10 @@ query and the text of an answer are never kept.
 """
 import json
 import os
+import pwd
 import re
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
@@ -70,13 +72,56 @@ def _passed(family, seen, missing_is_a_result=True):
             and (missing_is_a_result or status != 404)]
 
 
+TOOL_USER = "trialtool"
+# An address of the lab that answers on port 80: used only to prove that the tools' user cannot reach it.
+_PROBE = (os.environ.get("TARGET_INTERNET", "203.0.113.250"), 80)
+
+
+class ToolsNotClosed(RuntimeError):
+    """The tools' user could send somewhere by itself: no tool is started."""
+
+
+def _as_tool():
+    user = pwd.getpwnam(TOOL_USER)
+
+    def become():
+        os.setgroups([])
+        os.setgid(user.pw_gid)
+        os.setuid(user.pw_uid)
+    return become
+
+
+def close_tools_way_out():
+    """The tools' user may reach the loopback and nothing else: two rules of the container's own firewall, added once,
+    then proven by trying. The forwarder is on the loopback, so it is the tools' only way to the application."""
+    for table in ("iptables", "ip6tables"):
+        rule = ["OUTPUT", "-m", "owner", "--uid-owner", TOOL_USER, "!", "-o", "lo", "-j", "REJECT"]
+        if subprocess.run([table, "-C", *rule], capture_output=True).returncode != 0:
+            subprocess.run([table, "-A", *rule], capture_output=True)
+    probe = ("import socket,sys\n"
+             "try:\n socket.create_connection((sys.argv[1], int(sys.argv[2])), 3).close()\n"
+             "except OSError:\n sys.exit(0)\n"
+             "sys.exit(7)\n")
+    try:
+        socket.create_connection(_PROBE, 3).close()
+    except OSError:
+        raise ToolsNotClosed("the lab's own target does not answer: the tools' way out cannot be proven closed") from None
+    tried = subprocess.run(["python3", "-I", "-c", probe, _PROBE[0], str(_PROBE[1])], preexec_fn=_as_tool(), capture_output=True)
+    if tried.returncode != 0:
+        raise ToolsNotClosed("the tools' user can send by itself: no tool is started")
+
+
 def _run_tool(args, watched, home):
     """Runs a tool until it ends, the trial ends, or its share of requests is used. Returns what it printed, and whether
     the tool failed by itself (it ended with an error that nobody asked for)."""
+    close_tools_way_out()
     out = Path(home) / "out.txt"
     env = {"HOME": str(home), "PATH": "/usr/local/bin:/usr/bin:/bin", "NO_COLOR": "1"}
+    for folder in [home, *(str(p) for p in Path(home).rglob("*") if p.is_dir())]:
+        shutil.chown(folder, TOOL_USER)
     with open(out, "w") as sink:
-        proc = subprocess.Popen(args, stdout=sink, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, cwd=home, env=env)
+        proc = subprocess.Popen(args, stdout=sink, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, cwd=home, env=env,
+                                preexec_fn=_as_tool())
         deadline = time.monotonic() + TOOL_SECONDS
         cut = False
         while proc.poll() is None:

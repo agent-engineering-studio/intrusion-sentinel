@@ -24,6 +24,17 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
   now the page's first administrator; the password must be at least 10 characters.
 
 ### Added
+- **Trials of an application on Azure, from the lab, with a permit**
+  ([specification 010](specs/010-azure-lab/spec.md)). The lab can test what an application of yours on Azure and its web
+  firewall stop, and whether the watch of Azure reports what passes: three hand-written scenarios for the rules a web
+  request can cause, a scanner (Nuclei) and a web-firewall tester (GoTestWAF), both at fixed versions and with a list of
+  checks kept in the repository. Outside `lab-01` a trial starts only with a permit, which an administrator who signed
+  in with Microsoft Entra ID asks on the watching server's page (`Trials:Targets`, empty by default): the server asks
+  Azure again for the role and writes who asked, for what and until when. The limits are in the code: 10 requests a
+  second and 2000 for a trial on staging, 2 and 300 on production. No MCP tool is added, and an AI agent cannot ask for a
+  permit or start a trial outside the lab. `make lab-check-trials` runs everything against `lab-01`. Proven against
+  `lab-01` and with tests; not yet run against a real application. See
+  [lab/README.md](lab/README.md#trials-of-an-application-on-azure).
 - **Accounts for the page, with `xrc-page`.** `sudo xrc-page add <name> --viewer|--admin [--generate]`, `password`,
   `remove`, `list`, `status`. Two kinds: a viewer sees the map, an administrator everything. The accounts are in
   `/etc/intrusion-sentinel/page-users`, passwords hashed with PBKDF2-SHA256, readable by root and the service only. A

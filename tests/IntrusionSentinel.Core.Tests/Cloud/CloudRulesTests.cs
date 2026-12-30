@@ -330,6 +330,43 @@ public class CloudRulesTests
     public void Every_kind_of_sql_database_is_asked_for() =>
         Assert.Contains("DependencyType contains \"sql\"", CloudQueries.For(CloudSources.AppInsights, Policy, 60, Now).Single(q => q.Id == CloudQueries.Databases).Text);
 
+    // Specification 010: a request of a trial from the lab carries a mark (a header and the client's name), for the
+    // organisation's own logs. The watch must read it as any other request, or a trial would prove nothing: no question
+    // names the mark, the client's name, or any header of a request.
+    [Fact]
+    public void No_query_tells_a_request_of_a_trial_from_any_other()
+    {
+        var all = CloudSources.All.SelectMany(s => CloudQueries.For(s, Policy, 75, Now)).ToList();
+        Assert.All(all, q =>
+        {
+            foreach (var word in new[] { "X-Intrusion-Sentinel-Trial", "intrusion-sentinel-lab-trial", "UserAgent", "ClientBrowser", "RequestHeaders" })
+                Assert.DoesNotContain(word, q.Text, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
+    // The forms of SQL injection that the lab's trial sends in an address (lab/attacker/trial.py) are the product's own:
+    // each is one that the rule looks for, after the same steps the question does (decoded, lower case, comments out).
+    [Fact]
+    public void The_rule_recognises_every_form_the_lab_sends_in_an_address()
+    {
+        string? file = null;
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null && file is null; dir = dir.Parent)
+        {
+            var path = Path.Combine(dir.FullName, "lab", "attacker", "trial.py");
+            if (File.Exists(path)) file = path;
+        }
+        Assert.NotNull(file);
+        var lines = File.ReadAllLines(file).SkipWhile(l => !l.Contains("sql-forms: begin")).Skip(1).TakeWhile(l => !l.Contains("sql-forms: end")).ToList();
+        var forms = lines.Select(l => System.Text.RegularExpressions.Regex.Match(l, "^\\s+\"(.+)\",$")).Where(m => m.Success).Select(m => m.Groups[1].Value).ToList();
+        Assert.True(forms.Count >= CloudQueries.InjectionAtLeast, "the lab sends fewer forms than the rule needs before it says anything");
+        Assert.All(forms, form =>
+        {
+            var address = System.Text.RegularExpressions.Regex.Replace(("/?id=" + form).ToLowerInvariant().Replace("+", " "), CloudQueries.SqlComment, " ");
+            Assert.Matches(CloudQueries.InjectionForms, address);
+            Assert.DoesNotMatch(CloudQueries.TimedForms, address);
+        });
+    }
+
     [Fact]
     public void A_row_that_is_not_a_list_is_an_error() =>
         Assert.Throws<CloudAnswerException>(() => CloudTable.Parse("""{"tables":[{"name":"x","columns":[],"rows":[1]}]}"""));

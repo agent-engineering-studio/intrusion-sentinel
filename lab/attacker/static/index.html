@@ -259,6 +259,7 @@ input:focus { outline: none; border-color: var(--cyan-dim); box-shadow: 0 0 0 2p
       <div class="config-inputs" id="trial-buttons" style="margin-top: 8px"></div>
       <span id="trial-msg"></span>
       <pre id="trial-log" style="max-height: 180px; overflow: auto; font-size: 12px; margin: 8px 0 0; white-space: pre-wrap"></pre>
+      <div id="trial-report" style="font-size: 12px; margin-top: 8px"></div>
       <div id="trial-list" style="font-size: 12px; margin-top: 8px"></div>
     </div>
   </div>
@@ -592,12 +593,14 @@ const TT = {
     lab: "● lab-01 — nessun permesso: le prove restano nel lab", unset: "● lab-01 — in lab/.env non è indicato il server che sorveglia (TRIAL_SERVER, TRIAL_SERVER_KEY)",
     armed: (s) => `● ${s.host}${s.production ? " · PRODUZIONE" : ""} — operatore ${s.operator}, permesso fino alle ${new Date(s.expiresAt).toLocaleTimeString()}`,
     shared: "Attenzione: la sorveglianza di questa applicazione è la stessa della produzione: i suoi messaggi arrivano alle stesse persone.",
+    report: (r) => `Report di ${r.host}${r.production ? " (produzione)" : ""}: ${r.trials} prove`, rSignals: "Segnali attesi", rPassed: "È passato", rChanges: "Cambiato dalla prova precedente", of: "su",
     running: "prova in corso", none: "Nessuna prova ancora.", expect: "segnale atteso", sent: "inviate", stoppedN: "fermate", passedN: "passate", endedBy: "finita per" },
   en: { title: "Trials of an application on Azure", note: "Outside the lab a trial starts only with a permit: an administrator asks for it on the page of the server that watches the application, after signing in with Microsoft Entra ID, and copies its code here. With no permit the same scenarios go to lab-01.",
     code: "code of the permit", arm: "Arm with the permit", disarm: "Disarm", stop: "Stop the trial",
     lab: "● lab-01 — no permit: the trials stay in the lab", unset: "● lab-01 — lab/.env does not name the watching server (TRIAL_SERVER, TRIAL_SERVER_KEY)",
     armed: (s) => `● ${s.host}${s.production ? " · PRODUCTION" : ""} — operator ${s.operator}, permit until ${new Date(s.expiresAt).toLocaleTimeString()}`,
     shared: "Mind: the watch of this application is also production's: its messages go to the same people.",
+    report: (r) => `Report of ${r.host}${r.production ? " (production)" : ""}: ${r.trials} trials`, rSignals: "Expected signals", rPassed: "Passed", rChanges: "Changed since the trial before", of: "of",
     running: "a trial is running", none: "No trial yet.", expect: "expected signal", sent: "sent", stoppedN: "stopped", passedN: "passed", endedBy: "ended by" },
 };
 let trialState = null;
@@ -618,6 +621,11 @@ function drawTrial() {
     const passed = (x.passed || []).length;
     return `<div>${esc(x.trial)} · ${esc(x.scenario)} · ${esc(x.host)} · ${esc(d.sent)} ${esc(x.sent)}, ${esc(d.stoppedN)} ${esc(x.refused)}, ${esc(d.passedN)} ${esc(passed)} · ${esc(d.endedBy)} ${esc(x.endedBy)}${expected ? " · <b>" + esc(expected) + "</b>" : ""}</div>`;
   });
+  const r = s.report;
+  $("trial-report").innerHTML = !r ? "" : `<b>${esc(d.report(r))}</b>`
+    + (r.signals.length ? `<div>${esc(d.rSignals)}: ${r.signals.map(x => `${esc(x.rule)} → <b>${esc(x.outcome)}</b>${x.reason ? " (" + esc(x.reason) + ")" : ""}`).join(" · ")}</div>` : "")
+    + (r.passed.length ? `<div>${esc(d.rPassed)}: ${r.passed.map(x => `${esc(x.family)} ${esc(x.passed)} ${esc(d.of)} ${esc(x.sent)}${x.paths.length ? " [" + esc(x.paths.join(", ")) + "]" : ""}`).join(" · ")}</div>` : "")
+    + (r.changes.length ? `<div>${esc(d.rChanges)}: ${r.changes.map(x => `${esc(x.what)}: ${esc(x.before)} → ${esc(x.now)}`).join(" · ")}</div>` : "");
   $("trial-list").innerHTML = rows.length ? rows.join("") : `<span style="color:var(--muted)">${esc(d.none)}</span>`;
 }
 async function refreshTrial() {

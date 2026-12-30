@@ -1209,6 +1209,44 @@ Targeted and dangerous addresses are always listed.
 
 ---
 
+### Trials of an application on Azure
+
+A server that watches an application on Azure can give a **permit** to test that application from the lab
+([specification 010](../specs/010-azure-lab/spec.md), [how to run one](../lab/README.md#trials-of-an-application-on-azure)).
+The server starts nothing and sends nothing: it says who may, against what and until when, and writes it.
+
+Settings, empty by default (no permit can be made):
+
+| Setting | Meaning |
+|---|---|
+| `Trials:Targets:<n>:Host` | An application that may be tested: its exact host name. Not an address, a wildcard or a name with a port |
+| `Trials:Targets:<n>:Production` | `true` for the production one: a shorter permit, and only inside a declared window |
+| `Trials:Targets:<n>:Watch` | The name of the watch of Azure that reads its workspace; empty for the default one |
+| `Trials:PermitsFile` | Where the permits are kept; by default `trial-permits.json` in the service's state directory |
+
+Routes. None is an MCP tool: an AI agent cannot ask for a permit.
+
+| Route | Who | What |
+|---|---|---|
+| `GET /auth/trial-targets` | an administrator of the page, signed in with Microsoft Entra ID | the applications that may be tested |
+| `POST /auth/trial-permits` | the same | a permit for one of them: 1 to 60 minutes (30 for production, inside a window of at most 4 hours), with where the written authorisation is kept. The role is asked again from Azure. The code is shown once and only its SHA-256 is kept |
+| `POST /api/trial-permits/check` | a key of the server | whether a code holds now, with the operator, the host and the address the check came from. At most 30 checks a minute for a key. Azure is asked again at most once a minute for a person |
+
+The password sign-in never gives a permit: there "administrator" is a kind of account, not the role in Azure. A permit
+holds while it is not expired, its host is still a target of the same kind, production is inside its window, and its
+operator is an administrator of the machine now; the server log has a line `TRIAL PERMIT given to …` for each. At most 50
+permits are kept. A wrong code and an unknown one get the same answer.
+
+What the lab writes for each expected signal of a trial:
+
+| Outcome | Meaning |
+|---|---|
+| `stopped and seen` | every request was refused, and the watch reported it |
+| `passed and seen` | at least one request was answered, and the watch reported it |
+| `stopped, not seen` | every request was refused, and the watch said nothing although its source had delivered that time |
+| `passed, not seen` | at least one request was answered and the watch said nothing: the first thing to fix |
+| `not judged` | no verdict, with the reason: `source-missing`, `logs-late`, `address-banned`, `stopped-early`, `not-applicable`, `place-hidden` |
+
 ## Two ways to install: directly or in Docker
 
 The toolkit protects **one server**: the one whose logs it reads, whose firewall bans, whose VPN lets people in. It

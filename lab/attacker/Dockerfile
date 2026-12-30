@@ -47,7 +47,7 @@ RUN go build -trimpath -ldflags "-X github.com/wallarm/gotestwaf/internal/versio
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive TZ=Europe/Rome
 RUN apt-get update \
- && apt-get install -y --no-install-recommends python3 python3-pip ca-certificates nmap openssh-client sshpass iproute2 tzdata wireguard-tools iputils-ping \
+ && apt-get install -y --no-install-recommends python3 python3-pip ca-certificates iptables nmap openssh-client sshpass iproute2 tzdata wireguard-tools iputils-ping \
  && rm -rf /var/lib/apt/lists/*
 
 # The client for the optional Metasploit container (msfrpcd): the console drives Metasploit over RPC, it is not
@@ -60,8 +60,12 @@ COPY --from=tester /out/gotestwaf /usr/local/bin/gotestwaf
 COPY --from=scanner /out/nuclei-templates /lab/nuclei-templates
 COPY --from=scanner /out/gotestwaf /lab/gotestwaf
 
+# The two tools of a trial run as this user, which the firewall of the container lets reach the loopback only
+# (trial.py): whatever a tool tries, its requests leave through the forwarder or not at all.
+RUN useradd --system --no-create-home --shell /usr/sbin/nologin trialtool
+
 WORKDIR /lab
-COPY entrypoint.sh console.py scenarios.py sender.py forwarder.py checks.py trials.py trial.py compare.py arming.py ./
+COPY entrypoint.sh console.py scenarios.py sender.py forwarder.py checks.py trials.py trial.py compare.py arming.py report.py ./
 COPY checks/ checks/
 COPY tests/ tests/
 COPY static/ static/
