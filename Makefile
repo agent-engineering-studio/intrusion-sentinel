@@ -20,7 +20,7 @@
 #   make lab-shell    [SVC=server]             # shell in a lab container
 #   make lab-isolation-check                   # checks that lab-01 and Metasploit cannot reach the internet
 #   make lab-check-bans                        # checks on lab-01 that only a person lifts a person's ban
-#   make lab-check-trials                      # the tests of the trials (specification 010), inside the attacker
+#   make lab-check-trials                      # the tests and the scenarios of the trials (specification 010), against lab-01
 #   make lab-open                              # opens the console in the browser
 #   make lab-reset                             # stops the lab and deletes all its state, tunnel login included
 #   make key                                   # prints the SHA-256 of a key read from the terminal (never the key)
@@ -138,9 +138,11 @@ lab-isolation-check:
 lab-check-bans:
 	tests/smoke/lab-bans.sh
 
-# The tests of the trials of specification 010, inside the attacker's container: limits, mark, stop, check sets.
+# The trials of specification 010, in a container of the attacker's image: first the tests (limits, mark, stop, check
+# sets), then every scenario and both tools against lab-01. It starts lab-01 when it is not running, and needs no port.
 lab-check-trials: lab/.env
-	$(LAB) exec -T attacker python3 -m unittest discover -s /lab/tests
+	$(LAB) run --rm -T --entrypoint python3 attacker -m unittest discover -s /lab/tests
+	$(LAB) run --rm -T --entrypoint python3 attacker /lab/trial.py
 
 lab-open:
 	open http://localhost:8090

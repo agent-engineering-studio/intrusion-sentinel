@@ -49,7 +49,15 @@ tool works when its target is the forwarder's address.
   `lab/attacker/pick_checks.py`), and a test in the image fails when the two differ or a template's own tags are of a
   forbidden kind. Templates that carry a list of paths to try (`phpinfo-files`, `swagger-api`, the backup files) were
   left out: one of them alone sends tens of requests.
-- Still to confirm, with the scenarios against `lab-01`: that each tool works when its target is the forwarder.
+- Both tools work when their target is the forwarder: run against `lab-01` with `make lab-check-trials` (the scanner
+  59 requests for the 15 checks, the tester 428 for the 8 families, each family with an equal share of the trial).
+- The tester stops with an error of its own when `--randomDelay` is 0: it is 1. Its two availability checks for
+  GraphQL and gRPC are switched off (`--skipGraphQLCheck`, `--skipGRPCCheck`): they are requests to paths nobody chose.
+- The tester is run once for each family, so the count by family is the forwarder's own, and no report of the tool is
+  read. A tool that ends with an error nobody asked for is said in the trial and fails `make lab-check-trials`.
+- The scenario of the refused requests needs addresses of the application that ask who is calling. A person may give
+  up to 20 of their own in `TRIAL_PROTECTED_PATHS` (in `lab/.env`, never in the repository); eight usual ones are tried
+  otherwise. When none of them answers 401 or 403 the trial is `not judged`, with the reason `not-applicable`.
 
 **Considered**: trusting the tools' own rate options alone (not ours to promise); writing the checks by hand (not what
 a stranger's tools find, which is the request).

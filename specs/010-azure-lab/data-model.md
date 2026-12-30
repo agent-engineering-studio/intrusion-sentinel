@@ -30,3 +30,4 @@ the operator is an administrator now.
 | anything | the source is missing, or has not delivered that time yet | `not judged` (`source-missing`, `logs-late`) |
 | the first request was already refused as the last of the trial before | anything | `not judged` (`address-banned`) |
 | stopped before the number of requests the rule needs | anything | `not judged` (`stopped-early`) |
+| the application has none of the addresses the scenario needs | anything | `not judged` (`not-applicable`) |

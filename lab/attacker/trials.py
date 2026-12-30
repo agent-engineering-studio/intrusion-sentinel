@@ -12,7 +12,7 @@ from pathlib import Path
 FILE = Path(os.environ.get("TRIALS_FILE", "/lab/trials/trials.jsonl"))
 ENDED_BY = ("finished", "person", "errors", "permit", "limit")
 OUTCOMES = ("stopped and seen", "passed and seen", "stopped, not seen", "passed, not seen", "not judged")
-REASONS = (None, "source-missing", "logs-late", "address-banned", "stopped-early")
+REASONS = (None, "source-missing", "logs-late", "address-banned", "stopped-early", "not-applicable")
 _lock = threading.Lock()
 _SAFE = re.compile(r"[^A-Za-z0-9/._~-]")
 
@@ -44,7 +44,7 @@ def record(trial, scenario, host, production, operator, permit_expires_at, start
         "startedAt": started_at, "endedAt": ended_at, "endedBy": ended_by, "from": seen_from,
         "sent": sender.sent, "answered": sender.answered, "refused": sender.refused, "noAnswer": sender.no_answer,
         "errors": sender.errors,
-        "byFamily": {clean_text(name, 40): {k: int(v) for k, v in counts.items() if k in ("sent", "refused", "answered")}
+        "byFamily": {clean_text(name, 40): {k: int(v) for k, v in counts.items() if k in ("sent", "refused", "answered", "notApplicable")}
                      for name, counts in (by_family or {}).items()},
         "passed": [{"family": clean_text(p["family"], 40), "path": clean_path(p["path"]), "status": int(p["status"])}
                    for p in list(passed)[:50]],

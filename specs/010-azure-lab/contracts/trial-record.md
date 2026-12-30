@@ -14,3 +14,6 @@ One JSON line for each trial in `trials.jsonl`, in the attacker's volume, and th
 - `passed[].path` is the path only, no query and no payload, at most 120 characters, cleaned.
 - No key, no code of a permit, no text of a payload, no body of an answer.
 - `operator` is what the watching server answered, never what a person typed.
+
+A family of the scanner may also carry `notApplicable`: the checks of a path the application does not have (404), which
+are neither stopped nor passed.
