@@ -153,13 +153,21 @@ public sealed class CloudWatch(AzureOptions options, ILogAnalytics logs, IAlertS
 
     private void Save()
     {
-        string text;
-        lock (_gate) text = JsonSerializer.Serialize(State, Json);
+        string text, places;
+        lock (_gate)
+        {
+            text = JsonSerializer.Serialize(State, Json);
+            places = JsonSerializer.Serialize(CloudPlaces.Build(State, options.ActiveSources, clock.GetUtcNow(), options.Limits, options.Name), Json);
+        }
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             File.WriteAllText(_path + ".tmp", text);
             File.Move(_path + ".tmp", _path, overwrite: true);
+            // For the page's map, read by the service of the page: the places of the attempts and nothing else.
+            var forPage = Path.Combine(Path.GetDirectoryName(_path)!, CloudPlaces.FileName);
+            File.WriteAllText(forPage + ".tmp", places);
+            File.Move(forPage + ".tmp", forPage, overwrite: true);
             _saveFailing = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

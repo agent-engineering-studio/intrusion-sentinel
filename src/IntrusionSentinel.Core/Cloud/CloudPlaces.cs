@@ -1,0 +1,144 @@
+using System.Globalization;
+using System.Net;
+using IntrusionSentinel.Core.Parsing;
+
+namespace IntrusionSentinel.Core.Cloud;
+
+/// <summary>
+/// Where an attempt on the application came from, for the page's map. <c>Kind</c>: <c>precise</c>, an address, with its position
+/// when Azure gave one; <c>wide</c>, a country and a city, because the log hides the address. It carries nothing that who made
+/// the attempt chose: no account, program or function name, no fragment of a request.
+/// </summary>
+public sealed record CloudPlace(string Kind, string? Address, string? Country, string? City, double? Lat, double? Lon, string Rule, string Severity, long Count,
+    DateTimeOffset First, DateTimeOffset Last);
+
+/// <summary>What one watch of Azure gives the page: its places, and the sources it is not watching. Written to a file next to the
+/// watch's state at each round; the service of the page reads it. <c>WrittenAt</c> says how old it is.</summary>
+public sealed record CloudPlacesFile(string Name, DateTimeOffset WrittenAt, IReadOnlyList<string> NotWatched, IReadOnlyList<CloudPlace> Places, int LeftOut);
+
+/// <summary>One place as the page shows it, with the watch it comes from.</summary>
+public sealed record CloudPlaceView(string Watch, string Kind, string? Address, string? Country, string? City, double? Lat, double? Lon, string Rule, string Severity, long Count,
+    DateTimeOffset First, DateTimeOffset Last);
+
+/// <summary>One watch as the page names it: whether its file is there and recent, and the sources it is not watching.</summary>
+public sealed record CloudWatchView(string Name, bool Answered, IReadOnlyList<string> NotWatched);
+
+/// <summary>The answer of <c>GET /api/azure-places</c>. No watch on the machine: both lists empty.</summary>
+public sealed record CloudPlacesView(IReadOnlyList<CloudWatchView> Watches, IReadOnlyList<CloudPlaceView> Places, int LeftOut);
+
+/// <summary>The signals of the rules that report attempts, as places. Pure.</summary>
+public static class CloudPlaces
+{
+    public const string Precise = "precise";
+    public const string Wide = "wide";
+    public const string FileName = "places.json";
+
+    /// <summary>The most places one watch gives the page: the highest levels and the most recent first.</summary>
+    public const int Max = 200;
+
+    private static readonly string[] Order = ["Critical", "High", "Medium", "Low"];
+
+    public static CloudPlacesFile Build(CloudState state, IReadOnlyList<string> sources, DateTimeOffset now, CloudLimits limits, string name)
+    {
+        var notWatched = sources.Select(id => (id, status: state.Source(id).Status(id, now, limits))).Where(s => s.status != CloudStatus.Ok)
+            .Select(s => $"{s.id}: {s.status}").ToList();
+        var all = state.Signals.Values.Where(s => now - s.SeenAt <= CloudState.Keep).SelectMany(Of)
+            .OrderBy(p => Array.IndexOf(Order, p.Severity) is var i && i < 0 ? Order.Length : i).ThenByDescending(p => p.Last).ToList();
+        return new CloudPlacesFile(UntrustedText.Clean(name, 60) ?? "Azure", now, notWatched, all.Take(Max).ToList(), Math.Max(0, all.Count - Max));
+    }
+
+    /// <summary>The places of one signal: one for each address of the refused logins, one for a place that explores or tries an
+    /// injection, none for a rule that reports what the application calls.</summary>
+    public static IEnumerable<CloudPlace> Of(CloudSignal s)
+    {
+        switch (s.Rule)
+        {
+            case CloudRules.RefusedSqlLogins:
+                foreach (var (address, lat, lon) in Positions(s.Details.GetValueOrDefault("positions")))
+                    yield return new CloudPlace(Precise, address, null, null, lat, lon, s.Rule, s.Severity, s.Count, s.First, s.Last);
+                break;
+            case CloudRules.ExploringRequests or CloudRules.RequestSqlInjection:
+                if (!s.Details.ContainsKey("address"))
+                {
+                    if (Address(s.Subject) is { } address)
+                        yield return new CloudPlace(Precise, address, null, null, Coordinate(s.Details.GetValueOrDefault("lat"), 90), Coordinate(s.Details.GetValueOrDefault("lon"), 180),
+                            s.Rule, s.Severity, s.Count, s.First, s.Last);
+                    break;
+                }
+                var parts = s.Subject.Split(" / ", 2);
+                var (country, city) = (Name(parts[0]), parts.Length > 1 ? Name(parts[1]) : null);
+                yield return new CloudPlace(Wide, null, country, city, null, null, s.Rule, s.Severity, s.Count, s.First, s.Last);
+                break;
+        }
+    }
+
+    /// <summary>"address|latitude|longitude" joined with ", ", as the rule of the refused logins keeps them: only what is an address,
+    /// with a position only when both numbers are one.</summary>
+    public static IEnumerable<(string Address, double? Lat, double? Lon)> Positions(string? joined)
+    {
+        foreach (var item in (joined ?? "").Split(", ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(10))
+        {
+            var cells = item.Split('|');
+            if (Address(cells[0]) is not { } address) continue;
+            var (lat, lon) = cells.Length == 3 ? (Coordinate(cells[1], 90), Coordinate(cells[2], 180)) : (null, null);
+            yield return lat is null || lon is null ? (address, null, null) : (address, lat, lon);
+        }
+    }
+
+    /// <summary>An address as .NET writes it, or null: what is shown and placed is never the log's own spelling.</summary>
+    public static string? Address(string? text) => IPAddress.TryParse(text?.Trim(), out var ip) && text!.Trim().Length <= 45 ? ip.ToString() : null;
+
+    public static double? Coordinate(string? text, double limit) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && double.IsFinite(n) && Math.Abs(n) <= limit ? Math.Round(n, 3) : null;
+
+    /// <summary>How old a watch's file may be before the page says that the watch does not answer.</summary>
+    public static readonly TimeSpan Fresh = TimeSpan.FromMinutes(20);
+
+    private static readonly string[] Rules = [CloudRules.RefusedSqlLogins, CloudRules.ExploringRequests, CloudRules.RequestSqlInjection];
+
+    /// <summary>
+    /// What the page shows of the watches of one machine. The files were written by another service: each place is checked again
+    /// here, and one that is not what a place is, is dropped. A watch whose file is missing, unreadable or old is named as not
+    /// answering, and its places are not shown: an old map must not look like today's.
+    /// </summary>
+    public static CloudPlacesView ForPage(IReadOnlyList<(string Watch, CloudPlacesFile? File)> watches, DateTimeOffset now, int hours)
+    {
+        hours = Math.Clamp(hours, 1, CloudReport.MaxHours);
+        var states = new List<CloudWatchView>();
+        var all = new List<CloudPlaceView>();
+        var leftOut = 0;
+        foreach (var (watch, file) in watches)
+        {
+            var answered = file is not null && now - file.WrittenAt <= Fresh && file.WrittenAt <= now.AddMinutes(5);
+            var name = UntrustedText.Clean(file?.Name, 60) is { Length: > 0 } n && UntrustedText.Injection(file!.Name) is null ? n : watch;
+            states.Add(new CloudWatchView(name, answered, answered ? (file!.NotWatched ?? []).Take(8).Select(s => UntrustedText.Clean(s, 60) ?? "").Where(s => s.Length > 0).ToList() : []));
+            if (!answered) continue;
+            leftOut += Math.Max(0, file!.LeftOut);
+            all.AddRange((file.Places ?? []).Take(Max).Select(p => Checked(name, p)).OfType<CloudPlaceView>().Where(p => now - p.Last <= TimeSpan.FromHours(hours)));
+        }
+        var sorted = all.OrderBy(p => Array.IndexOf(Order, p.Severity)).ThenByDescending(p => p.Last).ToList();
+        return new CloudPlacesView(states, sorted.Take(Max).ToList(), leftOut + Math.Max(0, sorted.Count - Max));
+    }
+
+    private static CloudPlaceView? Checked(string watch, CloudPlace? p)
+    {
+        if (p is null || !Rules.Contains(p.Rule, StringComparer.Ordinal) || !Order.Contains(p.Severity, StringComparer.Ordinal) || p.Count < 0) return null;
+        if (p.Kind == Precise)
+        {
+            if (Address(p.Address) is not { } address) return null;
+            var (lat, lon) = (Coordinate(p.Lat?.ToString(CultureInfo.InvariantCulture), 90), Coordinate(p.Lon?.ToString(CultureInfo.InvariantCulture), 180));
+            return new CloudPlaceView(watch, Precise, address, null, null, lat is null || lon is null ? null : lat, lat is null || lon is null ? null : lon, p.Rule, p.Severity, p.Count, p.First, p.Last);
+        }
+        return p.Kind == Wide
+            ? new CloudPlaceView(watch, Wide, null, p.Country is null ? null : Name(p.Country), p.City is null ? null : Name(p.City), null, null, p.Rule, p.Severity, p.Count, p.First, p.Last)
+            : null;
+    }
+
+    // A country or a city as the log's own geography writes it: letters, spaces and a few signs, short. "?" is the query's mark for
+    // one the log does not give.
+    private static string? Name(string text)
+    {
+        var clean = UntrustedText.Clean(text, 60);
+        return clean is null or "?" || UntrustedText.Injection(text) is not null || !clean.All(c => char.IsLetter(c) || c is ' ' or '-' or '\'' or '.' or ',' or '(' or ')') ? null : clean;
+    }
+}

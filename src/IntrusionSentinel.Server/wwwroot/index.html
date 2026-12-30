@@ -99,6 +99,13 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: v
 .toolbar { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
 select, input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font: inherit; }
 #map { min-height: 0; background: #0a1017; }
+/* The places of Azure: a diamond, so that nobody takes it for an attacker of this machine (a round dot). */
+.az { transform: rotate(45deg); border: 2px solid currentColor; background: rgba(10, 16, 23, .75); box-sizing: border-box; }
+.az.wide { border-style: dashed; }
+.az-box { padding: 8px 10px; border-top: 1px solid #22303c; }
+.az-box h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
+.az-note { color: #e0a13a; margin: 0 0 6px; }
+.az-key { display: inline-block; width: 9px; height: 9px; margin-right: 5px; vertical-align: middle; color: #7fd1ff; }
 .city-bg { color: #5b6b7a; font: 10px/1 system-ui, sans-serif; white-space: nowrap; text-shadow: 0 1px 2px #0a1017, 0 0 2px #0a1017; pointer-events: none; }
 .city-atk { font: 600 11px/1 system-ui, sans-serif; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 3px #000; pointer-events: none; }
 .table-wrap { overflow: auto; border-top: 1px solid var(--line); background: var(--panel); }
@@ -217,6 +224,16 @@ body.map-only .view-mappa main { grid-template-rows: 1fr 300px; }
         <thead id="thead"><tr><th data-i18n="thLevel">Livello</th><th data-i18n="thSeverity">Gravità</th><th data-i18n="thAddress">Indirizzo</th><th data-i18n="thCity">Città</th><th data-i18n="thWhy">Cosa è successo</th><th data-i18n="thType">Tipo di attacco</th><th class="num" data-i18n="thAttempts">Tentativi</th><th class="num" data-i18n="thBlocks">Blocchi</th><th data-i18n="thBanned">Bannato</th><th data-i18n="thLast">Ultimo evento</th></tr></thead>
         <tbody id="rows"><tr><td colspan="10" class="muted" data-i18n="waiting">In attesa dei dati…</td></tr></tbody>
       </table>
+      <div class="az-box" id="az-box" hidden>
+        <h3><i class="az az-key"></i><span data-i18n="azTitle">Tentativi sull'applicazione su Azure</span> <span class="muted" id="az-count" style="text-transform:none;letter-spacing:0"></span></h3>
+        <p class="az-note" id="az-note" hidden></p>
+        <p class="muted" id="az-empty" hidden></p>
+        <table id="az-table" hidden>
+          <thead><tr><th data-i18n="thLevel">Livello</th><th data-i18n="azPlace">Luogo</th><th data-i18n="azWhat">Che cosa</th><th data-i18n="azCount">Quante</th><th data-i18n="azLast">Ultima</th><th data-i18n="azWatch">Sorveglianza</th></tr></thead>
+          <tbody id="az-rows"></tbody>
+        </table>
+        <p class="muted" data-i18n="azAbout">Rombo: un tentativo sull'applicazione, non su questa macchina. Bordo tratteggiato: il log nasconde l'indirizzo e il luogo è una città o un paese intero. La posizione di un indirizzo è una stima.</p>
+      </div>
     </div>
   </main>
 </section>
@@ -406,6 +423,16 @@ const PREFIX = {
 // The page's own words. A function takes the values it puts in the sentence.
 const UI = {
   it: {
+    azTitle: "Tentativi sull'applicazione su Azure", azPlace: "Luogo", azWhat: "Che cosa", azCount: "Quante", azLast: "Ultima", azWatch: "Sorveglianza",
+    azAbout: "Rombo: un tentativo sull'applicazione, non su questa macchina. Bordo tratteggiato: il log nasconde l'indirizzo e il luogo è una città o un paese intero. La posizione di un indirizzo è una stima.",
+    azShow: "tentativi su Azure", azNone: (w) => `Nessun tentativo segnalato nel periodo dalle sorveglianze di Azure (${w}).`,
+    azSilent: (w) => `La sorveglianza di Azure «${w}» non risponde: i suoi luoghi non sono mostrati. Una mappa vuota qui non vuol dire che nessuno ci prova.`,
+    azBlind: (w, s) => `Sorveglianza «${w}»: queste fonti non sono sorvegliate: ${s}.`,
+    azLeftOut: (n) => `Altri ${n} luoghi non sono mostrati: i più gravi e recenti prima.`,
+    azWideCity: "il log nasconde l'indirizzo: il luogo è una città, non un indirizzo", azWideCountry: "il log nasconde l'indirizzo: il punto è al centro del paese",
+    azNoSpot: "posizione sconosciuta", azHidden: "indirizzo nascosto dal log", azPrecise: "indirizzo", azFirst: "dal",
+    azRule: { "refused-sql-logins": "accessi al database respinti", "exploring-requests": "richieste rifiutate dalle funzioni protette", "request-sql-injection": "SQL injection tentata nelle richieste" },
+    azCountOf: { "refused-sql-logins": (n) => `${n} tentativi sul server, da tutti gli indirizzi`, "exploring-requests": (n) => `${n} richieste rifiutate`, "request-sql-injection": (n) => `${n} richieste` },
     simulated: "dati simulati", sAttempts: "tentativi", sAddresses: "indirizzi", sBanned: "bannati ora",
     sWaf: "attacchi web visti dal WAF", sHost: "azioni dentro il server", sBlocks: "blocchi firewall",
     egress: "Siti e indirizzi bloccati in uscita", egressNone: "Nessun sito o indirizzo malevolo raggiunto dai dispositivi nelle ultime 24 ore.",
@@ -570,6 +597,16 @@ const UI = {
     stepCmd: "Da lanciare sul server via SSH (la pagina non lo esegue):",
   },
   en: {
+    azTitle: "Attempts on the application on Azure", azPlace: "Place", azWhat: "What", azCount: "How many", azLast: "Last", azWatch: "Watch",
+    azAbout: "Diamond: an attempt on the application, not on this machine. Dashed border: the log hides the address and the place is a whole city or country. The position of an address is an estimate.",
+    azShow: "attempts on Azure", azNone: (w) => `No attempt reported in the period by the watches of Azure (${w}).`,
+    azSilent: (w) => `The watch of Azure "${w}" does not answer: its places are not shown. An empty map here does not mean that nobody is trying.`,
+    azBlind: (w, s) => `Watch "${w}": these sources are not being watched: ${s}.`,
+    azLeftOut: (n) => `${n} more places are not shown: the highest levels and the most recent first.`,
+    azWideCity: "the log hides the address: the place is a city, not an address", azWideCountry: "the log hides the address: the mark is in the middle of the country",
+    azNoSpot: "position unknown", azHidden: "address hidden by the log", azPrecise: "address", azFirst: "since",
+    azRule: { "refused-sql-logins": "database logins refused", "exploring-requests": "requests refused by protected functions", "request-sql-injection": "SQL injection tried in the requests" },
+    azCountOf: { "refused-sql-logins": (n) => `${n} attempts on the server, from all the addresses`, "exploring-requests": (n) => `${n} requests refused`, "request-sql-injection": (n) => `${n} requests` },
     simulated: "simulated data", sAttempts: "attempts", sAddresses: "addresses", sBanned: "banned now",
     sWaf: "web attacks seen by the WAF", sHost: "actions inside the host", sBlocks: "firewall blocks",
     egress: "Sites and addresses blocked on the way out", egressNone: "No malicious site or address reached by devices in the last 24 hours.",
@@ -804,7 +841,27 @@ const map = L.map("map", { worldCopyJump: true, minZoom: 2, maxZoom: 7 }).setVie
 map.attributionControl.setPrefix("");
 // Offline basemap: country outlines bundled with the package (vendor/world.geo.json). No external tiles, so the map
 // works on a server with no internet or blocked egress, and does not depend on OpenStreetMap's tile policy.
+// For a place of Azure that is a country and a city: the middle of each country (of its largest outline), and the cities below.
+const countryAt = new Map(), cityAt = new Map();
+const COUNTRY_ALIAS = { "united states": "united states of america", "usa": "united states of america", "russian federation": "russia", "korea": "south korea",
+  "republic of korea": "south korea", "czechia": "czech republic", "türkiye": "turkey", "viet nam": "vietnam", "uk": "united kingdom" };
+function middleOf(geometry) {
+  const rings = geometry.type === "Polygon" ? [geometry.coordinates[0]] : geometry.coordinates.map(p => p[0]);
+  let best = null, bestArea = -1;
+  for (const ring of rings) {
+    let w = 180, e = -180, s = 90, n = -90;
+    for (const [lon, lat] of ring) { w = Math.min(w, lon); e = Math.max(e, lon); s = Math.min(s, lat); n = Math.max(n, lat); }
+    const area = (e - w) * (n - s);
+    if (area > bestArea) { bestArea = area; best = [(s + n) / 2, (w + e) / 2]; }
+  }
+  return best;
+}
 fetch("vendor/world.geo.json").then(r => r.json()).then(geo => {
+  for (const f of geo.features || []) {
+    const at = f.geometry && f.properties?.name ? middleOf(f.geometry) : null;
+    if (at) countryAt.set(String(f.properties.name).toLowerCase(), at);
+  }
+  if (last.azure) drawAzure(last.azure);
   L.geoJSON(geo, { interactive: false, renderer: L.canvas(),
     style: { fillColor: "#1a232d", fillOpacity: 1, color: "#2e3c49", weight: 0.6 },
     attribution: "Confini e città © Natural Earth" }).addTo(map);
@@ -812,11 +869,87 @@ fetch("vendor/world.geo.json").then(r => r.json()).then(geo => {
 // Major world cities as faint labels (bundled, offline): the map has names even where there are no attacks.
 const cityLabels = L.layerGroup().addTo(map);
 fetch("vendor/world.cities.json").then(r => r.json()).then(cities => {
+  for (const [name, lat, lon] of cities) cityAt.set(String(name).toLowerCase(), [lat, lon]);
+  if (last.azure) drawAzure(last.azure);
   for (const [name, lat, lon] of cities)
     L.marker([lat, lon], { interactive: false, keyboard: false,
       icon: L.divIcon({ className: "", iconSize: [0, 0], html: `<div class="city-bg">· ${name}</div>` }) }).addTo(cityLabels);
 }).catch(() => {});
 const layer = L.layerGroup().addTo(map);
+// The second layer: where the application on Azure is tried from (GET /api/azure-places). A layer of its own, with a switch.
+const azLayer = L.layerGroup().addTo(map);
+let showAzure = true;
+try { showAzure = localStorage.getItem("xrc-show-azure") !== "0"; } catch { }
+const azCtl = L.control({ position: "topright" });
+azCtl.onAdd = () => {
+  const d = L.DomUtil.create("div", "map-ctl");
+  L.DomEvent.disableClickPropagation(d);
+  d.innerHTML = `<label><input type="checkbox" id="show-azure"> <i class="az az-key"></i><span id="show-azure-label"></span></label>`;
+  d.hidden = true; d.id = "az-ctl";
+  return d;
+};
+azCtl.addTo(map);
+$("show-azure").checked = showAzure;
+$("show-azure").addEventListener("change", (e) => {
+  showAzure = e.target.checked;
+  try { localStorage.setItem("xrc-show-azure", showAzure ? "1" : "0"); } catch { }
+  if (last.azure) drawAzure(last.azure);
+});
+const AZ_COLOR = { Critical: "#ff5d5d", High: "#ff9f43", Medium: "#f4d35e", Low: "#7fd1ff" };
+// Where a place of Azure goes on the map, and how that was found: its address, its city, the middle of its country, or nowhere.
+function azSpot(p) {
+  if (p.kind === "precise") return p.lat != null && p.lon != null ? { at: [p.lat, p.lon], how: "address" } : null;
+  const city = cityAt.get(String(p.city || "").toLowerCase());
+  if (city) return { at: city, how: "city" };
+  const country = String(p.country || "").toLowerCase();
+  const at = countryAt.get(COUNTRY_ALIAS[country] || country) || cityAt.get(country);
+  return at ? { at, how: "country" } : null;
+}
+const azName = (p) => p.kind === "precise" ? p.address : [p.city, p.country].filter(Boolean).join(", ") || "?";
+const azWhen = (d) => new Date(d).toLocaleString(LOCALE(), { dateStyle: "short", timeStyle: "short" });
+const azHow = (p, spot) => p.kind === "precise" ? t("azPrecise") : !spot ? t("azHidden") : spot.how === "city" ? t("azWideCity") : t("azWideCountry");
+function drawAzure(view) {
+  azLayer.clearLayers();
+  const watches = view.watches || [], places = view.places || [];
+  $("az-ctl").hidden = $("az-box").hidden = watches.length === 0;
+  if (watches.length === 0) return;
+  $("show-azure-label").textContent = t("azShow");
+  const notes = [];
+  for (const w of watches) {
+    if (!w.answered) notes.push(t("azSilent", w.name));
+    else if ((w.notWatched || []).length) notes.push(t("azBlind", w.name, w.notWatched.join(", ")));
+  }
+  if (view.leftOut > 0) notes.push(t("azLeftOut", view.leftOut));
+  $("az-note").hidden = notes.length === 0;
+  $("az-note").textContent = notes.join(" ");
+  $("az-count").textContent = places.length ? `(${places.length})` : "";
+  $("az-empty").hidden = places.length > 0;
+  $("az-empty").textContent = t("azNone", watches.map(w => w.name).join(", "));
+  $("az-table").hidden = places.length === 0;
+  const taken = new Map(), rows = [];
+  for (const p of places) {
+    const spot = azSpot(p), color = AZ_COLOR[p.severity] || AZ_COLOR.Low, rule = t("azRule")[p.rule] || p.rule;
+    const count = (t("azCountOf")[p.rule] || ((n) => String(n)))(p.count);
+    rows.push(`<tr><td>${esc(sev(p.severity))}</td><td><b>${esc(azName(p))}</b><br><span class="muted">${esc(spot ? azHow(p, spot) : p.kind === "precise" ? t("azNoSpot") : t("azHidden") + " · " + t("azNoSpot"))}</span></td>` +
+      `<td>${esc(rule)}</td><td>${esc(count)}</td><td>${esc(azWhen(p.last))}</td><td>${esc(p.watch)}</td></tr>`);
+    if (!spot || !showAzure) continue;
+    // Several places on one point (the middle of a country) are set a little apart, so that each can be clicked.
+    const k = spot.at.join(","), n = taken.get(k) || 0;
+    taken.set(k, n + 1);
+    const at = n === 0 ? spot.at : [spot.at[0] + 0.9 * Math.ceil(n / 6) * Math.sin(n * 1.047), spot.at[1] + 0.9 * Math.ceil(n / 6) * Math.cos(n * 1.047)];
+    const size = Math.min(22, 11 + Math.log2(1 + p.count) * 1.6);
+    const icon = L.divIcon({ className: "", iconSize: [size, size], html: `<div class="az${p.kind === "wide" ? " wide" : ""}" style="width:${size}px;height:${size}px;color:${color}"></div>` });
+    L.marker(at, { icon, zIndexOffset: 500 }).addTo(azLayer).bindPopup(
+      `<b>${esc(azName(p))}</b> · ${esc(sev(p.severity))}<br>${esc(rule)}<br>${esc(count)}<br>${esc(t("azFirst"))} ${esc(azWhen(p.first))} · ${esc(azWhen(p.last))}<br>` +
+      `<span class="muted">${esc(azHow(p, spot))} · ${esc(t("azWatch"))}: ${esc(p.watch)}</span>`);
+  }
+  $("az-rows").innerHTML = rows.join("");
+}
+async function refreshAzure() {
+  try { last.azure = await api(`azure-places?hours=${encodeURIComponent($("hours").value)}`); drawAzure(last.azure); }
+  // A server without this route (an older one), or a page opened on a collector: nothing of Azure is shown.
+  catch { }
+}
 // Top right of the map: the noise toggle and the noise in one line. Public tab, protected tabs and wall mode alike.
 const levelCtl = L.control({ position: "topright" });
 levelCtl.onAdd = () => {
@@ -1469,6 +1602,7 @@ const last = {};
 function applyLang() {
   document.documentElement.lang = lang;
   document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+  if (last.azure) drawAzure(last.azure);
   document.querySelectorAll("[data-i18n-placeholder]").forEach(el => el.placeholder = t(el.dataset.i18nPlaceholder));
   document.querySelectorAll("#langtog button").forEach(b => b.classList.toggle("on", b.dataset.lang === lang));
 }
@@ -1507,6 +1641,9 @@ window.addEventListener("hashchange", () => setView(location.hash.slice(1)));
 setView(document.body.classList.contains("map-only") ? "mappa" : (location.hash.slice(1) || "mappa"));
 
 $("hours").addEventListener("change", refresh);
+$("hours").addEventListener("change", refreshAzure);
+refreshAzure();
+setInterval(refreshAzure, 30000);
 refresh();
 refreshSite();
 setInterval(refresh, 5000);

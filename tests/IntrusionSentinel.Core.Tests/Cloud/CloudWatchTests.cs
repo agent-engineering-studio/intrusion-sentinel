@@ -56,6 +56,20 @@ public sealed class CloudWatchTests : IDisposable
     }
 
     [Fact]
+    public async Task Each_round_writes_for_the_page_the_places_and_nothing_else()
+    {
+        _logs.Hosts = CloudRulesTests.HostAnswer(("models.attacker.example", "https"));
+        await Round(Watch());
+
+        var text = File.ReadAllText(Path.Combine(_dir.FullName, CloudPlaces.FileName));
+        var file = System.Text.Json.JsonSerializer.Deserialize<CloudPlacesFile>(text, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        Assert.Equal(("shop", _clock.Now), (file.Name, file.WrittenAt));
+        // A host the application calls is not where an attempt came from, and its name is not for the page.
+        Assert.Empty(file.Places);
+        Assert.DoesNotContain("attacker", text);
+    }
+
+    [Fact]
     public async Task A_message_that_failed_is_tried_again()
     {
         _logs.Hosts = CloudRulesTests.HostAnswer(("models.attacker.example", "https"));

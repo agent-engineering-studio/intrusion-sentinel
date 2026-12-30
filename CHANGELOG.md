@@ -6,6 +6,15 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **The attempts on the application on Azure, on the page's map** ([specification 009](specs/009-azure-places/spec.md)).
+  A second layer, with a look of its own: one mark for each address of the refused database logins, at the position Azure
+  gives for it; one for each place of the requests, on its city or in the middle of its country when the log hides the
+  address. Under the map, the same places as a list. The page says when a watch does not answer or cannot read a source.
+  Nothing that who tried chose is shown. Each watch writes `places.json` next to its state; `GET /api/azure-places`
+  reads them; `xrc-check` says whether the page reads each watch. The page was checked for its script and its placing of
+  a place, not yet seen in a browser with real places.
+
 ## [0.14.0] - 2026-12-30
 
 ### Added
