@@ -261,6 +261,15 @@ public sealed class CloudWatchTests : IDisposable
     public void The_rules_that_do_not_run_are_listed()
     {
         Assert.Equal([CloudRules.UnapprovedDatabase, CloudRules.ConfigurationBurst], Options().RulesOff);
+        // The rules of the attempts stop with their source, or by name.
+        Assert.Contains(CloudRules.ExploringRequests, Options(CloudSources.Defender).RulesOff);
+        Assert.Contains(CloudRules.RefusedSqlLogins, Options(CloudSources.AppInsights).RulesOff);
+        var byName = Options();
+        byName.DisabledRules.Add(CloudRules.RequestSqlInjection);
+        Assert.Contains(CloudRules.RequestSqlInjection, byName.RulesOff);
+        Assert.DoesNotContain(CloudQueries.Injection, CloudQueries.For(CloudSources.AppInsights, byName.Policy, 60, DateTimeOffset.UtcNow).Select(q => q.Id));
+        byName.DisabledRules.Add(CloudRules.UnapprovedHost);
+        Assert.Contains("Azure:DisabledRules", Assert.Throws<InvalidOperationException>(() => byName.Validate()).Message);
         Assert.Contains(CloudRules.UnapprovedHost, Options(CloudSources.Defender).RulesOff);
     }
 

@@ -33,13 +33,13 @@ public sealed class KqlEngineTests : IDisposable
     public async Task A_hijacked_endpoint_an_internal_address_and_a_call_in_clear_are_found_and_normal_traffic_is_not()
     {
         await Fill("AppDependencies",
-            Http("https://model.openai.azure.com/chat"),
-            Http("https://models.attacker.example/v1/chat", ("ItemCount", 2)),
-            Http("https://models.attacker.example/v1/chat", ("Success", false)),
-            Http("http://model.openai.azure.com/chat"),
+            Http("https://model.openai.azure.com/ask"),
+            Http("https://models.attacker.example/v1/ask", ("ItemCount", 2)),
+            Http("https://models.attacker.example/v1/ask", ("Success", false)),
+            Http("http://model.openai.azure.com/ask"),
             Http("http://169.254.169.254/metadata"),
             // No address in Data: the host is in Target, with what the SDK adds after it.
-            Row(("Name", "POST /chat"), ("Data", "POST /chat"), ("DependencyType", "HTTP"), ("Target", "Second.Attacker.example:8443 | cid"), ("ItemCount", 1), ("Success", true)),
+            Row(("Name", "POST /ask"), ("Data", "POST /ask"), ("DependencyType", "HTTP"), ("Target", "Second.Attacker.example:8443 | cid"), ("ItemCount", 1), ("Success", true)),
             Row(("Data", "SELECT 1"), ("DependencyType", "SQL"), ("Target", "tcp:db.database.windows.net,1433 | main"), ("ItemCount", 1), ("Success", true)));
 
         var found = await Signals(CloudSources.AppInsights);
@@ -202,6 +202,91 @@ public sealed class KqlEngineTests : IDisposable
         string[] values = ["a\"]) | take 1 //", "b\\", "c'\n| take 1"];
         var row = Assert.Single((await Query($"let v = {CloudQueries.Literal(values)}; print a = tostring(v[0]), b = tostring(v[1]), c = tostring(v[2]), n = array_length(v)")).Rows);
         Assert.Equal((values[0], values[1], values[2], 3L), (row.Text("a"), row.Text("b"), row.Text("c"), row.Number("n")));
+    }
+
+    [KqlEngineFact]
+    public async Task Logins_refused_by_the_dozen_are_one_signal_for_the_server_and_say_when_one_of_the_addresses_also_got_in()
+    {
+        IReadOnlyDictionary<string, object> Login(string server, string ip, string action) => Row(("Category", "SQLSecurityAuditEvents"), ("action_name_s", action),
+            ("server_principal_name_s", "admin"), ("client_ip_s", ip), ("application_name_s", "pymssql"), ("LogicalServerName_s", server));
+        const string failed = "DATABASE AUTHENTICATION FAILED";
+        await Fill("AzureDiagnostics",
+        [
+            .. Enumerable.Range(0, 12).Select(i => Login("db", $"203.0.113.{9 + i % 3}", failed)),
+            // One of the three addresses also has something that succeeded.
+            Login("db", "203.0.113.9", "BATCH COMPLETED"),
+            // A person who mistypes a password three times, on another server.
+            .. Enumerable.Range(0, 3).Select(_ => Login("other", "198.51.100.10", failed)),
+            Row(("Category", "Errors"), ("action_name_s", failed), ("LogicalServerName_s", "db"), ("client_ip_s", "203.0.113.50")),
+        ]);
+
+        // The everyday window, which counts what arrived in it.
+        var refused = Assert.Single(await Signals(CloudSources.SqlAudit, window: 60, now: DateTimeOffset.UtcNow.AddDays(2)), s => s.Rule == CloudRules.RefusedSqlLogins);
+        Assert.Equal("203.0.113.9", refused.Details["enteredFrom"]);
+        Assert.Equal(("Critical", "db", 12L, "3", "1", "admin", "pymssql"),
+            (refused.Severity, refused.Subject, refused.Count, refused.Details["addresses"], refused.Details["entered"], refused.Details["logins"], refused.Details["programs"]));
+        Assert.Contains("203.0.113.10", refused.Details["from"]);
+        // After a stop the count is by clock hour, and the same dozen is still found.
+        Assert.Single(await Signals(CloudSources.SqlAudit, window: 2880, now: DateTimeOffset.UtcNow.AddDays(2)), s => s.Rule == CloudRules.RefusedSqlLogins);
+    }
+
+    private static Dictionary<string, object> Request(string ip, string url, string name, string code, double ms = 40, string country = "", string city = "") =>
+        Row(("ClientIP", ip), ("ClientCountryOrRegion", country), ("ClientCity", city), ("Url", url), ("Name", name), ("ResultCode", code), ("DurationMs", ms), ("ItemCount", 1),
+            ("Success", code.StartsWith('2')));
+
+    [KqlEngineFact]
+    public async Task A_place_refused_on_many_addresses_is_found_with_what_it_obtained_and_a_repeated_call_or_a_scanner_is_not()
+    {
+        Dictionary<string, object> Hidden(string url, string name, string code) => Request("0.0.0.0", url, name, code, country: "Exampleland", city: "Example City");
+        await Fill("AppRequests",
+        [
+            // 21 refused, on six pairs of identifiers; two answered by the same function; one by a public page.
+            .. Enumerable.Range(0, 21).Select(i => Hidden($"https://app.example/api/orders/shop-{i % 6}/order-{i % 6}", "Orders", i % 2 == 0 ? "403" : "401")),
+            Hidden("https://app.example/api/orders/shop-9/order-9", "Orders", "200"),
+            Hidden("https://app.example/api/orders/shop-9/order-9", "Orders", "200"),
+            Hidden("https://app.example/", "Home", "200"),
+            // A client with an expired session: many refusals, one address of the application.
+            .. Enumerable.Range(0, 25).Select(_ => Request("198.51.100.7", "https://app.example/api/me", "Me", "401")),
+            // A scanner: pages that do not exist.
+            .. Enumerable.Range(0, 30).Select(i => Request("198.51.100.8", $"https://app.example/wp-{i}.php", "GET /{*path}", "404")),
+            // The office, which tests: named as known below.
+            .. Enumerable.Range(0, 30).Select(i => Request("192.0.2.20", $"https://app.example/api/orders/s-{i}/o-{i}", "Orders", "403")),
+        ]);
+        var policy = CloudRulesTests.Policy with { KnownPlaces = ["192.0.2.20"] };
+
+        var place = Assert.Single(await Signals(CloudSources.AppInsights, window: 60, policy: policy), s => s.Rule == CloudRules.ExploringRequests);
+        // After a stop, by clock hour: the same place is still found.
+        Assert.Single(await Signals(CloudSources.AppInsights, policy: policy), s => s.Rule == CloudRules.ExploringRequests);
+        Assert.Equal(("High", "Exampleland / Example City", 21L, "6", "2", "Orders"),
+            (place.Severity, place.Subject, place.Count, place.Details["paths"], place.Details["answered"], place.Details["functions"]));
+        Assert.StartsWith("hidden by the log", place.Details["address"]);
+        // A city named as known is everyone in that city: with something answered, the place is still reported.
+        var city = CloudRulesTests.Policy with { KnownPlaces = ["192.0.2.20", "exampleland / example city"] };
+        Assert.Equal("Exampleland / Example City", Assert.Single(await Signals(CloudSources.AppInsights, policy: city), s => s.Rule == CloudRules.ExploringRequests).Subject);
+        // Without the list the office is reported too, by its address, with nothing answered.
+        var office = (await Signals(CloudSources.AppInsights)).Single(s => s.Rule == CloudRules.ExploringRequests && s.Subject == "192.0.2.20");
+        Assert.Equal(("Medium", false), (office.Severity, office.Details.ContainsKey("address")));
+    }
+
+    [KqlEngineFact]
+    public async Task Injection_in_the_address_of_a_request_is_found_decoded_and_a_word_of_sql_alone_is_not()
+    {
+        await Fill("AppRequests",
+            Request("198.51.100.7", "https://app.example/api/shop/x%27%20OR%20%271%27%3D%271/ask", "Ask", "200"),
+            Request("198.51.100.7", "https://app.example/api/shop/1%3BWAITFOR+DELAY+%270%3A0%3A9%27--/greet", "Greet", "500", ms: 9500),
+            Request("198.51.100.7", "https://app.example/api/plans/select%20a%20plan%20and%20continue", "Plans", "200"),
+            Request("203.0.113.30", "https://app.example/api/search?q=rock+and+roll", "Search", "200"));
+
+        var tried = Assert.Single(await Signals(CloudSources.AppInsights, window: 60), s => s.Rule == CloudRules.RequestSqlInjection);
+        Assert.Equal("1", tried.Details["errors"]);
+        Assert.Equal(("High", "198.51.100.7", 2L, "1", "1"), (tried.Severity, tried.Subject, tried.Count, tried.Details["answered"], tried.Details["slow"]));
+        Assert.Contains("Ask", tried.Details["functions"]);
+        Assert.Contains("Greet", tried.Details["functions"]);
+        Assert.NotEmpty(tried.Details["sample"]);
+
+        // One request that nobody answered, from a place: anybody can send it, and it is not a signal by itself.
+        await Fill("AppRequests", Request("203.0.113.40", "/api/shop/1%27%20or%20%271/ask", "Ask", "404"));
+        Assert.DoesNotContain(await Signals(CloudSources.AppInsights), s => s.Rule == CloudRules.RequestSqlInjection);
     }
 
     // The two mistakes the first version of the queries had: the parser is a fair judge of what the engine accepts.

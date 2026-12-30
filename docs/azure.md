@@ -88,9 +88,40 @@ The rest of this page is the same setup **by hand**, step by step, for who wants
 | Someone signs in to the database with a new combination of account, address and program | High | SQL auditing |
 | SQL injection reaches the application through the web firewall | Critical | WAF on Application Gateway |
 | The web firewall blocks many SQL injection attempts | Medium | WAF on Application Gateway |
+| Logins to a database server are refused more than 10 times in an hour | High; Critical when one of those addresses also got in | SQL auditing |
+| From one place, more than 20 requests are refused by protected functions (401, 403), on at least 5 different addresses of the application | Medium; High when the same functions answered that place. Where the address is hidden, High only when the refusals are more than the answers | Application Insights |
+| Requests carry a form of SQL injection in their address: three from one place, or one that was answered, got a server error, or was made to wait | Low; Medium when answered or with a server error; High when a form that makes the database wait took more than 5 seconds | Application Insights |
 | A log can no longer be read, stops arriving, or is too big to read completely | High | nothing more |
 
+The last three before that line report **attempts**: what somebody tried, not what they obtained. They are the early
+warning, and on some applications they are everyday noise. Each can be switched off by name (`Azure:DisabledRules`), and
+a place that is yours, such as the office that tests, can be named (`Azure:KnownPlaces`). Name it by its address. A
+country and a city are everyone there, an attacker too: such a place is still reported when something answered it.
+
+**Not yet read from a real workspace.** These three rules are tested on Microsoft's query engine with rows written by
+hand in the documented columns. Until a person has run them on real logs, a rule that reports nothing proves little: in
+particular, it is not verified that a login stopped by the database server's firewall is written in the audit as failed.
+
+**The place of a request.** Application Insights usually hides the address of who calls. Then the place is the country
+and the city it writes instead: two attackers in one city are one place, and the message says that the address is hidden.
+The address is in the log of the gateway or of the web server, if you send it to a workspace.
+
+Where the address is hidden, expect this rule to speak about your own users: when a session expires, an application
+asks several protected functions at once, and a city of users can pass the threshold. That message has the level Medium
+and says that the place is a city. Raise `Azure:RefusedRequests`, or switch the rule off, if it is noise for you.
+
+A place is what the log says, not proof. Some servers take the address from a header that the caller writes: who knows
+it can look like another place at each request and stay under the threshold. It is not verified which address
+Application Insights records behind your gateway.
+
+Every signal sends a message, the Low ones too: a scanner that tries three addresses with `'--` makes one line.
+
 **What it does not see:**
+
+- requests for pages that do not exist (404): scanners make thousands, and they reach nothing;
+- who is behind a place, when the log hides the address;
+- an injection that is not in the address of the request: in its body, in a header, in a cookie;
+- an exploration that changes only what follows the `?` of an address: the different addresses are counted by their path;
 
 - a change made directly in the database, until the application calls the new address;
 - calls that the application does not record, or that [sampling](#1-send-the-logs-to-one-workspace) leaves out;

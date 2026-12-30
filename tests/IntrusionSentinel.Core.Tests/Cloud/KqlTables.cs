@@ -60,6 +60,7 @@ internal static class KqlTables
         DateTimeOffset at => $"datetime({at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)})",
         bool b => b ? "true" : "false",
         int n => n.ToString(CultureInfo.InvariantCulture),
+        double d => $"real({d.ToString(CultureInfo.InvariantCulture)})",
         _ => JsonSerializer.Serialize((string)value),
     };
 }

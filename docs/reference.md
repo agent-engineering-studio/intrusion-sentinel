@@ -2115,6 +2115,11 @@ How to connect it: [Connect Azure](azure.md); a template for its machine: [A mac
 | `Azure:DefenderSeverities` | `High` | The Defender alerts to report: `High`, `Medium`, `Low`, `Informational` |
 | `Azure:WafBlockedRequests` | 20 | Blocked SQL injection requests from one address in a reading before a signal; one that passes is always a signal |
 | `Azure:SqlKnownUntil` | yesterday | The last moment you trust: database logins seen in the 30 days before it are known. It counts for 30 days |
+| `Azure:SqlRefusedLogins` | 10 | Logins refused by one database server in an hour before a signal (`refused-sql-logins`). Refused: failed. Whether a login stopped by the server's firewall is written in the audit is not verified |
+| `Azure:RefusedRequests` | 20 | Requests refused (401, 403) to one place in an hour before a signal (`exploring-requests`) |
+| `Azure:RefusedPaths` | 5 | On at least this many different addresses of the application: one address repeated is a client whose session expired |
+| `Azure:KnownPlaces` | — | Places that are yours: an address, or `country / city` exactly as a signal wrote it. Their refused requests are not reported as exploring. A country and a city are everyone there: such a place is still reported when something answered it |
+| `Azure:DisabledRules` | — | Rules switched off by name: `refused-sql-logins`, `exploring-requests`, `request-sql-injection`. Any other name stops the start: the other rules stop with their source or their list |
 | `Azure:IntervalSeconds` | 60 | How often the logs are read (30 to 3600); the SQL audit every 5 minutes |
 | `Azure:SilentMinutes` | 120 | Without new data for this long, `app-insights` and `sql-audit` are reported as silent (at least 30) |
 | `Azure:StatePath` | `cloud-state.json` in the service's state folder | The signals of the last 30 days and what was already said |

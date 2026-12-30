@@ -24,4 +24,22 @@ public sealed record CloudPolicy(
     int ChangesPerHour,
     IReadOnlyList<string> DefenderSeverities,
     int WafBlockedRequests,
-    DateTimeOffset? SqlKnownUntil);
+    DateTimeOffset? SqlKnownUntil)
+{
+    /// <summary>Refused logins to one database server in an hour, above which it is a signal.</summary>
+    public int SqlRefusedLogins { get; init; } = 10;
+
+    /// <summary>Requests refused to one place in an hour, above which it is a signal, when they were on at least
+    /// <see cref="RefusedPaths"/> different addresses of the application: one address repeated is a client with an expired session.</summary>
+    public int RefusedRequests { get; init; } = 20;
+
+    public int RefusedPaths { get; init; } = 5;
+
+    /// <summary>Places a person named as their own, in lower case: an address, or "country / city" as the log writes them.</summary>
+    public IReadOnlyList<string> KnownPlaces { get; init; } = [];
+
+    /// <summary>Rules a person switched off, of those that can be (<see cref="CloudRules.CanBeSwitchedOff"/>).</summary>
+    public IReadOnlyList<string> SwitchedOff { get; init; } = [];
+
+    public bool Runs(string rule) => !SwitchedOff.Contains(rule, StringComparer.Ordinal);
+}
