@@ -95,19 +95,21 @@ show_key() {
     || printf '\n%s It is shown only now: store it in your password manager.\n    %s\n' "$1" "$2" >&2
   ask "Press Enter when it is stored" >/dev/null
 }
-# pick <title> <file of tab-separated lines>: shows them numbered, returns the chosen line.
+# pick <title> <file of tab-separated lines> [function]: shows them numbered, returns the chosen line. The function,
+# when given, writes what a person reads for one line: names, never ids and paths.
 pick() {
-  local title="$1" file="$2" n count choice line
+  local title="$1" file="$2" shown="${3:-}" n count choice line
   count="$(wc -l < "$file" | tr -d ' ')"
   [[ "$count" -gt 0 ]] || return 1
   if [[ "$count" -eq 1 ]]; then cat "$file"; return 0; fi
   say "$title" >&2
   n=0
-  while IFS= read -r line; do n=$((n + 1)); printf '  %2d. %s\n' "$n" "$(printf '%s' "$line" | tr '\t' ' ')" >&2; done < "$file"
-  while :; do
+  while IFS= read -r line; do n=$((n + 1)); printf '  %2d. %s\n' "$n" "$(if [[ -n "$shown" ]]; then "$shown" "$line"; else printf '%s' "$line" | tr '\t' ' '; fi)" >&2; done < "$file"
+  for n in 1 2 3 4 5; do
     choice="$(ask "Which one (1-$count)")"
-    if [[ "$choice" =~ ^[0-9]+$ && "$choice" -ge 1 && "$choice" -le "$count" ]]; then sed -n "${choice}p" "$file"; return 0; fi
+    if [[ "$choice" =~ ^[1-9][0-9]{0,3}$ && "$choice" -le "$count" ]]; then sed -n "${choice}p" "$file"; return 0; fi
   done
+  stop "no choice was made" "five answers were not a number of the list" "start this again"
 }
 sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
 lower()  { tr '[:upper:]' '[:lower:]'; }
@@ -195,7 +197,7 @@ command -v openssl >/dev/null 2>&1 || stop "openssl is not installed" "the keys 
 [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || stop "that is not a repository" "--repo (or SENTINEL_REPO) must be owner/name" "start it again with the right one, or without it"
 
 step "Your sign-in"
-az account show --query "[user.name, tenantId]" -o tsv > "$WORK/me" 2>/dev/null \
+az account show --query "[[user.name, tenantId]]" -o tsv > "$WORK/me" 2>/dev/null \
   || stop "you are not signed in to Azure" "az account show gives no account" "run: az login   and start this again"
 ME="$(cut -f1 "$WORK/me")"; TENANT="$(cut -f2 "$WORK/me")"
 [[ "$TENANT" =~ $GUID_RE ]] || stop "Azure's answer about your sign-in was not understood" "no organisation id came back" "run: az login   and start this again"
@@ -204,6 +206,41 @@ cut -f1 "$WORK/subs" > "$WORK/sub-ids"
 [[ -s "$WORK/subs" ]] || stop "no subscription is visible" "your sign-in sees none in this organisation" "ask for access, or sign in to the right organisation with: az login --tenant <name>"
 say "Signed in as $ME. Subscriptions you can read in this organisation: $(wc -l < "$WORK/subs" | tr -d ' ')"
 sub_name() { awk -F'\t' -v id="$1" '$1 == id { print $2 }' "$WORK/subs"; }
+# pick_many <title> <file> [function]: as pick, for one or more lines: "2" or "1,3". Each line once, in the list's order.
+pick_many() {
+  local title="$1" file="$2" shown="${3:-}" n count choice line t ok
+  count="$(wc -l < "$file" | tr -d ' ')"
+  [[ "$count" -gt 0 ]] || return 1
+  if [[ "$count" -eq 1 ]]; then cat "$file"; return 0; fi
+  say "$title" >&2
+  n=0
+  while IFS= read -r line; do n=$((n + 1)); printf '  %2d. %s\n' "$n" "$(if [[ -n "$shown" ]]; then "$shown" "$line"; else printf '%s' "$line" | tr '\t' ' '; fi)" >&2; done < "$file"
+  for n in 1 2 3 4 5; do
+    choice="$(ask "Which ones (one number, or several separated by commas, such as 2,5)")"
+    ok=1; : > "$WORK/picked"
+    [[ "$choice" =~ ^[1-9][0-9]{0,3}(\ *,\ *[1-9][0-9]{0,3})*$ ]] || ok=0
+    if [[ $ok -eq 1 ]]; then
+      for t in $(printf '%s' "$choice" | tr ',' ' '); do
+        if [[ "$t" -le "$count" ]]; then printf '%s\n' "$t" >> "$WORK/picked"; else ok=0; fi
+      done
+    fi
+    if [[ $ok -eq 1 ]]; then
+      sort -nu "$WORK/picked" | while IFS= read -r t; do sed -n "${t}p" "$file"; done
+      return 0
+    fi
+  done
+  stop "no choice was made" "five answers were not numbers of the list" "start this again"
+}
+
+# What a person reads in a list: the name of a subscription; a workspace with its group and its subscription.
+show_sub() { printf '%s' "$1" | cut -f2; }
+show_machine() {
+  if [[ "$(printf '%s' "$1" | cut -f3)" == new ]]; then printf 'a new machine'; return; fi
+  printf '%s   (group %s, subscription %s)' "$(printf '%s' "$1" | cut -f1)" "$(printf '%s' "$1" | cut -f2)" "$(sub_name "$(printf '%s' "$1" | cut -f3)")"
+}
+show_workspace() {
+  printf '%s   (group %s, subscription %s)' "$(printf '%s' "$1" | cut -f1)" "$(printf '%s' "$1" | cut -f2)" "$(sub_name "$(printf '%s' "$1" | cut -f3)")"
+}
 
 # ---------------------------------------------------------------------------------- 2. what to watch: a decision
 
@@ -212,22 +249,39 @@ graph "resources | where type =~ 'microsoft.operationalinsights/workspaces' | pr
       "data[].[name, resourceGroup, subscriptionId, cid, id]" > "$WORK/workspaces"
 [[ -s "$WORK/workspaces" ]] || stop "no Log Analytics workspace was found" "the logs of the application must be in one (docs/azure.md, step 1)" "send the application's logs to a workspace, then start this again"
 say "Workspaces that hold logs: $(wc -l < "$WORK/workspaces" | tr -d ' ')"
-WS_LINE="$(pick "In which workspace are the logs of the application?" "$WORK/workspaces")"
-WS_NAME="$(printf '%s' "$WS_LINE" | cut -f1)"; WS_ID="$(printf '%s' "$WS_LINE" | cut -f4)"; WS_SCOPE="$(printf '%s' "$WS_LINE" | cut -f5)"
-[[ "$WS_ID" =~ $GUID_RE && "$WS_SCOPE" =~ ^/subscriptions/[0-9a-fA-F-]{36}/resource[Gg]roups/[A-Za-z0-9._()-]+/providers/[A-Za-z.]+/workspaces/[A-Za-z0-9-]+$ ]] \
-  || stop "Azure's answer about the workspace was not understood" "its id is not what a workspace's id looks like" "start this again; if it repeats, report it"
-say "Watching the workspace $WS_NAME ($(sub_name "$(printf '%s' "$WS_LINE" | cut -f3)"))"
-WATCH_NAME="$(ask "How should the messages call this application" "$WS_NAME")"
-[[ "$WATCH_NAME" =~ ^[A-Za-z0-9\ ._-]{1,60}$ ]] || stop "that name cannot be used" "it may hold letters, digits, spaces and . _ - (1 to 60)" "start again and give another name"
+say "One workspace is one watch, with its own approved hosts and its own key. Choose those of the application: a workspace Azure made by itself ('DefaultWorkspace-...') is usually empty."
+pick_many "Which workspaces hold the logs of the application?" "$WORK/workspaces" show_workspace > "$WORK/chosen"
+while IFS=$'\t' read -r WS_NAME _ ws_sub WS_ID WS_SCOPE; do
+  [[ "$WS_NAME" =~ ^[A-Za-z0-9._-]{1,63}$ && "$WS_ID" =~ $GUID_RE && "$WS_SCOPE" =~ ^/subscriptions/[0-9a-fA-F-]{36}/resource[Gg]roups/[A-Za-z0-9._()-]+/providers/[A-Za-z.]+/workspaces/[A-Za-z0-9-]+$ ]] \
+    || stop "Azure's answer about the workspace was not understood" "its name or its id is not what a workspace's looks like" "start this again; if it repeats, report it"
+  say "Watching the workspace $WS_NAME ($(sub_name "$ws_sub"))"
+done < "$WORK/chosen"
+[[ -s "$WORK/chosen" ]] || stop "no workspace was chosen" "the list of the chosen ones is empty" "start this again"
 
 # ------------------------------------------------------------------------------------------- 3. the machine
 
 step "The machine"
 say "Put it in a subscription other than the one you watch, if you can: whoever takes that one must not be able to stop the watch."
-SUB_LINE="$(pick "In which subscription should the machine be?" "$WORK/subs")"
-VM_SUB="$(printf '%s' "$SUB_LINE" | cut -f1)"
-VM_GROUP="$(ask "Resource group of the machine" "rg-sentinel")"
-VM_NAME="$(ask "Name of the machine" "sentinel-01")"
+# The machines that exist are read from Azure and chosen from a list: a person types a name only for a new one.
+# What Azure returned is data: only lines that are a machine's name, a group's name and a subscription's id go on.
+graph "resources | where type =~ 'microsoft.compute/virtualmachines' | project name, resourceGroup, subscriptionId | order by name asc" \
+      "data[].[name, resourceGroup, subscriptionId]" 2>/dev/null \
+  | awk -F'\t' 'NF == 3 && $1 ~ /^[A-Za-z0-9-]+$/ && length($1) <= 63 && $2 ~ /^[A-Za-z0-9._()-]+$/ && length($2) <= 90 && length($3) == 36 && $3 ~ /^[0-9a-fA-F-]+$/' > "$WORK/machines" || : > "$WORK/machines"
+VM_SUB=""
+if [[ -s "$WORK/machines" ]]; then
+  printf -- '-\t-\tnew\n' >> "$WORK/machines"
+  VM_LINE="$(pick "On which machine? Choose the one that runs Intrusion Sentinel, or a new one." "$WORK/machines" show_machine)"
+  if [[ "$(printf '%s' "$VM_LINE" | cut -f3)" != new ]]; then
+    VM_NAME="$(printf '%s' "$VM_LINE" | cut -f1)"; VM_GROUP="$(printf '%s' "$VM_LINE" | cut -f2)"; VM_SUB="$(printf '%s' "$VM_LINE" | cut -f3)"
+  fi
+fi
+if [[ -z "$VM_SUB" ]]; then
+  say "A new machine: its resource group is created too, when it does not exist and your sign-in may create it."
+  SUB_LINE="$(pick "In which subscription should the machine be?" "$WORK/subs" show_sub)"
+  VM_SUB="$(printf '%s' "$SUB_LINE" | cut -f1)"
+  VM_GROUP="$(ask "Resource group of the machine" "rg-sentinel")"
+  VM_NAME="$(ask "Name of the machine" "sentinel-01")"
+fi
 [[ "$VM_NAME" =~ ^[A-Za-z0-9-]{1,63}$ && "$VM_GROUP" =~ ^[A-Za-z0-9._()-]{1,90}$ ]] || stop "that name cannot be used" "a machine's name is letters, digits and -" "start again and give another name"
 GROUP_SCOPE="/subscriptions/$VM_SUB/resourceGroups/$VM_GROUP"
 VM_SCOPE="$GROUP_SCOPE/providers/Microsoft.Compute/virtualMachines/$VM_NAME"
@@ -271,13 +325,49 @@ else
   say "Created."
 fi
 PRINCIPAL="$(az vm show --subscription "$VM_SUB" -g "$VM_GROUP" -n "$VM_NAME" --query "identity.principalId" -o tsv)"
-CLIENT_ID=""   # one identity of the machine's own: no client id to give
+CLIENT_ID=""   # the machine's own identity: no client id to give
+
+say "Reading what is on the machine..."
+cat > "$WORK/state.sh" <<'STATE'
+test -x /opt/intrusion-sentinel/IntrusionSentinel.Server && cat /opt/intrusion-sentinel/VERSION 2>/dev/null || echo none
+test -s /etc/intrusion-sentinel/env && echo key || echo nokey
+printf 'client\t%s\n' "$(sed -n 's/^Azure__ManagedIdentityClientId=//p' /etc/intrusion-sentinel/azure.env 2>/dev/null | tail -n 1)"
+for f in /etc/intrusion-sentinel/azure.env /etc/intrusion-sentinel/azure.d/*.env; do
+  test -s "$f" || continue
+  n=-; case "$f" in */azure.d/*) n="$(basename "$f" .env)";; esac
+  printf 'watch\t%s\t%s\n' "$n" "$(sed -n 's/^Azure__WorkspaceId=//p' "$f" | tail -n 1 | grep -E '^[0-9a-fA-F-]{36}$' || echo unknown)"
+done
+STATE
+on_machine "$WORK/state.sh" > "$WORK/state" || stop "the machine does not answer" "Azure could not run a command on it" "wait a minute after its creation and start this again"
+INSTALLED="$(sed -n 1p "$WORK/state")"; HAS_KEY="$(sed -n 2p "$WORK/state")"
+# The watches the machine has: "-" for the first one or the name of a named one, and the workspace each reads.
+awk -F'\t' 'BEGIN { OFS = "\t" } NF == 3 && $1 == "watch" && ($2 == "-" || $2 ~ /^[a-z0-9]+$/ && length($2) <= 20) && length($3) == 36 && $3 ~ /^[0-9a-fA-F-]+$/ { $3 = tolower($3); print }' "$WORK/state" > "$WORK/watches" || true
+# A settings file on the machine that was not understood (a name or an id written by hand in another form) is a watch
+# all the same: with one, no new watch is written, because it could be written over that one.
+UNREAD_WATCHES=$(( $(grep -c '^watch' "$WORK/state" || true) - $(wc -l < "$WORK/watches" | tr -d ' ') ))
+# A machine set up before may read the logs with an identity made for it, named in its settings by a client id. Then
+# that one gets the role on a new workspace and is named in a new watch: the watches of a machine sign in as one identity.
+WATCH_CLIENT="$(awk -F'\t' '$1 == "client" && length($2) == 36 && $2 ~ /^[0-9a-fA-F-]+$/ { print tolower($2); exit }' "$WORK/state")"
+if [[ -n "$WATCH_CLIENT" ]]; then
+  az vm show --subscription "$VM_SUB" -g "$VM_GROUP" -n "$VM_NAME" --query "identity.userAssignedIdentities.*.[clientId, principalId]" -o tsv 2>/dev/null \
+    | tr 'A-F' 'a-f' | awk -F'\t' -v c="$WATCH_CLIENT" '$1 == c { print $2; exit }' > "$WORK/watch-principal" || true
+  if [[ "$(cat "$WORK/watch-principal")" =~ $GUID_RE ]]; then
+    PRINCIPAL="$(cat "$WORK/watch-principal")"; CLIENT_ID="$WATCH_CLIENT"
+    say "The watch on the machine reads the logs with an identity made for it: the same one is used for every workspace."
+  else
+    warn "the settings on the machine name an identity (client id $WATCH_CLIENT) that the machine does not have: the machine's own identity is used for what is new."
+  fi
+fi
 
 # ---------------------------------------------------------------------------------------------- 4. who may what
 
 step "Who may do what"
-say "The machine reads the logs with its own identity: it needs the role '$READER_OF_LOGS' on the workspace."
-[[ "$PRINCIPAL" =~ $GUID_RE ]] && plan_role "$READER_OF_LOGS" "$PRINCIPAL" "$WS_SCOPE" ServicePrincipal "The machine $VM_NAME reads the logs of the workspace $WS_NAME with its identity"
+say "The machine reads the logs with its own identity: it needs the role '$READER_OF_LOGS' on each workspace it watches."
+if [[ "$PRINCIPAL" =~ $GUID_RE ]]; then
+  while IFS=$'\t' read -r WS_NAME _ _ WS_ID WS_SCOPE; do
+    plan_role "$READER_OF_LOGS" "$PRINCIPAL" "$WS_SCOPE" ServicePrincipal "The machine $VM_NAME reads the logs of the workspace $WS_NAME with its identity"
+  done < "$WORK/chosen"
+fi
 ADMINS="$(ask "Who may sign in to the machine as administrator (e-mail addresses, comma-separated, empty for nobody)" "")"
 VIEWERS="$(ask "Who may sign in without administrator rights (comma-separated, empty for nobody)" "")"
 while IFS= read -r who; do
@@ -294,7 +384,7 @@ while IFS= read -r who; do
 done <<< "$(list "$VIEWERS")"
 if [[ -s "$WORK/roles" ]]; then
   say "These roles, and no other:"
-  awk -F'\t' '{ n = split($3, p, "/"); printf "  %-36s to %-38s on %s\n", $1, $2, p[n] }' "$WORK/roles"
+  awk -F'\t' '{ n = split($3, p, "/"); printf "  %-36s to %-38s on %s%s\n", $1, $2, p[n], (n > 5 ? " (group " p[5] ")" : "") }' "$WORK/roles"
   say "'Reader' is on the whole resource group $VM_GROUP: the people named see every resource in it. Bastion needs it to show the machine."
   if agree "Give them (or, where your sign-in may not, write them in a request for an administrator)?"; then
     while IFS=$'\t' read -r role who scope kind why; do give "$role" "$who" "$scope" "$kind" "$why"; done < "$WORK/roles"
@@ -306,13 +396,6 @@ fi
 # ------------------------------------------------------------------------------------ 5. Intrusion Sentinel on it
 
 step "Intrusion Sentinel on the machine"
-cat > "$WORK/state.sh" <<'STATE'
-test -x /opt/intrusion-sentinel/IntrusionSentinel.Server && cat /opt/intrusion-sentinel/VERSION 2>/dev/null || echo none
-test -s /etc/intrusion-sentinel/env && echo key || echo nokey
-test -s /etc/intrusion-sentinel/azure.env && echo watch || echo nowatch
-STATE
-on_machine "$WORK/state.sh" > "$WORK/state" || stop "the machine does not answer" "Azure could not run a command on it" "wait a minute after its creation and start this again"
-INSTALLED="$(sed -n 1p "$WORK/state")"; HAS_KEY="$(sed -n 2p "$WORK/state")"; HAS_WATCH="$(sed -n 3p "$WORK/state")"
 [[ "$INSTALLED" =~ ^[A-Za-z0-9.\ -]{1,40}$ ]] || INSTALLED="unknown"
 
 if [[ "$INSTALLED" != "$RELEASE" ]]; then
@@ -364,26 +447,13 @@ FIRST
   say "Installed and started."
 fi
 
-if [[ "$HAS_WATCH" != watch ]]; then
-  AZ_KEY="$(openssl rand -hex 24)"; AZ_HASH="$(printf '%s' "$AZ_KEY" | sha256)"
-  # The name was checked above (letters, digits, spaces and . _ -); the id is Azure's, checked to be one.
-  cat > "$WORK/init.sh" <<INIT
-install -m 0640 -g intrusion-sentinel /dev/null /etc/intrusion-sentinel/azure.env.new && mv -n /etc/intrusion-sentinel/azure.env.new /etc/intrusion-sentinel/azure.env; rm -f /etc/intrusion-sentinel/azure.env.new
-/opt/intrusion-sentinel/IntrusionSentinel.Server azure init --workspace "$WS_ID" --name "$WATCH_NAME" --key-hash "$AZ_HASH"${CLIENT_ID:+ --client-id "$CLIENT_ID"}
-INIT
-  on_machine "$WORK/init.sh" | grep -q '^written' || stop "the settings of the watch were not written" "the machine refused them" "start this again; if it repeats, read /etc/intrusion-sentinel/azure.env on the machine"
-  show_key "The KEY of the watch of Azure ('$WATCH_NAME')." "$AZ_KEY"; unset AZ_KEY
-  say "The watch is set."
-else
-  say "The watch of Azure is set already: its settings and its key are kept."
-fi
-
-# ---------------------------------------------------------------------------------------- 6. the approved hosts
-
-step "The hosts the application may call"
-cat > "$WORK/read.sh" <<'READ'
-/opt/intrusion-sentinel/IntrusionSentinel.Server azure check 2>&1 | grep -E '^(ok|FAILED|EMPTY) +app-insights' | head -3
-READ
+# hosts_of <"-" or the name of a watch>: reads what that watch's application called, places each host, and approves
+# only after a yes. Sets HOSTS_DONE. The name is "-" or lower-case letters and digits: checked where it was made.
+hosts_of() {
+local inst_opt="" file_opt=""
+[[ "$1" == "-" || "$1" =~ ^[a-z0-9]{1,20}$ ]] || stop "the name of the watch cannot be used" "it is not lower-case letters and digits" "report it"
+if [[ "$1" != "-" ]]; then inst_opt=" --instance $1"; file_opt=" --env-file /etc/intrusion-sentinel/azure.d/$1.env"; fi
+printf '/opt/intrusion-sentinel/IntrusionSentinel.Server azure check%s 2>&1 | grep -E "^(ok|FAILED|EMPTY) +app-insights" | head -3\n' "$file_opt" > "$WORK/read.sh"
 on_machine "$WORK/read.sh" > "$WORK/read" || true
 HOSTS_DONE=0
 if grep -q '^FAILED' "$WORK/read"; then
@@ -410,11 +480,11 @@ else
   [[ -s "$WORK/inventory" ]] || warn "Azure gave no host name for your resources: every host will be shown as NOT PLACED. Nothing is approved by itself; you can still name the ones you know."
   say "Host names found: $(wc -l < "$WORK/inventory" | tr -d ' ')"
   : > "$WORK/proposal"
-  page=1; pages=1
+  local page=1 pages=1
   while [[ $page -le $pages && $page -le 50 ]]; do
     # The list travels encoded: letters and digits only, so that no name in it can be a line of this script.
-    printf 'f="$(umask 077; mktemp /run/sentinel-inventory.XXXXXX)"; printf %%s "%s" | base64 -d > "$f"\n/opt/intrusion-sentinel/IntrusionSentinel.Server azure hosts propose --inventory "$f" --page %s; rm -f "$f"\n' \
-           "$(encoded "$WORK/inventory")" "$page" > "$WORK/propose.sh"
+    printf 'f="$(umask 077; mktemp /run/sentinel-inventory.XXXXXX)"; printf %%s "%s" | base64 -d > "$f"\n/opt/intrusion-sentinel/IntrusionSentinel.Server azure hosts propose --inventory "$f" --page %s%s; rm -f "$f"\n' \
+           "$(encoded "$WORK/inventory")" "$page" "$inst_opt" > "$WORK/propose.sh"
     on_machine "$WORK/propose.sh" > "$WORK/page" || stop "the proposal of the hosts did not come" "the machine did not answer" "start this again"
     sed -n '1s|^page [0-9]*/\([0-9]*\) total [0-9]*$|\1|p' "$WORK/page" > "$WORK/pages"
     [[ -s "$WORK/pages" ]] || stop "the proposal of the hosts came incomplete" "its first line is missing, so some hosts may be missing too" "start this again; nothing was approved"
@@ -446,7 +516,7 @@ else
       # Host names and nothing else, whatever came from the machine or from the keyboard.
       grep -E '^[A-Za-z0-9.-]+$' "$WORK/approve" | sort -u > "$WORK/approve.clean" || true
       if [[ -s "$WORK/approve.clean" ]]; then
-        printf 'printf %%s "%s" | base64 -d | /opt/intrusion-sentinel/IntrusionSentinel.Server azure hosts add\n' "$(encoded "$WORK/approve.clean")" > "$WORK/set.sh"
+        printf 'printf %%s "%s" | base64 -d | /opt/intrusion-sentinel/IntrusionSentinel.Server azure hosts add%s\n' "$(encoded "$WORK/approve.clean")" "$inst_opt" > "$WORK/set.sh"
         on_machine "$WORK/set.sh" > "$WORK/set" || true
         grep -q '^approved' "$WORK/set" || stop "the approved hosts were not written" "$(head -1 "$WORK/set" | tr -cd 'A-Za-z0-9 .:/_()-')" "start this again"
         say "Approved now: $(cut -f2 "$WORK/set" | head -1) host(s) in all. The others will be reported by the watch."
@@ -460,6 +530,58 @@ else
     fi
   fi
 fi
+return 0
+}
+
+# instance_name <workspace name>: a short name for a named watch, lower-case letters and digits, not one in use.
+instance_name() {
+  local base n=1 name
+  base="$(printf '%s' "$1" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9' | cut -c1-18)"; [[ -n "$base" ]] || base="watch"
+  name="$base"
+  while awk -F'\t' -v n="$name" '$2 == n { found = 1 } END { exit !found }' "$WORK/watches"; do n=$((n + 1)); name="$base$n"; done
+  printf '%s' "$name"
+}
+
+: > "$WORK/units"
+while IFS=$'\t' read -r WS_NAME _ _ WS_ID WS_SCOPE <&3; do
+  step "The watch of $WS_NAME"
+  ws_id="$(printf '%s' "$WS_ID" | tr 'A-F' 'a-f')"
+  INSTANCE="$(awk -F'\t' -v id="$ws_id" '$3 == id { print $2; exit }' "$WORK/watches")"
+  if [[ -z "$INSTANCE" ]]; then
+    # The first watch of a machine has no name; each one after it is a named one, on a port of its own.
+    [[ "$UNREAD_WATCHES" -eq 0 ]] \
+      || stop "a watch on the machine was not understood, so no new one is written" "$UNREAD_WATCHES settings file(s) in /etc/intrusion-sentinel (azure.env, azure.d) have a name or a workspace id this setup cannot read" "look at them on the machine: a watch's file is named in lower-case letters and digits and holds one line Azure__WorkspaceId=<id>"
+    if ! agree "The machine does not watch $WS_NAME yet. Set up a new watch of it on $VM_NAME?"; then
+      warn "$WS_NAME is not watched: you did not say yes."
+      continue
+    fi
+    if awk -F'\t' '$2 == "-" { found = 1 } END { exit !found }' "$WORK/watches"; then INSTANCE="$(instance_name "$WS_NAME")"; else INSTANCE="-"; fi
+    if [[ "$INSTANCE" == "-" ]]; then env_file=/etc/intrusion-sentinel/azure.env; inst_arg=""; else env_file="/etc/intrusion-sentinel/azure.d/$INSTANCE.env"; inst_arg=" --instance $INSTANCE"; fi
+    [[ "$INSTANCE" == "-" || "$INSTANCE" =~ ^[a-z0-9]{1,20}$ ]] || stop "the name of the new watch cannot be used" "it is not lower-case letters and digits" "report it"
+    WATCH_NAME="$(ask "How should the messages call this application" "$WS_NAME")"
+    [[ "$WATCH_NAME" =~ ^[A-Za-z0-9\ ._-]{1,60}$ ]] || stop "that name cannot be used" "it may hold letters, digits, spaces and . _ - (1 to 60)" "start again and give another name"
+    AZ_KEY="$(openssl rand -hex 24)"; AZ_HASH="$(printf '%s' "$AZ_KEY" | sha256)"
+    # The name was checked above (letters, digits, spaces and . _ -); the id is Azure's, checked to be one; the name of
+    # the watch is lower-case letters and digits.
+    client_arg=""; [[ "$CLIENT_ID" =~ $GUID_RE ]] && client_arg=" --client-id $CLIENT_ID"
+    cat > "$WORK/init.sh" <<INIT
+install -d -m 0750 -g intrusion-sentinel /etc/intrusion-sentinel/azure.d
+install -m 0640 -g intrusion-sentinel /dev/null $env_file.new && mv -n $env_file.new $env_file; rm -f $env_file.new
+/opt/intrusion-sentinel/IntrusionSentinel.Server azure init --workspace "$WS_ID" --name "$WATCH_NAME" --key-hash "$AZ_HASH"$client_arg$inst_arg
+INIT
+    on_machine "$WORK/init.sh" | grep -q $'^written\t.*\tnew\t' || stop "the settings of the watch of $WS_NAME were not written" "the machine refused them, or a file was there already" "start this again; if it repeats, read $env_file on the machine"
+    printf 'watch\t%s\t%s\n' "$INSTANCE" "$ws_id" >> "$WORK/watches"
+    show_key "The KEY of the watch of Azure ('$WATCH_NAME')." "$AZ_KEY"; unset AZ_KEY
+    say "The watch is set$([[ "$INSTANCE" != "-" ]] && printf ', with the name %s' "$INSTANCE")."
+  else
+    say "This watch is set already$([[ "$INSTANCE" != "-" ]] && printf ' (its name: %s)' "$INSTANCE"): its settings and its key are kept."
+  fi
+  say "The hosts this application may call:"
+  hosts_of "$INSTANCE"
+  if [[ $HOSTS_DONE -eq 1 ]]; then
+    if [[ "$INSTANCE" == "-" ]]; then echo intrusion-sentinel-azure; else echo "intrusion-sentinel-azure@$INSTANCE"; fi >> "$WORK/units"
+  fi
+done 3< "$WORK/chosen"
 
 # ------------------------------------------------------------------------------------------- 7. the alert channel
 
@@ -478,7 +600,7 @@ if [[ -n "$TEAMS" ]]; then
   rm -f "$WORK/protected"
   if az vm run-command show --subscription "$VM_SUB" -g "$VM_GROUP" --vm-name "$VM_NAME" --name sentinel-alerts --expand instanceView \
         --query "instanceView.output" -o tsv 2>/dev/null | grep -q '^CHANNEL SET'; then
-    say "The Teams channel is set. A test message goes at the next start."
+    say "The Teams channel is set. A test message is sent at the end."
   else
     warn "the machine did not confirm the channel: the check below says whether the alerts are on."
   fi
@@ -489,10 +611,19 @@ fi
 # ----------------------------------------------------------------------------------------- 8. start, and the check
 
 step "Starting, and checking that the setup is whole"
+SEND_TEST=0
+agree "Send a test message to the alert channel at the end, if one is set?" && SEND_TEST=1
 cat > "$WORK/start.sh" <<START
-if [ "$HOSTS_DONE" = 1 ]; then systemctl enable --now intrusion-sentinel-azure >/dev/null 2>&1; fi
+for u in $(paste -sd' ' "$WORK/units"); do systemctl enable --now "\$u" >/dev/null 2>&1; done
 systemctl try-restart intrusion-sentinel-azure 'intrusion-sentinel-azure@*' >/dev/null 2>&1; systemctl restart intrusion-sentinel; sleep 8
 /usr/local/sbin/xrc-check 2>&1 | tail -40
+if [ "$SEND_TEST" != 1 ]; then
+  echo "TEST MESSAGE: not sent, you did not ask for it. On the machine: sudo xrc-alerts test"
+elif grep -Eqs '^Alerts__(Telegram__BotToken|Teams__WorkflowUrl)=.' /etc/intrusion-sentinel/alerts.env; then
+  if /usr/local/sbin/xrc-alerts test >/dev/null 2>&1; then echo "TEST MESSAGE: sent to the alert channel. Look for it there."; else echo "TEST MESSAGE: NOT SENT. On the machine: sudo xrc-alerts test   says why."; fi
+else
+  echo "TEST MESSAGE: none, no alert channel is set."
+fi
 START
 on_machine "$WORK/start.sh" || warn "the machine did not answer the check"
 

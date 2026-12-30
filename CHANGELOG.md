@@ -6,6 +6,24 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **`deploy/azure/setup.sh` stopped at "Your sign-in"** with "no organisation id came back", on a real sign-in. The
+  Azure command line writes a list of two values on two lines, and the setup read them as one line of two columns. It
+  now asks for one row.
+- **`deploy/azure/setup.sh` on a machine that reads the logs with an identity made for it** asked the reader's role for
+  the machine's own identity, which that watch does not use. It now reads which identity the watch on the machine names,
+  and uses that one for the role and for a new watch.
+
+### Added
+- **`deploy/azure/setup.sh` sets up several workspaces in one run**: answer `2,5` to the list. One workspace is one
+  watch, with its own approved hosts, key and port; the reader's role is asked on each. A workspace the machine watches
+  already keeps its settings and its key. At the end it sends a test message to the alert channel and says whether it left.
+
+### Changed
+- **`deploy/azure/setup.sh` asks less and shows names.** The lists show the name of a workspace with its group and its
+  subscription, never ids and paths. A machine that exists is chosen from a list read from Azure: a name is typed only
+  for a new machine. The name of the application in the messages is asked only when the machine has no watch yet.
+
 ## [0.13.0] - 2026-12-29
 
 ### Added

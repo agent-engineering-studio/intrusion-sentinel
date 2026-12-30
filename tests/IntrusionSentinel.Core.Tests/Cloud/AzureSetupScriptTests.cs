@@ -36,7 +36,9 @@ public sealed class AzureSetupScriptTests : IDisposable
           "rest --method post"*)
             body="$(cat "$(file_of "$@")")"
             case "$body" in
-              *operationalinsights*) printf 'law-shop-prod\trg-shop-prod\taaaaaaaa-0000-0000-0000-000000000001\t01234567-89ab-cdef-0123-456789abcdef\t/subscriptions/aaaaaaaa-0000-0000-0000-000000000001/resourceGroups/rg-shop-prod/providers/Microsoft.OperationalInsights/workspaces/law-shop-prod\n' ;;
+              *"=~ 'microsoft.compute/virtualmachines' | project"*) [[ "$STUB_MACHINE" == 1 ]] && printf 'sentinel-01\trg-sentinel\taaaaaaaa-0000-0000-0000-000000000002\nbad name;rm\trg\taaaaaaaa-0000-0000-0000-000000000002\n' ;;
+              *operationalinsights*) [[ "$STUB_TWO" == 1 ]] && printf 'law-shop-staging\trg-shop-staging\taaaaaaaa-0000-0000-0000-000000000001\t11112222-89ab-cdef-0123-456789abcdef\t/subscriptions/aaaaaaaa-0000-0000-0000-000000000001/resourceGroups/rg-shop-staging/providers/Microsoft.OperationalInsights/workspaces/law-shop-staging\n'
+                 printf 'law-shop-prod\trg-shop-prod\taaaaaaaa-0000-0000-0000-000000000001\t01234567-89ab-cdef-0123-456789abcdef\t/subscriptions/aaaaaaaa-0000-0000-0000-000000000001/resourceGroups/rg-shop-prod/providers/Microsoft.OperationalInsights/workspaces/law-shop-prod\n' ;;
               *) printf 'app-shop-prod-01.azurewebsites.net\tapp-shop-prod-01\tmicrosoft.web/sites\trg-shop-prod\taaaaaaaa-0000-0000-0000-000000000001\t2025-01-01T00:00:00Z\n'
                  # What a hostile resource could try: the end of a heredoc, a command, a name with shell characters.
                  printf 'SENTINEL_INVENTORY\nrm -rf /\nevil.example.org\tname$(id)`id`;rm\tmicrosoft.web/sites\trg\taaaaaaaa-0000-0000-0000-000000000001\t\n' ;;
@@ -44,14 +46,15 @@ public sealed class AzureSetupScriptTests : IDisposable
           "rest --method get"*)
             if [[ "$STUB_OWNER" == 1 ]]; then printf '*|\n'; else printf '*|Microsoft.Authorization/*/Delete,Microsoft.Authorization/*/Write,Microsoft.Authorization/elevateAccess/Action\n'; fi ;;
           "group show"*) exit 0 ;;
-          "vm show"*) case "$args" in *principalId*) printf '22222222-2222-2222-2222-222222222222\n';; esac ;;
+          "vm show"*) case "$args" in *userAssignedIdentities*) printf '33333333-3333-3333-3333-33333333AAAA\t44444444-4444-4444-4444-444444444444\n';; *principalId*) printf '22222222-2222-2222-2222-222222222222\n';; esac ;;
           "role assignment list"*) printf '0\n' ;;
           "role assignment create"*) exit 0 ;;
           "vm run-command invoke"*)
             f="$(file_of "$@")"; n="$(ls "$STUB_DIR/sent" | wc -l | tr -d ' ')"; cp "$f" "$STUB_DIR/sent/$n-$(basename "$f")"
             printf 'Enable succeeded: \n[stdout]\n'
             case "$(basename "$f")" in
-              state.sh)   printf '9.9.9\nkey\nwatch\n' ;;
+              state.sh)   if [[ "$STUB_UNREAD" == 1 ]]; then printf '9.9.9\nkey\nwatch\tShop-Prod\tunknown\n'; else printf '9.9.9\nkey\n'; [[ "$STUB_CLIENT" == 1 ]] && printf 'client\t33333333-3333-3333-3333-33333333aaaa\n'; printf 'watch\t-\t01234567-89AB-cdef-0123-456789abcdef\n'; fi ;;
+              init.sh)    printf 'written\t/etc/intrusion-sentinel/azure.d/lawshopstaging.env\tnew\thosts=0\n' ;;
               read.sh)    printf 'ok      app-insights/hosts: 2 signal(s) in the last day\n' ;;
               propose.sh) printf 'page 1/1 total 3\nyours\tyes\t-\t-\t40\tapp-shop-prod-01.azurewebsites.net\tapp-shop-prod-01\tmicrosoft.web/sites\trg-shop-prod\tProduction\t2025-01-01\nnot-placed\tno\t-\t-\t900\tmodels.attacker.example\t-\t-\t-\t-\t-\ninternal\tno\t-\t-\t28\t169.254.169.254\t-\t-\t-\t-\t-\n' ;;
               set.sh)     printf 'approved\t1\twas\t0\n' ;;
@@ -66,7 +69,7 @@ public sealed class AzureSetupScriptTests : IDisposable
         esac
         """;
 
-    private (int Code, string Output) Run(string answers, bool signedIn = true, bool owner = false)
+    private (int Code, string Output) Run(string answers, bool signedIn = true, bool owner = false, bool machine = false, bool two = false, bool unread = false, bool client = false)
     {
         var az = Path.Combine(_dir, "bin", "az");
         File.WriteAllText(az, string.Join('\n', Az.Split('\n').Select(l => l.StartsWith("        ", StringComparison.Ordinal) ? l[8..] : l)));
@@ -79,6 +82,10 @@ public sealed class AzureSetupScriptTests : IDisposable
         psi.Environment["STUB_DIR"] = _dir;
         psi.Environment["STUB_SIGNED_IN"] = signedIn ? "1" : "0";
         psi.Environment["STUB_OWNER"] = owner ? "1" : "0";
+        psi.Environment["STUB_MACHINE"] = machine ? "1" : "0";
+        psi.Environment["STUB_TWO"] = two ? "1" : "0";
+        psi.Environment["STUB_UNREAD"] = unread ? "1" : "0";
+        psi.Environment["STUB_CLIENT"] = client ? "1" : "0";
         psi.Environment["HOME"] = _dir;
         using var p = System.Diagnostics.Process.Start(psi)!;
         p.StandardInput.Write(answers);
@@ -89,10 +96,10 @@ public sealed class AzureSetupScriptTests : IDisposable
         return (p.ExitCode, stdout.Result + stderr);
     }
 
-    // The answers of a person, in order: which subscription for the machine (2), group, name, the application's name,
+    // The answers of a person, in order: which subscription for the machine (2), group, name, yes it is the machine,
     // administrators, viewers, yes to the hosts, no extra host, the Teams address.
     private static string Answers(string hosts = "y\n\n", string teams = Secret, string admins = "ada@example.com, bob@example.com", string roles = "y") =>
-        "Shop production\n2\nrg-sentinel\nsentinel-01\ny\n" + admins + "\ncarol@example.com\n" + roles + "\n" + hosts + teams + "\n";
+        "2\nrg-sentinel\nsentinel-01\ny\n" + admins + "\ncarol@example.com\n" + roles + "\n" + hosts + teams + "\ny\n";
 
     // What a script sent to the machine carried encoded, decoded.
     private static string Carried(string script)
@@ -115,7 +122,112 @@ public sealed class AzureSetupScriptTests : IDisposable
         Assert.Equal(1, code);
         Assert.Contains("you are not signed in to Azure", output);
         Assert.Contains("az login", output);
-        Assert.Equal("account show --query [user.name, tenantId] -o tsv\n", Calls);
+        Assert.Equal("account show --query [[user.name, tenantId]] -o tsv\n", Calls);
+    }
+
+    [Fact]
+    public void A_list_to_choose_from_shows_names_and_no_id()
+    {
+        if (!CanRun) return;
+
+        var (code, output) = Run(Answers());
+
+        Assert.True(code == 0, output);
+        Assert.Contains("   1. Production\n", output);
+        Assert.Contains("   2. Security\n", output);
+        Assert.DoesNotContain("1. aaaaaaaa-0000", output);
+    }
+
+    [Fact]
+    public void A_machine_that_exists_is_chosen_from_a_list_and_no_name_is_typed()
+    {
+        if (!CanRun) return;
+
+        // 1: the machine found; then yes it is the one, and the rest as always.
+        var (code, output) = Run("1\ny\nada@example.com\ncarol@example.com\ny\ny\n\n" + Secret + "\ny\n", machine: true);
+
+        Assert.True(code == 0, output);
+        Assert.Contains("   1. sentinel-01   (group rg-sentinel, subscription Security)\n", output);
+        Assert.Contains("   2. a new machine\n", output);
+        // A line that is not a machine's name never reaches the list.
+        Assert.DoesNotContain("bad name", output);
+        Assert.DoesNotContain("Resource group of the machine", output);
+        Assert.Contains("vm show --subscription aaaaaaaa-0000-0000-0000-000000000002 -g rg-sentinel -n sentinel-01", Calls);
+    }
+
+    [Fact]
+    public void Two_workspaces_are_two_watches_and_only_the_new_one_gets_a_name_and_a_key()
+    {
+        if (!CanRun) return;
+
+        // Both workspaces; a new machine's questions; roles; then the new watch (staging, first in the list): yes, its name,
+        // Enter after its key, its hosts; then the watch that exists: its hosts; the Teams address.
+        var answers = "1,2\n2\nrg-sentinel\nsentinel-01\ny\n\n\ny\ny\nShop staging\n\ny\n\ny\n\n" + Secret + "\ny\n";
+        var (code, output) = Run(answers, two: true);
+
+        Assert.True(code == 0, output);
+        Assert.Contains("law-shop-staging   (group rg-shop-staging, subscription Production)", output);
+        // The reader's role on each workspace, and on nothing else.
+        var request = File.ReadAllText(Path.Combine(_dir, "work", "sentinel-request-for-administrator.txt"));
+        Assert.Contains("/workspaces/law-shop-prod'", request);
+        Assert.Contains("/workspaces/law-shop-staging'", request);
+        // The workspace the machine watches already keeps its settings: one init only, for the other, as a named watch.
+        var init = File.ReadAllText(Directory.GetFiles(Path.Combine(_dir, "sent"), "*-init.sh").Single());
+        Assert.Contains("azure init --workspace \"11112222-89ab-cdef-0123-456789abcdef\" --name \"Shop staging\"", init);
+        Assert.Contains(" --instance lawshopstaging", init);
+        Assert.Contains("This watch is set already", output);
+        // Each watch's hosts are proposed to that watch, and both are started.
+        var proposals = Directory.GetFiles(Path.Combine(_dir, "sent"), "*-propose.sh").Select(File.ReadAllText).ToList();
+        Assert.Equal(2, proposals.Count);
+        Assert.Single(proposals, t => t.Contains("--instance lawshopstaging"));
+        var start = File.ReadAllText(Directory.GetFiles(Path.Combine(_dir, "sent"), "*-start.sh").Single());
+        Assert.Contains("for u in intrusion-sentinel-azure@lawshopstaging intrusion-sentinel-azure; do", start);
+        Assert.Contains("xrc-alerts test", start);
+    }
+
+    [Fact]
+    public void A_watch_on_the_machine_that_is_not_understood_stops_before_a_new_one_is_written()
+    {
+        if (!CanRun) return;
+
+        // The machine answers with a watch whose id cannot be read: the workspace chosen is then "not watched yet".
+        var (code, output) = Run(Answers(), unread: true);
+
+        Assert.Equal(1, code);
+        Assert.Contains("a watch on the machine was not understood", output);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "sent"), "*-init.sh"));
+    }
+
+    [Theory]
+    [InlineData("010")]
+    [InlineData("0")]
+    [InlineData("3")]
+    [InlineData("1;id")]
+    public void An_answer_that_is_not_a_number_of_the_list_chooses_nothing(string answer)
+    {
+        if (!CanRun) return;
+
+        var (code, output) = Run(string.Concat(Enumerable.Repeat(answer + "\n", 5)), two: true);
+
+        Assert.Equal(1, code);
+        Assert.Contains("no choice was made", output);
+        Assert.DoesNotContain("vm show", Calls);
+    }
+
+    [Fact]
+    public void A_machine_that_reads_the_logs_with_an_identity_made_for_it_uses_that_one_for_a_new_workspace()
+    {
+        if (!CanRun) return;
+
+        var answers = "1,2\n2\nrg-sentinel\nsentinel-01\ny\n\n\ny\ny\nShop staging\n\ny\n\ny\n\n" + Secret + "\ny\n";
+        var (code, output) = Run(answers, two: true, client: true);
+
+        Assert.True(code == 0, output);
+        var request = File.ReadAllText(Path.Combine(_dir, "work", "sentinel-request-for-administrator.txt"));
+        Assert.Contains("--assignee-object-id '44444444-4444-4444-4444-444444444444'", request);
+        Assert.DoesNotContain("22222222-2222-2222-2222-222222222222", request);
+        var init = File.ReadAllText(Directory.GetFiles(Path.Combine(_dir, "sent"), "*-init.sh").Single());
+        Assert.Contains(" --client-id 33333333-3333-3333-3333-33333333aaaa --instance lawshopstaging", init);
     }
 
     [Fact]
@@ -197,7 +309,7 @@ public sealed class AzureSetupScriptTests : IDisposable
         Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "sent"), "*-set.sh"));
         Assert.Contains("no host was approved", output);
         var start = File.ReadAllText(Directory.GetFiles(Path.Combine(_dir, "sent"), "*-start.sh").Single());
-        Assert.Contains("if [ \"0\" = 1 ]", start);
+        Assert.Contains("for u in ; do", start);
     }
 
     [Fact]

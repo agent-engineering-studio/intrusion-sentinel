@@ -24,14 +24,15 @@ have, what your sign-in may do. It asks you only for decisions, and never tells 
 
 | It asks | It does |
 |---|---|
-| In which workspace the logs of the application are, and how the messages should call it | Finds every workspace you can read, in every subscription |
-| Where the machine goes, and its name | Shows what would be created, and creates it only after your yes. A machine that exists is kept |
+| Which workspaces hold the logs of the application: one, or several such as `2,5` | Finds every workspace you can read, in every subscription. One workspace is one watch, with its own approved hosts and its own key: [more than one workspace](#more-than-one-workspace) |
+| On which machine: one from the list of those that exist, or a new one. Only for a new one, its subscription, group and name | Shows what would be created, the resource group too, and creates it only after your yes. A machine that exists is kept |
+| How the messages should call each application, only for a workspace the machine does not watch yet | Proposes the workspace's name: Enter takes it |
 | Who may sign in to the machine, as administrator or not | Gives those roles if you may. If you may not, it goes on and writes them in one request |
 | Nothing | Installs Intrusion Sentinel on the machine, through Azure's own agent: no port is opened and you open no terminal |
 | To store two keys, which it shows once | Makes them on your computer and sends the machine only their fingerprints |
 | Whether to approve the hosts it found | Reads the hosts your application called and the host names of your resources, and places each: see below |
 | The address of your Teams channel, typed hidden | Sends it to the machine as a protected parameter, never on a command line |
-| Nothing | Starts the watch and checks that the setup is whole |
+| Nothing | Starts each watch, checks that the setup is whole, and sends a test message to the alert channel |
 
 **The approved hosts are found, not typed.** The setup shows the hosts the application called in the last day in groups:
 
@@ -289,8 +290,9 @@ servers may be what the attacker changes.
 
 ## More than one workspace
 
-Each service reads **one** workspace. For a second one, for example your staging environment, start one more
-**instance** on the same machine. Give it a short name, in lowercase letters and digits: here `staging`.
+Each service reads **one** workspace. The [setup](#the-setup-sign-in-start-it-answer) does what follows by itself when
+you choose several workspaces, or when you start it again and choose one more. By hand: for a second one, for example
+your staging environment, start one more **instance** on the same machine. Give it a short name, in lowercase letters and digits: here `staging`.
 
 1. Give the machine's identity the role of [step 3](#3-give-it-permission-to-read) on that workspace too.
 2. Write its settings in `/etc/intrusion-sentinel/azure.d/staging.env`, created as in [step 4](#4-write-the-settings),
