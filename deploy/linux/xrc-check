@@ -98,6 +98,7 @@ watch() {
     while IFS= read -r line; do
       case "$line" in
         FAILED*) note "$label" "${line#FAILED  } (the logs of this source are not sent to the workspace, or the machine may not read them: ask who runs the subscription)" ;;
+        MISSING*) note "$label" "${line#MISSING } Send them to the workspace, or leave this source out of Azure__Sources in $file" ;;
         EMPTY*)  note "$label" "${line#EMPTY   }" ;;
       esac
     done <<< "$out"

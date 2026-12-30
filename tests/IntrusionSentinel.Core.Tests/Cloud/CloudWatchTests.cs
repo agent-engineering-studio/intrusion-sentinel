@@ -385,6 +385,29 @@ public sealed class CloudWatchTests : IDisposable
         Assert.Contains("FAILED  defender/defender: HTTP 400", output.ToString());
     }
 
+    // The real answers of a workspace that never received Defender's alerts nor the audit of SQL.
+    [Fact]
+    public async Task The_check_says_once_that_a_source_never_reached_the_workspace()
+    {
+        _logs.Fail = q => q.Source switch
+        {
+            CloudSources.Defender => "HTTP 400: 'where' operator: Failed to resolve table or column expression named 'SecurityAlert'",
+            CloudSources.SqlAudit when q.Id == CloudQueries.Fresh => null,
+            CloudSources.SqlAudit => "HTTP 400: 'where' operator: Failed to resolve scalar expression named 'action_name_s'",
+            _ => null,
+        };
+        var output = new StringWriter();
+        Assert.Equal(1, await AzureCommand.CheckAsync(Options(CloudSources.Defender, CloudSources.SqlAudit), _logs, output, _clock));
+        var lines = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(
+        [
+            "MISSING defender: its logs never reached this workspace ('SecurityAlert' is not there).",
+            "MISSING sql-audit: its logs never reached this workspace ('action_name_s' is not there).",
+        ], lines.Where(l => !l.StartsWith("OFF", StringComparison.Ordinal)));
+        // One question was enough to know: the others of the source are not asked.
+        Assert.Equal(2, _logs.Asked.Count);
+    }
+
     [Fact]
     public void The_env_file_is_read_as_systemd_would()
     {

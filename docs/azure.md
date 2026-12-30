@@ -257,8 +257,9 @@ It reads each source once and sends no message:
 - `EMPTY`: it answers, but there is no data. For `app-insights` and `sql-audit`, go back to step 1. For `defender` and `waf` it
   can be normal, if nothing happened in 30 days: check that their logs are sent to this workspace;
 - `OFF`: rules that are not running, because a source or a list is missing;
-- `FAILED`: it says why. `no token from Microsoft Entra` is the sign-in: look up the code `AADSTS…` that follows. `HTTP 403` is the role of step 3, or a role given a few minutes ago. `Failed to resolve table`
-  means that the source has never sent anything to this workspace.
+- `FAILED`: it says why. `no token from Microsoft Entra` is the sign-in: look up the code `AADSTS…` that follows. `HTTP 403` is the role of step 3, or a role given a few minutes ago.
+- `MISSING`: the workspace does not know the source's table or columns, so the source has never sent anything to it. Send its
+  logs to the workspace (step 1), or leave the source out of `Azure__Sources`. It is said once for the source.
 
 ## 6. Approve the hosts
 

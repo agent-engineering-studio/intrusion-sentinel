@@ -6,6 +6,11 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **`azure check` says once that a source never reached the workspace.** A table or a column the workspace does not know
+  was reported as a raw query error, once for each question of the source. Now one line, `MISSING`, names the source and
+  what is not there, and `xrc-check` says what to do: send its logs to the workspace, or leave it out of `Azure__Sources`.
+
 ## [0.15.0] - 2026-12-30
 
 ### Added
