@@ -91,6 +91,7 @@ public static class PageSignIn
     public const string CookieScheme = "Page";
     public const string EntraScheme = "Entra";
     public const string CookieName = "__Host-xrc-page";
+    public const string PlainCookieName = "xrc-page";
     public const string NameClaim = "page_name";
     public const string MethodClaim = "page_method";
     public const string IdClaim = "page_id";
@@ -113,9 +114,10 @@ public static class PageSignIn
 
         authentication.AddCookie(CookieScheme, o =>
         {
-            o.Cookie.Name = CookieName;
+            // "__Host-": the browser keeps it only from HTTPS, for this host alone, for every path.
+            o.Cookie.Name = options.PlainHttp ? PlainCookieName : CookieName;
             o.Cookie.HttpOnly = true;
-            o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+            o.Cookie.SecurePolicy = options.PlainHttp ? CookieSecurePolicy.None : CookieSecurePolicy.Always;
             o.Cookie.SameSite = SameSiteMode.Lax;
             o.Cookie.Path = "/";
             o.ExpireTimeSpan = options.Session;
@@ -312,6 +314,20 @@ public static class PageSignIn
                     ? $"https://login.microsoftonline.com/{entra.TenantId.ToLowerInvariant()}/oauth2/v2.0/logout?post_logout_redirect_uri={Uri.EscapeDataString(entra.Origin + "/")}"
                     : null,
             });
+        });
+
+        // For a proxy that guards something of its own with the page's administrators (nginx's auth_request): only yes or
+        // no, never a name.
+        auth.MapGet("/admin", async (HttpContext http, PagePeople people) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            if (!people.FromPage(http)) return Results.NotFound();
+            return await people.PersonAsync(http) switch
+            {
+                null => Results.StatusCode(StatusCodes.Status401Unauthorized),
+                { Admin: false } => Results.StatusCode(StatusCodes.Status403Forbidden),
+                _ => Results.NoContent(),
+            };
         });
 
         auth.MapGet("/entra", (HttpContext http, PagePeople people) =>

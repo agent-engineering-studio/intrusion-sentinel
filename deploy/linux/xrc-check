@@ -146,6 +146,18 @@ if [[ -d /etc/nginx/sentinel-dashboard ]]; then
   else
     ok "the monitoring page: served by nginx"
   fi
+  # Who can sign in to it. Nobody sees the page without signing in: with no account, nobody sees it at all.
+  PAGE_BIN=/opt/$SERVICE/IntrusionSentinel.Server
+  if grep -qx 'Page__SignIn=entra' "$ETC_DIR/page.env" 2>/dev/null; then
+    ok "the page's sign-in: Microsoft Entra ID (administrators: who may sign in to the machine as administrator)"
+  elif [[ -x "$PAGE_BIN" ]]; then
+    accounts="$("$PAGE_BIN" page list --file "$ETC_DIR/page-users" 2>/dev/null | awk -F'\t' 'NF > 1' || true)"
+    if ! grep -q "$(printf '\t')administrator" <<< "$accounts"; then
+      off "the page's sign-in" "no administrator account: nobody can see the administrator's part" "sudo xrc-page add <name> --admin"
+    else
+      ok "the page's sign-in: user name and password ($(grep -c . <<< "$accounts") account(s))"
+    fi
+  fi
 fi
 
 if [[ $OFF -eq 0 ]]; then echo "WHOLE: everything that should be on is on."; exit 0; fi

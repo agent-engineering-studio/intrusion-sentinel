@@ -31,8 +31,8 @@
 #                a file of KEY=value lines, root's only (chmod 600): the way to give secrets without the command line or
 #                the shell's history. See install.env.example. A variable already in the environment wins over the file
 #   --no-dashboard
-#                do not publish the monitoring page (dashboard.sh: nginx on port 8471, HTTPS, internal network only; the map
-#                is public, the other tabs ask for DASHBOARD_USER and DASHBOARD_PASSWORD)
+#                do not publish the monitoring page (dashboard.sh: nginx on port 8471, HTTPS, internal network only; everyone
+#                signs in, DASHBOARD_USER and DASHBOARD_PASSWORD are its first administrator; more with sudo xrc-page)
 # The server's public address for the AI agent, optional, from the environment (sudo -E or VAR=… sudo ./install.sh):
 # written to /etc/intrusion-sentinel/site.env, kept by later runs that give none (remove the file to forget it).
 #   PUBLIC_URL      the address the AI agent uses, on the customer's domain, published by their nginx with TLS
@@ -374,7 +374,10 @@ fi
 # CrowdSec is installed, by the program just installed (xrc-crowdsec whitelist), with the service's own checks.
 crowdsec_whitelist || true
 
+# Who signs in to the monitoring page, and how: the command is there before the page's accounts are made.
+install -m 0755 "$HERE/xrc-page" /usr/local/sbin/xrc-page
 [[ $DASHBOARD -eq 1 ]] && dashboard_setup
+if [[ -f "$ETC_DIR/page.env" ]]; then chgrp "$USER_NAME" "$ETC_DIR/page.env" && chmod 0640 "$ETC_DIR/page.env"; echo "page sign-in: $ETC_DIR/page.env kept"; fi
 
 # The alerts on the phone: the command is always there (it is small); they stay off until sudo xrc-alerts telegram.
 # alerts.env, if there is one, is the customer's: kept, only its mode and owner put right.
@@ -457,9 +460,22 @@ rm -f "$APP_DIR"/XrCopilotLab.Intrusion.Mcp.Server*
 
 if [[ -n "${DASHBOARD_NEW_PASSWORD:-}" ]]; then
   echo
-  echo "Monitoring page: https://<this server>:$DASHBOARD_PORT  (the map is public; the other tabs ask for these)"
+  echo "Monitoring page: https://<this server>:$DASHBOARD_PORT  (everyone signs in; this is its first administrator)"
   echo "  user: $DASHBOARD_USER  password: $DASHBOARD_NEW_PASSWORD"
-  echo "The password is shown only now. To change it: DASHBOARD_USER=… DASHBOARD_PASSWORD=… sudo -E ./install.sh"
+  echo "The password is shown only now. To change it: sudo xrc-page password $DASHBOARD_USER"
+  echo "For people who see the map only: sudo xrc-page add <name> --viewer"
+fi
+# The upgrade from a version where the map was open to anyone who reached the page: said in plain words when it
+# happens, because a screen on a wall or a link kept by someone now shows the sign-in.
+if [[ -n "${DASHBOARD_CLOSED:-}" ]]; then
+  echo
+  echo "CHANGED: the map of the monitoring page is no longer open. Everyone signs in, and nothing is shown before."
+  if [[ -n "${DASHBOARD_ADOPTED:-}" ]]; then
+    echo "  The account the page had, $DASHBOARD_ADOPTED, is an administrator with the same password."
+    echo "  That password is kept in the old form: set it again when you can with sudo xrc-page password $DASHBOARD_ADOPTED"
+  fi
+  echo "  For people who must see the map only:  sudo xrc-page add <name> --viewer"
+  echo "  On a machine in Azure, to sign in with Microsoft Entra ID:  sudo xrc-page entra"
 fi
 # Is the setup whole? Said at the end of every run that starts the services: an install must never look finished when a
 # part of it is off. It does not fail the install: what it finds is for a person to fix.

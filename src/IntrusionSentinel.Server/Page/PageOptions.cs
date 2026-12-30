@@ -29,6 +29,11 @@ public sealed class PageOptions
     /// browser, so a person must have signed in; a request with any other key is an agent's and is not touched.</summary>
     public string KeyId { get; set; } = "dashboard";
 
+    /// <summary>Only for a lab opened at a local address over plain HTTP: the session's cookie is then not marked as
+    /// "HTTPS only", which some browsers refuse even on the same computer. Never on a real server, and refused with the
+    /// Entra sign-in. The package's own site is always HTTPS and never sets it.</summary>
+    public bool PlainHttp { get; set; }
+
     public PageEntraOptions Entra { get; set; } = new();
 
     public bool IsEntra => string.Equals(SignIn, EntraId, StringComparison.OrdinalIgnoreCase);
@@ -44,6 +49,7 @@ public sealed class PageOptions
         if (SessionHours is < 1 or > MaxSessionHours)
             throw new InvalidOperationException($"Page:SessionHours is {SessionHours}: expected 1 to {MaxSessionHours}.");
         if (string.IsNullOrWhiteSpace(KeyId)) throw new InvalidOperationException("Page:KeyId is empty.");
+        if (IsEntra && PlainHttp) throw new InvalidOperationException("Page:PlainHttp cannot be on with the Entra sign-in: the page must be on HTTPS.");
         if (IsEntra && Entra.Problem() is { } problem)
             throw new InvalidOperationException($"{problem} Set the Entra sign-in again with sudo xrc-page entra, or go back with sudo xrc-page password.");
     }

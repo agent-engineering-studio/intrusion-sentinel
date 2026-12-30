@@ -1,15 +1,18 @@
-# The monitoring page, published by nginx on its own port (8471), over HTTPS, to the internal network only. The Mappa
-# tab (the map and the attacks received) is public: no login. The other tabs (the SOC advice, the host status) ask for a
-# user and a password. Sourced by install.sh, as root. Idempotent: the certificate and the page's key are made once and
-# kept; the nginx site is rewritten on every run.
+# The monitoring page, published by nginx on its own port (8471), over HTTPS, to the internal network only. Nobody sees
+# anything of it before signing in: who signs in sees the map, an administrator also the other tabs (the SOC advice, the
+# host status). The server decides who reads what; this site only carries the requests to it.
+# Sourced by install.sh, as root. Idempotent: the certificate and the page's key are made once and kept; the nginx site
+# is rewritten on every run.
 #   DASHBOARD_PORT      the port (default 8471): not 80 or 443, so the customer's sites are not touched
 #   DASHBOARD_ALLOW     who may open it (default: loopback and the private ranges); space-separated addresses or networks
-#   DASHBOARD_USER      the user of the protected tabs (default admin)
-#   DASHBOARD_PASSWORD  its password. Given (the environment, or the container's .env): it is the one in use, written
-#                       again on every run, so changing it there changes it. Not given: generated on the first install
-#                       and printed once.
+#   DASHBOARD_USER      the first administrator of the page (default admin)
+#   DASHBOARD_PASSWORD  its password, at least 10 characters. Given (the environment, or the container's .env): it is the
+#                       one in use, set again on every run, so changing it there changes it. Not given: generated on the
+#                       first install and printed once.
+# More accounts, viewers, and the sign-in with Microsoft Entra ID: sudo xrc-page.
 # The page reads the package's API through this site, which adds a key of its own (Id "dashboard"): the browser never
-# sees a key, and the key the AI agent uses is not shared with the page.
+# sees a key, and the key the AI agent uses is not shared with the page. For the server that key means "a person at a
+# browser": a request with it is answered only to who signed in.
 
 DASHBOARD_PORT="${DASHBOARD_PORT:-8471}"
 DASHBOARD_ALLOW="${DASHBOARD_ALLOW:-127.0.0.1 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7}"
@@ -17,6 +20,8 @@ DASHBOARD_USER="${DASHBOARD_USER:-admin}"
 DASHBOARD_DIR=/etc/nginx/sentinel-dashboard
 DASHBOARD_ENV=/etc/intrusion-sentinel/dashboard.env
 DASHBOARD_SITE=sentinel-dashboard
+DASHBOARD_LOG=/var/log/nginx/sentinel-dashboard.log
+PAGE_USERS=/etc/intrusion-sentinel/page-users
 NGINX_MARKER=/etc/nginx/.sentinel-installed
 
 dashboard_nginx() {
@@ -35,6 +40,73 @@ nginx_has_modsecurity() {
   nginx -V 2>&1 | grep -qi 'modsecurity'
 }
 
+# The program just installed keeps the accounts (… page …): it hashes the passwords and writes the file whole.
+page_accounts() { "${APP_DIR:-/opt/intrusion-sentinel}/IntrusionSentinel.Server" page "$@" --file "$PAGE_USERS"; }
+
+# The page's accounts. A password given in the environment is the first administrator's, set again on every run. With
+# no account yet: the one an older version kept for nginx becomes an administrator with the same password (the upgrade);
+# on a new install one is made, with a password printed once.
+dashboard_accounts() {
+  if [[ ! "$DASHBOARD_USER" =~ ^[A-Za-z0-9._@-]+$ ]]; then
+    echo "dashboard: DASHBOARD_USER may hold only letters, digits and . _ @ -" >&2; return 1
+  fi
+  local names; names="$(page_accounts list 2>/dev/null | awk -F'\t' 'NF > 1 { print $1 }')"
+  if [[ -n "${DASHBOARD_PASSWORD:-}" ]]; then
+    local how=(add "$DASHBOARD_USER" --admin)
+    if grep -qixF -- "$DASHBOARD_USER" <<< "$names"; then how=(password "$DASHBOARD_USER"); fi
+    if printf '%s\n' "$DASHBOARD_PASSWORD" | page_accounts "${how[@]}" >/dev/null 2>&1; then
+      names="$DASHBOARD_USER"
+    else
+      echo "dashboard: DASHBOARD_PASSWORD was not accepted (at least 10 characters, on one line): the accounts are left as they were" >&2
+    fi
+  fi
+  if [[ -z "$names" ]]; then
+    if [[ -f "$DASHBOARD_DIR/htpasswd" ]] && page_accounts adopt --htpasswd "$DASHBOARD_DIR/htpasswd" >/dev/null 2>&1; then
+      DASHBOARD_ADOPTED="$(page_accounts list | awk -F'\t' 'NR == 1 { print $1 }')"
+    else
+      local made
+      made="$(page_accounts add "$DASHBOARD_USER" --admin --generate)" || { echo "dashboard: the page's first account could not be made" >&2; return 1; }
+      DASHBOARD_NEW_PASSWORD="$(sed -n 's/^password: //p' <<< "$made")"
+    fi
+  fi
+  # nginx no longer asks for a password: the file it read is not kept.
+  rm -f "$DASHBOARD_DIR/htpasswd"
+  [[ -f "$PAGE_USERS" ]] && chgrp "$USER_NAME" "$PAGE_USERS" && chmod 0640 "$PAGE_USERS"
+}
+
+# Wrong passwords at the page's sign-in, in fail2ban: the server slows them down by itself, and here the address that
+# goes on is banned, in the log the toolkit already reads. Only where fail2ban is installed. Its configuration is tested
+# before the reload: a jail that fail2ban refuses is removed, and fail2ban is left as it was.
+dashboard_jail() {
+  command -v fail2ban-client >/dev/null && [[ -d /etc/fail2ban/jail.d ]] || return 0
+  # fail2ban does not start a jail whose log is missing.
+  [[ -f "$DASHBOARD_LOG" ]] || { install -d /var/log/nginx; install -m 0640 -o www-data -g adm /dev/null "$DASHBOARD_LOG" 2>/dev/null || : > "$DASHBOARD_LOG"; }
+  cat > /etc/fail2ban/filter.d/sentinel-page.conf <<'FILTER'
+# Written by intrusion-sentinel: a sign-in to the monitoring page that was refused (wrong name or password, or too many).
+[Definition]
+failregex = ^<HOST> \S+ \S+ \[[^\]]+\] "POST /auth/login HTTP/[0-9.]+" (?:401|429)\s
+ignoreregex =
+FILTER
+  cat > /etc/fail2ban/jail.d/sentinel-page.conf <<JAIL
+# Written by intrusion-sentinel: bans an address that keeps trying passwords at the monitoring page.
+[sentinel-page]
+enabled = true
+filter = sentinel-page
+port = $DASHBOARD_PORT
+logpath = $DASHBOARD_LOG
+backend = auto
+maxretry = 10
+findtime = 600
+bantime = 3600
+JAIL
+  if ! fail2ban-client -t >/dev/null 2>&1; then
+    rm -f /etc/fail2ban/filter.d/sentinel-page.conf /etc/fail2ban/jail.d/sentinel-page.conf
+    echo "dashboard: fail2ban refuses the page's jail: removed it, fail2ban unchanged. The server still slows wrong passwords down." >&2
+    return 0
+  fi
+  if systemctl is-active --quiet fail2ban; then fail2ban-client reload >/dev/null 2>&1 || true; fi
+}
+
 dashboard_setup() {
   dashboard_nginx || return 1
   install -d -m 0750 "$DASHBOARD_DIR"
@@ -48,17 +120,8 @@ dashboard_setup() {
     chmod 0600 "$DASHBOARD_DIR/tls.key"
   fi
 
-  # The user and password of the protected tabs, hashed (apr1, as nginx reads it): never stored in clear here. A
-  # password given in the environment is the one in use; without one, the file is made once with a generated password.
-  if [[ ! "$DASHBOARD_USER" =~ ^[A-Za-z0-9._@-]+$ ]]; then
-    echo "dashboard: DASHBOARD_USER may hold only letters, digits and . _ @ -" >&2; return 1
-  fi
-  if [[ -n "${DASHBOARD_PASSWORD:-}" || ! -f "$DASHBOARD_DIR/htpasswd" ]]; then
-    local password="${DASHBOARD_PASSWORD:-$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20)}"
-    printf '%s:%s\n' "$DASHBOARD_USER" "$(printf '%s' "$password" | openssl passwd -apr1 -stdin)" > "$DASHBOARD_DIR/htpasswd"
-    [[ -n "${DASHBOARD_PASSWORD:-}" ]] || DASHBOARD_NEW_PASSWORD="$password"
-  fi
-  chgrp www-data "$DASHBOARD_DIR" "$DASHBOARD_DIR/htpasswd" 2>/dev/null && chmod 0640 "$DASHBOARD_DIR/htpasswd"
+  dashboard_accounts || return 1
+  chgrp www-data "$DASHBOARD_DIR" 2>/dev/null
   chmod 0750 "$DASHBOARD_DIR"
 
   # The page's key: in clear for nginx only (root), its hash for the service.
@@ -77,9 +140,11 @@ dashboard_setup() {
   if nginx_has_modsecurity; then waf="    modsecurity off;"; fi
   local site=/etc/nginx/sites-available/$DASHBOARD_SITE
   [[ -d /etc/nginx/sites-available ]] || site=/etc/nginx/conf.d/$DASHBOARD_SITE.conf
+  # An older version's site left the map open to anyone: said once, at the upgrade that closes it.
+  if [[ -f "$site" ]] && grep -q 'auth_basic' "$site"; then DASHBOARD_CLOSED=1; fi
   cat > "$site" <<SITE
-# Written by intrusion-sentinel (install.sh): the monitoring page, read-only, internal network only. The map
-# tab is public; the SOC advice and the host status ask for the user and password of htpasswd.
+# Written by intrusion-sentinel (install.sh): the monitoring page, read-only, internal network only. Nothing of it is
+# seen before signing in: the server answers each request by who the person is (nobody, a viewer, an administrator).
 server {
     listen $DASHBOARD_PORT ssl;
     listen [::]:$DASHBOARD_PORT ssl;
@@ -87,8 +152,9 @@ server {
     ssl_certificate     $DASHBOARD_DIR/tls.crt;
     ssl_certificate_key $DASHBOARD_DIR/tls.key;
     ssl_protocols TLSv1.2 TLSv1.3;
-    # The page's own log: its requests every few seconds are not the sites' traffic the package reads.
-    access_log /var/log/nginx/sentinel-dashboard.log;
+    # The page's own log: its requests every few seconds are not the sites' traffic the package reads. fail2ban reads
+    # in it the sign-ins that were refused (the jail sentinel-page).
+    access_log $DASHBOARD_LOG;
 
 $allow    deny all;
 
@@ -98,31 +164,30 @@ $waf
 
     add_header X-Frame-Options DENY always;
     add_header X-Content-Type-Options nosniff always;
-    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'" always;
+    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'" always;
 
+    # The page itself: static files, with no data in them.
     location = / { proxy_pass http://127.0.0.1:8470; }
     location = /index.html { proxy_pass http://127.0.0.1:8470; }
     location = /sentinel-logo.svg { proxy_pass http://127.0.0.1:8470; }
-    location = /logo { proxy_pass http://127.0.0.1:8470; }
-    location = /brand { proxy_pass http://127.0.0.1:8470; }
     location /vendor/ { proxy_pass http://127.0.0.1:8470; }
-    # Public, read only: what the Mappa tab shows (the attacks received, who is banned, the server's place on the map, and
-    # where the application on Azure is tried from: places only, nothing that who tried chose).
-    # X-Xrc-Public-View: the summary blanks address, account and command of the Falco alerts of an administrator's session
-    # or of the toolkit's install. The administrators' activity is never in it (/api/admin-activity, below, with the password).
-    location ~ ^/api/(summary|banned|site|azure-places)\$ {
-        limit_except GET { deny all; }
+    # The sign-in and the sign-out. With the page's key: the server lets a person sign in only through this site.
+    location /auth/ {
+        limit_except GET POST { deny all; }
+        client_max_body_size 64k;
         include $DASHBOARD_DIR/key.conf;
-        proxy_set_header X-Xrc-Public-View 1;
+        # The browser's address, for the server's count of wrong passwords and its log. Set here, in each place that
+        # passes a request on (nginx does not inherit it where another header is set), so what a browser sends under
+        # that name is never believed.
+        proxy_set_header X-Real-IP \$remote_addr;
         proxy_pass http://127.0.0.1:8470;
     }
-    # Everything else the page reads (the SOC advice, the guardians, the posture, the VPN): user and password. GET only,
-    # and never /mcp.
-    location /api/ {
+    # What the page reads, and this installation's name and logo. GET only, and never /mcp. With the page's key the
+    # server asks for a session: without one it answers 401, to a viewer only the map's routes, in the public view.
+    location ~ ^/(api/|brand\$|logo\$) {
         limit_except GET { deny all; }
-        auth_basic "Intrusion Sentinel";
-        auth_basic_user_file $DASHBOARD_DIR/htpasswd;
         include $DASHBOARD_DIR/key.conf;
+        proxy_set_header X-Real-IP \$remote_addr;
         proxy_pass http://127.0.0.1:8470;
     }
     location / { return 404; }
@@ -137,7 +202,8 @@ SITE
     printf '%s\n' "$why" | tail -3 >&2
     return 1
   fi
-  echo "dashboard: https://$(hostname -I 2>/dev/null | awk '{print $1}'):$DASHBOARD_PORT (map: public; other tabs: user $(cut -d: -f1 "$DASHBOARD_DIR/htpasswd"))"
+  dashboard_jail
+  echo "dashboard: https://$(hostname -I 2>/dev/null | awk '{print $1}'):$DASHBOARD_PORT (everyone signs in; accounts: sudo xrc-page list)"
 }
 
 dashboard_start() {
