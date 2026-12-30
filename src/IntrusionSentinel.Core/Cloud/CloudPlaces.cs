@@ -21,10 +21,14 @@ public sealed record CloudPlaceView(string Watch, string Kind, string? Address, 
     DateTimeOffset First, DateTimeOffset Last);
 
 /// <summary>One watch as the page names it: whether its file is there and recent, and the sources it is not watching.</summary>
-public sealed record CloudWatchView(string Name, bool Answered, IReadOnlyList<string> NotWatched);
+public sealed record CloudWatchView(string Name, bool Answered, IReadOnlyList<string> NotWatched, int NotWatchedCount);
 
 /// <summary>The answer of <c>GET /api/azure-places</c>. No watch on the machine: both lists empty.</summary>
-public sealed record CloudPlacesView(IReadOnlyList<CloudWatchView> Watches, IReadOnlyList<CloudPlaceView> Places, int LeftOut);
+public sealed record CloudPlacesView(IReadOnlyList<CloudWatchView> Watches, IReadOnlyList<CloudPlaceView> Places, int LeftOut)
+{
+    /// <summary>A country and a city are what the log's geography says of the caller: text, shown as text, never followed.</summary>
+    public IReadOnlyList<string> Untrusted { get; } = ["places[].country", "places[].city"];
+}
 
 /// <summary>The signals of the rules that report attempts, as places. Pure.</summary>
 public static class CloudPlaces
@@ -101,7 +105,10 @@ public static class CloudPlaces
     /// here, and one that is not what a place is, is dropped. A watch whose file is missing, unreadable or old is named as not
     /// answering, and its places are not shown: an old map must not look like today's.
     /// </summary>
-    public static CloudPlacesView ForPage(IReadOnlyList<(string Watch, CloudPlacesFile? File)> watches, DateTimeOffset now, int hours)
+    /// <param name="publicView">Who asks has no password (the map's public tab): the name a person gave a watch is replaced by
+    /// its folder's, the sources that are not watched are counted and not named, and an address inside a network is left out.
+    /// They say something of the organisation, not of who tries it.</param>
+    public static CloudPlacesView ForPage(IReadOnlyList<(string Watch, CloudPlacesFile? File)> watches, DateTimeOffset now, int hours, bool publicView = false)
     {
         hours = Math.Clamp(hours, 1, CloudReport.MaxHours);
         var states = new List<CloudWatchView>();
@@ -110,11 +117,13 @@ public static class CloudPlaces
         foreach (var (watch, file) in watches)
         {
             var answered = file is not null && now - file.WrittenAt <= Fresh && file.WrittenAt <= now.AddMinutes(5);
-            var name = UntrustedText.Clean(file?.Name, 60) is { Length: > 0 } n && UntrustedText.Injection(file!.Name) is null ? n : watch;
-            states.Add(new CloudWatchView(name, answered, answered ? (file!.NotWatched ?? []).Take(8).Select(s => UntrustedText.Clean(s, 60) ?? "").Where(s => s.Length > 0).ToList() : []));
+            var name = !publicView && UntrustedText.Clean(file?.Name, 60) is { Length: > 0 } n && UntrustedText.Injection(file!.Name) is null ? n : watch;
+            var blind = answered ? (file!.NotWatched ?? []).Take(8).Select(s => UntrustedText.Clean(s, 60) ?? "").Where(s => s.Length > 0).ToList() : [];
+            states.Add(new CloudWatchView(name, answered, publicView ? [] : blind, blind.Count));
             if (!answered) continue;
             leftOut += Math.Max(0, file!.LeftOut);
-            all.AddRange((file.Places ?? []).Take(Max).Select(p => Checked(name, p)).OfType<CloudPlaceView>().Where(p => now - p.Last <= TimeSpan.FromHours(hours)));
+            all.AddRange((file.Places ?? []).Take(Max).Select(p => Checked(name, p)).OfType<CloudPlaceView>()
+                .Where(p => now - p.Last <= TimeSpan.FromHours(hours) && !(publicView && p.Address is { } a && CloudRules.IsInternal(a))));
         }
         var sorted = all.OrderBy(p => Array.IndexOf(Order, p.Severity)).ThenByDescending(p => p.Last).ToList();
         return new CloudPlacesView(states, sorted.Take(Max).ToList(), leftOut + Math.Max(0, sorted.Count - Max));

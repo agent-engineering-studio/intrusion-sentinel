@@ -45,7 +45,20 @@ parser and its placing run on sample places
 - **The count of a refused login is the signal's**, on every address of it: the audit's count by address is not kept.
   The page says "on the server, from all the addresses".
 
+- **Without the page's password the answer says less** (safety review): the watch's folder name in place of the name a
+  person gave it, the number of sources not watched in place of their names, no address inside a network. The package's
+  nginx already marks the public routes with a header; the route reads it.
+- **A refresh that fails takes the marks away** (safety review), and the page says that the places are not updated.
+- **The route is asked without the browser's own credentials**, so that a machine whose nginx site is older, where the
+  route asks for a password, never opens a sign-in window on the public map.
+- **A city is taken only inside the outline of its country** (safety review): a name alone is on more than one continent.
+- **The file is read as a regular file, up to its limit, at most once every ten seconds** (safety review).
+
 ## Not done, and said
+
+- An address of the organisation that is on the internet (the office, the application's own way out) is still shown
+  on the public map when it is refused: the watch has no list of them for these rules.
+- Whether a caller can choose the country, the city or the address the application's log records is not verified.
 
 - The page was not opened in a browser with places: its script is parsed and its placing is run on sample places.
 - `geo_info_from_ip_address` was not run on a real workspace. Without it an address has no position and is in the list.

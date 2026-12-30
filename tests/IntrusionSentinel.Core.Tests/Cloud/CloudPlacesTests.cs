@@ -93,7 +93,7 @@ public sealed class CloudPlacesTests : IDisposable
         var state = new CloudState();
         for (var i = 0; i < CloudPlaces.Max + 7; i++)
         {
-            var s = Signal(CloudRules.RequestSqlInjection, "Low", $"198.51.{i / 250}.{i % 250 + 1}", 3);
+            var s = Signal(CloudRules.RequestSqlInjection, "Low", $"{(i < 250 ? "198.51.100" : "203.0.113")}.{i % 250 + 1}", 3);
             state.Signals[s.Key] = s;
         }
 
@@ -145,6 +145,23 @@ public sealed class CloudPlacesTests : IDisposable
     }
 
     [Fact]
+    public void Without_a_password_the_page_is_told_less_about_the_organisation()
+    {
+        var file = new CloudPlacesFile("Customer Alpha production", Now, ["sql-audit: unreadable", "waf: waiting"],
+            [Place(CloudPlaces.Precise, "198.51.100.7", Now.AddHours(-1)), Place(CloudPlaces.Precise, "10.77.0.4", Now.AddHours(-1))], 0);
+
+        var open = CloudPlaces.ForPage([("staging", file)], Now, 24, publicView: true);
+        var signedIn = CloudPlaces.ForPage([("staging", file)], Now, 24);
+
+        // The name a person gave the watch, the names of the sources, an address inside a network: not for everyone.
+        Assert.Equal(("staging", 0, 2), (open.Watches[0].Name, open.Watches[0].NotWatched.Count, open.Watches[0].NotWatchedCount));
+        Assert.Equal("198.51.100.7", Assert.Single(open.Places).Address);
+        Assert.DoesNotContain("Customer", JsonSerializer.Serialize(open, Json));
+        Assert.Equal(("Customer Alpha production", 2, 2), (signedIn.Watches[0].Name, signedIn.Watches[0].NotWatched.Count, signedIn.Places.Count));
+        Assert.Contains("places[].city", open.Untrusted);
+    }
+
+    [Fact]
     public void The_page_s_service_finds_each_watch_by_its_folder_and_a_machine_without_a_watch_shows_nothing()
     {
         var reader = new AzurePlacesReader(new Clock(Now), _root.FullName);
@@ -160,10 +177,13 @@ public sealed class CloudPlacesTests : IDisposable
         Write("intrusion-sentinel-azure-Bad Name", JsonSerializer.Serialize(File(Now), Json));
         Write("intrusion-sentinel", JsonSerializer.Serialize(File(Now), Json));
         Directory.CreateDirectory(Path.Combine(_root.FullName, "intrusion-sentinel-azure-empty"));
+        // A link in place of the file is not read: it could point to anything the service can open.
+        Directory.CreateDirectory(Path.Combine(_root.FullName, "intrusion-sentinel-azure-link"));
+        System.IO.File.CreateSymbolicLink(Path.Combine(_root.FullName, "intrusion-sentinel-azure-link", CloudPlaces.FileName), Path.Combine(_root.FullName, "intrusion-sentinel-azure", CloudPlaces.FileName));
 
-        var view = reader.Read(24);
+        var view = new AzurePlacesReader(new Clock(Now), _root.FullName).Read(24);
 
-        Assert.Equal([("Shop production", true), ("empty", false), ("staging", false)], view.Watches.Select(w => (w.Name, w.Answered)));
+        Assert.Equal([("Shop production", true), ("empty", false), ("link", false), ("staging", false)], view.Watches.Select(w => (w.Name, w.Answered)));
         Assert.Equal("198.51.100.7", Assert.Single(view.Places).Address);
     }
 

@@ -117,7 +117,7 @@ for f in "$ETC_DIR"/azure.d/*.env; do
 done
 
 # ---- the monitoring page, when it was installed ----
-# places_of <label> <state folder>: the file a watch of Azure writes for the page's map at each round.
+# places_of <label> <state folder> <service>: the file a watch of Azure writes for the page's map at each round.
 places_of() {
   local file="$2/places.json"
   if [[ ! -s "$file" ]]; then

@@ -7,7 +7,8 @@ namespace IntrusionSentinel.Server.Cloud;
 /// <summary>
 /// Every <see cref="AzureOptions.Interval"/>: asks each source its questions, one after the other, keeps what the rules recognise and
 /// sends what a person must know. A source that fails is marked and never stops the others. After a stop it looks back to the last good
-/// reading, at most a day. It reads Azure and writes only its own state file.
+/// reading, at most a day. It reads Azure and writes two files in its own
+/// state folder: its state, and the places of the attempts for the page's map (<see cref="CloudPlaces.FileName"/>).
 /// </summary>
 public sealed class CloudWatch(AzureOptions options, ILogAnalytics logs, IAlertSender sender, AlertOptions alerts, TimeProvider clock, ILogger<CloudWatch> log) : BackgroundService
 {

@@ -11,5 +11,5 @@
 - [x] T007 [US3] The notices of a watch that does not answer and of a source that is not watched, same file (FR-010, SC-004)
 - [x] T008 The route in the package's nginx (`deploy/linux/dashboard.sh`) and the line of `deploy/linux/xrc-check` (FR-013, FR-015)
 - [x] T009 `docs/azure.md`, `docs/reference.md`, `CHANGELOG.md` (FR-016)
-- [ ] T010 Give the diff to `safety-reviewer` and correct what it finds
+- [x] T010 Give the diff to `safety-reviewer` and correct what it finds. Corrected: a failed refresh left old marks; the public view said the watches' names, the sources not watched and internal addresses; the file read without a limit and at every request; a watch dropped in silence; a city placed by name alone; documentation addresses in one test; three comments
 - [ ] T011 A person opens the page on a machine with a watch and real places (SC-001, SC-002, SC-005)
