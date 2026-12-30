@@ -70,6 +70,9 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: v
 .guardian span { display: block; color: var(--muted); font-size: 11px; }
 .light.ok { background: var(--ok); } .light.stopped, .light.log-unreadable { background: var(--critical); } .light.missing { background: var(--line); border: 1px solid var(--muted); }
 .vpn-users { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.trial-form { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: end; margin: 8px 0; font-size: 13px; }
+.trial-form label { display: flex; flex-direction: column; gap: 2px; }
+#trial-box[hidden], #trial-window[hidden] { display: none; }
 .vpn-user { display: flex; justify-content: space-between; gap: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; font-size: 12px; }
 .vpn-user span { color: var(--muted); text-align: right; }
 .vpn-user.away { border-color: var(--high); } .vpn-user.away span { color: var(--high); }
@@ -290,6 +293,21 @@ body.map-only .view-mappa main { grid-template-rows: 1fr 300px; }
       <div class="muted" style="font-size:12px" data-i18n="adminNote">Gli indirizzi fidati (TRUSTED_SOURCES): l'ufficio, la VPN di chi amministra. Non sono attaccanti e non vanno sulla mappa; un ban resta un ban.</div>
       <div class="vpn-users" id="admin-list"></div>
     </div>
+    <div class="card" id="trial-box" hidden>
+      <h2 data-i18n="trialTitle">Permesso per una prova dal lab</h2>
+      <div class="muted" style="font-size:12px" data-i18n="trialNote">Per provare dal lab le difese di una tua applicazione su Azure. Il permesso vale per una sola applicazione e per poco tempo; il server scrive chi lo ha chiesto. Il codice si vede una volta sola: copialo nella console del lab.</div>
+      <form id="trial-form" class="trial-form" autocomplete="off">
+        <label><span data-i18n="trialHost">Applicazione</span> <select id="trial-host"></select></label>
+        <label><span data-i18n="trialMinutes">Minuti</span> <input id="trial-minutes" type="number" min="1" max="60" value="30"></label>
+        <label><span data-i18n="trialKept">Dove è conservata l'autorizzazione scritta</span> <input id="trial-kept" type="text" maxlength="200"></label>
+        <span id="trial-window" hidden>
+          <label><span data-i18n="trialFrom">Finestra concordata: dalle</span> <input id="trial-from" type="datetime-local"></label>
+          <label><span data-i18n="trialUntil">alle</span> <input id="trial-until" type="datetime-local"></label>
+        </span>
+        <button type="submit" data-i18n="trialAsk">Chiedi il permesso</button>
+      </form>
+      <div id="trial-out" class="muted" style="font-size:13px"></div>
+    </div>
     <div class="card" id="egress-box">
       <h2 data-i18n="egress">Siti e indirizzi bloccati in uscita</h2>
       <div class="vpn-users" id="egress-list"></div>
@@ -467,6 +485,12 @@ const UI = {
     adminTitle: "Accessi di amministrazione",
     adminNote: "Gli indirizzi fidati (TRUSTED_SOURCES): l'ufficio, la VPN di chi amministra. Non sono attaccanti e non vanno sulla mappa; un ban resta un ban.",
     adminNone: "Nessun accesso dagli indirizzi fidati nel periodo (o nessun indirizzo fidato configurato).",
+    trialTitle: "Permesso per una prova dal lab",
+    trialNote: "Per provare dal lab le difese di una tua applicazione su Azure. Il permesso vale per una sola applicazione e per poco tempo; il server scrive chi lo ha chiesto. Il codice si vede una volta sola: copialo nella console del lab.",
+    trialHost: "Applicazione", trialMinutes: "Minuti", trialKept: "Dove è conservata l'autorizzazione scritta",
+    trialFrom: "Finestra concordata: dalle", trialUntil: "alle", trialAsk: "Chiedi il permesso", trialProduction: "produzione",
+    trialCode: (code, until) => `Codice del permesso: ${code} · vale fino alle ${until}. Non sarà mostrato di nuovo.`,
+    trialRefused: (why) => `Permesso non dato: ${why}`, trialDown: "Il server non ha risposto: nessun permesso è stato dato.",
     adminLine: (a) => [`${a.sshLogins} accessi SSH`, a.sshFailures ? `${a.sshFailures} falliti` : "", a.firewallBlocks ? `${a.firewallBlocks} blocchi firewall` : "",
       a.idsAlerts ? `${a.idsAlerts} alert IDS` : "", a.wafAlerts ? `${a.wafAlerts} alert WAF` : "", a.webAuthFailures ? `${a.webAuthFailures} login web rifiutati` : "",
       a.hostAlerts ? `${a.hostAlerts} alert Falco` : "", a.bans ? `${a.bans} ban` : ""].filter(Boolean).join(" · "),
@@ -649,6 +673,12 @@ const UI = {
     adminTitle: "Administration access",
     adminNote: "The trusted addresses (TRUSTED_SOURCES): the office, the administrators' VPN. They are not attackers and not on the map; a ban is still a ban.",
     adminNone: "No access from the trusted addresses in the period (or no trusted address configured).",
+    trialTitle: "Permit for a trial from the lab",
+    trialNote: "To test from the lab the defences of an application of yours on Azure. The permit is for one application and for a short time; the server writes who asked for it. The code is shown once: copy it into the lab's console.",
+    trialHost: "Application", trialMinutes: "Minutes", trialKept: "Where the written authorisation is kept",
+    trialFrom: "Agreed window: from", trialUntil: "until", trialAsk: "Ask for the permit", trialProduction: "production",
+    trialCode: (code, until) => `Code of the permit: ${code} · it holds until ${until}. It will not be shown again.`,
+    trialRefused: (why) => `Permit not given: ${why}`, trialDown: "The server did not answer: no permit was given.",
     adminLine: (a) => [`${a.sshLogins} SSH logins`, a.sshFailures ? `${a.sshFailures} failed` : "", a.firewallBlocks ? `${a.firewallBlocks} firewall blocks` : "",
       a.idsAlerts ? `${a.idsAlerts} IDS alerts` : "", a.wafAlerts ? `${a.wafAlerts} WAF alerts` : "", a.webAuthFailures ? `${a.webAuthFailures} web logins refused` : "",
       a.hostAlerts ? `${a.hostAlerts} Falco alerts` : "", a.bans ? `${a.bans} bans` : ""].filter(Boolean).join(" · "),
@@ -1741,6 +1771,42 @@ $("signout").addEventListener("click", async () => {
   if (typeof r.next === "string" && r.next.startsWith("https://login.microsoftonline.com/")) location.href = r.next;
   else location.reload();
 });
+// The permit for a trial from the lab (specification 010): only for an administrator who signed in with Microsoft Entra
+// ID, and only when this server names an application that may be tested. The page asks; the server decides.
+let trialTargets = [];
+function trialKind() {
+  const target = trialTargets.find(x => x.host === $("trial-host").value);
+  const production = !!(target && target.production);
+  $("trial-window").hidden = !production;
+  $("trial-minutes").max = production ? 30 : 60;
+  if (production && Number($("trial-minutes").value) > 30) $("trial-minutes").value = 30;
+}
+async function startTrials() {
+  if (!who || who.signIn !== "entra" || !who.admin) return;
+  let found = null;
+  try { found = await fetch("auth/trial-targets").then(r => r.ok ? r.json() : null); } catch { found = null; }
+  trialTargets = found && Array.isArray(found.targets) ? found.targets.filter(x => x && typeof x.host === "string") : [];
+  if (!trialTargets.length) return;
+  $("trial-host").innerHTML = trialTargets.map(x => `<option value="${esc(x.host)}">${esc(x.host)}${x.production ? " · " + esc(t("trialProduction")) : ""}</option>`).join("");
+  $("trial-box").hidden = false;
+  trialKind();
+}
+$("trial-host").addEventListener("change", trialKind);
+$("trial-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const out = $("trial-out");
+  out.textContent = "";
+  const when = (id) => { const v = $(id).value; return v ? new Date(v).toISOString() : null; };
+  const body = { host: $("trial-host").value, minutes: Number($("trial-minutes").value), authorisationKeptAt: $("trial-kept").value,
+    windowFrom: when("trial-from"), windowUntil: when("trial-until") };
+  try {
+    const r = await fetch("auth/trial-permits", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const answer = await r.json().catch(() => ({}));
+    if (r.status === 201 && typeof answer.code === "string")
+      out.textContent = t("trialCode", answer.code, new Date(answer.expiresAt).toLocaleTimeString());
+    else out.textContent = t("trialRefused", typeof answer.error === "string" ? answer.error : String(r.status));
+  } catch { out.textContent = t("trialDown"); }
+});
 async function start() {
   try { who = await fetch("auth/me").then(r => r.ok ? r.json() : null); } catch { who = null; }
   // An older server has no auth/me: it is opened as it always was.
@@ -1752,6 +1818,7 @@ async function start() {
     document.body.classList.add("signed-in");
     document.body.classList.toggle("viewer", !who.admin);
     $("who-name").textContent = `${who.name} · ${t(who.admin ? "whoAdmin" : "whoViewer")}`;
+    startTrials();
     let want = "";
     try { want = sessionStorage.getItem("xrc-want") || ""; sessionStorage.removeItem("xrc-want"); } catch { }
     if (want && !document.body.classList.contains("map-only")) setView(want);

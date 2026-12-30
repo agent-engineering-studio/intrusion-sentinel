@@ -88,6 +88,16 @@ services:
       # External servers the console may arm besides lab-01 (exact host names, comma-separated). Empty: none.
       # Only hosts whose owner gave written authorisation to test them: see RESPONSIBLE_USE.md.
       EXTERNAL_TARGETS: ${EXTERNAL_TARGETS:-}
+      # A trial of an application on Azure (specification 010, RESPONSIBLE_USE.md). Empty, the default: trials stay on
+      # lab-01. The API address and a key of the server that watches the application: the console asks it whether a
+      # permit holds. The watch of Azure's own API and key, when they are not the same. A person writes these in
+      # lab/.env; the application's host must also be in EXTERNAL_TARGETS.
+      TRIAL_SERVER: ${TRIAL_SERVER:-}
+      TRIAL_SERVER_KEY: ${TRIAL_SERVER_KEY:-}
+      TRIAL_WATCH_API: ${TRIAL_WATCH_API:-}
+      TRIAL_WATCH_KEY: ${TRIAL_WATCH_KEY:-}
+      # Up to 20 addresses of the application that ask who is calling, for the scenario of the refused requests.
+      TRIAL_PROTECTED_PATHS: ${TRIAL_PROTECTED_PATHS:-}
     volumes:
       # The employee's VPN configuration written by lab-01: the lost laptop of the VPN scenarios (read-only here).
       - lab-vpn:/lab/vpn:ro

@@ -61,7 +61,7 @@ COPY --from=scanner /out/nuclei-templates /lab/nuclei-templates
 COPY --from=scanner /out/gotestwaf /lab/gotestwaf
 
 WORKDIR /lab
-COPY entrypoint.sh console.py scenarios.py sender.py forwarder.py checks.py trials.py trial.py ./
+COPY entrypoint.sh console.py scenarios.py sender.py forwarder.py checks.py trials.py trial.py compare.py arming.py ./
 COPY checks/ checks/
 COPY tests/ tests/
 COPY static/ static/

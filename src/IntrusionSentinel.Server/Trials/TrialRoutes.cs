@@ -85,7 +85,8 @@ public static class TrialRoutes
                 if (fresh) memory.Asked[permit.ObjectId] = now;
                 administrator = await roles.IsAdministratorAsync(permit.ObjectId, fresh, http.RequestAborted);
             }
-            if (TrialPermits.WhyNot(permit, options.Usable(), administrator, now) is { } reason) return No(reason);
+            var targets = options.Usable();
+            if (TrialPermits.WhyNot(permit, targets, administrator, now) is { } reason) return No(reason);
 
             var from = Address(http);
             store.Checked(permit.Id, now, from);
@@ -93,6 +94,8 @@ public static class TrialRoutes
             {
                 holds = true, @operator = permit.Name, host = permit.Host, production = permit.Production, watch = permit.Watch,
                 expiresAt = permit.ExpiresAt, seenFrom = from,
+                // Said to the operator before a trial on staging: its watch is also production's, and its messages go to the same people.
+                watchAlsoReadsProduction = !permit.Production && targets.Any(t => t.Production && t.Watch == permit.Watch),
             });
         }).RequireAuthorization(KeyPolicies.Query);
     }

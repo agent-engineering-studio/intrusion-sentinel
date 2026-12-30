@@ -25,4 +25,8 @@ or `200 {"holds":false,"reason":"expired|revoked|not-administrator|not-a-target|
 - A wrong code and an unknown one answer the same, after the same time.
 - The role is asked again from Azure at most once a minute for a person; if Azure does not answer, `holds` is false.
 - `seenFrom` is the address the request came from, as the package's nginx gives it.
+- `watchAlsoReadsProduction` (bool) is also in a `holds: true` answer: the permit is for staging and a production target
+  has the same watch. The console says it before a trial.
+- The console does not take the watching server's address from its page: `TRIAL_SERVER` and `TRIAL_SERVER_KEY` are in
+  the lab's `lab/.env`, with `TRIAL_WATCH_API` and `TRIAL_WATCH_KEY` when the watch of Azure answers elsewhere. HTTPS only.
 - At most 30 checks a minute for a key; over that, `429`.

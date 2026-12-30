@@ -26,7 +26,7 @@ only; T027 to T029 are a person's.
 - [x] T008 [US2] GoTestWAF in `lab/attacker/Dockerfile`, the same way, with the same confirmation
 - [x] T009 [US2] The scenario "scanner" in `lab/attacker/trial.py`: arguments built in code from the check set, results read as lines of JSON, carried as untrusted text; a check whose path the application does not have is counted as not applicable, not as stopped; marked as allowed outside the lab (FR-008, FR-013)
 - [x] T010 [US2] The scenario "web-firewall tester" in `lab/attacker/trial.py`: the fixed families, the count by family of stopped and answered (FR-009, SC-003)
-- [ ] T011 [US2] Both scenarios in the console's page `lab/attacker/static/index.html`, in Italian and in English, with the stop button (FR-012)
+- [x] T011 [US2] Both scenarios in the console's page `lab/attacker/static/index.html`, in Italian and in English, with the stop button (FR-012)
 
 ## Phase 4: User Story 1 - a trial and its outcome (P1)
 
@@ -34,15 +34,15 @@ only; T027 to T029 are a person's.
 - [x] T013 [US1] Tests, then the permit's rules in `src/IntrusionSentinel.Core/Trials/TrialPermits.cs`: the fields and limits of [data-model.md](./data-model.md) `Target.Host`, `Target.Production`, `Target.Watch`, `Permit.Id`, `Permit.ObjectId`, `Permit.Name`, `Permit.Host`, `Permit.Production`, `Permit.Watch`, `Permit.IssuedAt`, `Permit.ExpiresAt`, `Permit.AuthorisationKeptAt`, `Permit.WindowFrom`, `Permit.WindowUntil`, `Permit.Revoked`, and when a permit holds; tests in `tests/IntrusionSentinel.Core.Tests/Trials/TrialPermitsTests.cs` (FR-002, FR-002a, FR-002c)
 - [x] T014 [US1] The targets and the permits' file in `src/IntrusionSentinel.Server/Trials/TrialOptions.cs` and `TrialPermitStore.cs` (`Trials:Targets`, `trial-permits.json`, at most 50)
 - [x] T015 [US1] The three routes of [contracts/permit.md](./contracts/permit.md) in `src/IntrusionSentinel.Server/Trials/TrialRoutes.cs`, on `IMachineRoles.IsAdministratorAsync` with `fresh: true`, refusing a sign-in that is not Entra, with `Permit.LastCheckAt` and `Permit.LastCheckFrom` of [data-model.md](./data-model.md); tests in `tests/IntrusionSentinel.Core.Tests/Trials/TrialRoutesTests.cs` (FR-002, FR-002a, FR-002b, FR-003, SC-009)
-- [ ] T016 [US1] The routes in the package's nginx (`deploy/linux/dashboard.sh`) and the button "permit for a trial" in the administrator's part of `src/IntrusionSentinel.Server/wwwroot/index.html`, in Italian and in English
-- [ ] T017 [US1] The console arms by permit in `lab/attacker/console.py`: the code checked with the watching server before arming and before every trial, the operator's name as the server gave it, a refusal when the server does not answer; the host also in `EXTERNAL_TARGETS`; outside the lab only the scenarios of this feature and the web ones of today, never a port scan, SSH, the VPN, a database port or Metasploit; tests in `lab/attacker/tests/test_arming.py` (FR-001 to FR-004, FR-006, SC-004)
-- [ ] T018 [US1] The comparison in `lab/attacker/compare.py`: reads `GET /api/cloud` of the permit's watch, and gives the outcome by the table of [data-model.md](./data-model.md); tests with stored answers in `lab/attacker/tests/test_compare.py` (FR-015, FR-016, SC-007)
+- [x] T016 [US1] The routes in the package's nginx (`deploy/linux/dashboard.sh`) and the button "permit for a trial" in the administrator's part of `src/IntrusionSentinel.Server/wwwroot/index.html`, in Italian and in English
+- [x] T017 [US1] The console arms by permit in `lab/attacker/console.py`: the code checked with the watching server before arming and before every trial, the operator's name as the server gave it, a refusal when the server does not answer; the host also in `EXTERNAL_TARGETS`; outside the lab only the scenarios of this feature and the web ones of today, never a port scan, SSH, the VPN, a database port or Metasploit; tests in `lab/attacker/tests/test_arming.py` (FR-001 to FR-004, FR-006, SC-004)
+- [x] T018 [US1] The comparison in `lab/attacker/compare.py`: reads `GET /api/cloud` of the permit's watch, and gives the outcome by the table of [data-model.md](./data-model.md); tests with stored answers in `lab/attacker/tests/test_compare.py` (FR-015, FR-016, SC-007)
 - [ ] T019 [US1] A test that the watch reads a request with the mark as any other, in `tests/IntrusionSentinel.Core.Tests/Cloud/CloudRulesTests.cs` (FR-017)
 
 ## Phase 5: User Story 3 - production (P2)
 
-- [ ] T020 [US3] The window and the shorter permit for a target marked as production, in `TrialPermits.cs` and its tests; the console refuses a trial outside the window and uses `production.json` (FR-002c, FR-010)
-- [ ] T021 [US3] The console says, before a trial on staging, when the target shares its watch with a production target; one trial at a time for an application (spec, edge cases)
+- [x] T020 [US3] The window and the shorter permit for a target marked as production, in `TrialPermits.cs` and its tests; the console refuses a trial outside the window and uses `production.json` (FR-002c, FR-010)
+- [x] T021 [US3] The console says, before a trial on staging, when the target shares its watch with a production target; one trial at a time for an application (spec, edge cases)
 
 ## Phase 6: User Story 4 - the report (P2)
 

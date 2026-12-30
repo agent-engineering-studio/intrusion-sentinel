@@ -244,6 +244,25 @@ input:focus { outline: none; border-color: var(--cyan-dim); box-shadow: 0 0 0 2p
   </div>
   <div class="sidenote" id="t-sidenote" style="margin-top: 10px"></div>
 
+  <!-- le prove di un'applicazione su Azure (specifica 010): un codice di permesso, cinque scenari fissi, un arresto -->
+  <div class="card-box config" id="trial-card" style="margin-top: 14px">
+    <h2><span class="pip"></span><span id="tt-title"></span></h2>
+    <div class="card-pad">
+      <div class="state" id="trial-state"></div>
+      <div class="sidenote" id="tt-note" style="margin: 6px 0"></div>
+      <div class="config-inputs">
+        <input id="trial-code" type="password" autocomplete="off" maxlength="64">
+        <button class="btn" id="trial-arm"></button>
+        <button class="btn ghost" id="trial-disarm"></button>
+        <button class="btn ghost" id="trial-stop"></button>
+      </div>
+      <div class="config-inputs" id="trial-buttons" style="margin-top: 8px"></div>
+      <span id="trial-msg"></span>
+      <pre id="trial-log" style="max-height: 180px; overflow: auto; font-size: 12px; margin: 8px 0 0; white-space: pre-wrap"></pre>
+      <div id="trial-list" style="font-size: 12px; margin-top: 8px"></div>
+    </div>
+  </div>
+
   <!-- 2 · sotto, due colonne: a sinistra gli attacchi, a destra il feed live -->
   <div class="work">
     <div class="attacks">
@@ -563,6 +582,60 @@ document.querySelectorAll("#langtog button").forEach(b => b.addEventListener("cl
   lang = b.dataset.lang; try { localStorage.setItem("lang", lang); } catch {}
   applyLang();
 }));
+
+// ── le prove su Azure (specifica 010) ─────────────────────────────────────
+// The page gives a code and presses fixed buttons: no address, no path, no payload. What comes back (names of an
+// operator, of a host, of a check) is text from other machines and is always written with esc().
+const TT = {
+  it: { title: "Prove di un'applicazione su Azure", note: "Fuori dal lab una prova parte solo con un permesso: un amministratore lo chiede nella pagina del server che sorveglia l'applicazione, dopo l'accesso con Microsoft Entra ID, e ne copia qui il codice. Senza permesso gli stessi scenari vanno su lab-01.",
+    code: "codice del permesso", arm: "Arma con il permesso", disarm: "Disarma", stop: "Ferma la prova",
+    lab: "● lab-01 — nessun permesso: le prove restano nel lab", unset: "● lab-01 — in lab/.env non è indicato il server che sorveglia (TRIAL_SERVER, TRIAL_SERVER_KEY)",
+    armed: (s) => `● ${s.host}${s.production ? " · PRODUZIONE" : ""} — operatore ${s.operator}, permesso fino alle ${new Date(s.expiresAt).toLocaleTimeString()}`,
+    shared: "Attenzione: la sorveglianza di questa applicazione è la stessa della produzione: i suoi messaggi arrivano alle stesse persone.",
+    running: "prova in corso", none: "Nessuna prova ancora.", expect: "segnale atteso", sent: "inviate", stoppedN: "fermate", passedN: "passate", endedBy: "finita per" },
+  en: { title: "Trials of an application on Azure", note: "Outside the lab a trial starts only with a permit: an administrator asks for it on the page of the server that watches the application, after signing in with Microsoft Entra ID, and copies its code here. With no permit the same scenarios go to lab-01.",
+    code: "code of the permit", arm: "Arm with the permit", disarm: "Disarm", stop: "Stop the trial",
+    lab: "● lab-01 — no permit: the trials stay in the lab", unset: "● lab-01 — lab/.env does not name the watching server (TRIAL_SERVER, TRIAL_SERVER_KEY)",
+    armed: (s) => `● ${s.host}${s.production ? " · PRODUCTION" : ""} — operator ${s.operator}, permit until ${new Date(s.expiresAt).toLocaleTimeString()}`,
+    shared: "Mind: the watch of this application is also production's: its messages go to the same people.",
+    running: "a trial is running", none: "No trial yet.", expect: "expected signal", sent: "sent", stoppedN: "stopped", passedN: "passed", endedBy: "ended by" },
+};
+let trialState = null;
+function drawTrial() {
+  const d = TT[lang], s = trialState;
+  $("tt-title").textContent = d.title; $("tt-note").textContent = d.note;
+  $("trial-code").placeholder = d.code; $("trial-arm").textContent = d.arm; $("trial-disarm").textContent = d.disarm; $("trial-stop").textContent = d.stop;
+  if (!s) return;
+  $("trial-state").innerHTML = `<b class="on">${esc(s.armed ? d.armed(s) : (s.set ? d.lab : d.unset))}</b>`
+    + (s.running ? ` <span class="sub">${esc(d.running)}</span>` : "")
+    + (s.armed && s.sharedWithProduction ? `<div class="sub">${esc(d.shared)}</div>` : "");
+  $("trial-disarm").disabled = !s.armed; $("trial-stop").disabled = !s.running;
+  $("trial-buttons").innerHTML = (s.scenarios || []).map(x =>
+    `<button class="btn ghost" data-trial="${esc(x.id)}" ${s.running ? "disabled" : ""} title="${esc(x.expect ? d.expect + ": " + x.expect : "")}">${esc(lang === "en" ? x.title_en : x.title)}</button>`).join("");
+  $("trial-log").textContent = (s.log || []).map(l => `${l.t}  ${lang === "en" ? l.msg_en : l.msg}`).join("\n");
+  const rows = (s.trials || []).map(x => {
+    const expected = (x.expected || []).map(e => `${e.rule}: ${e.outcome}${e.reason ? " (" + e.reason + ")" : ""}`).join("; ");
+    const passed = (x.passed || []).length;
+    return `<div>${esc(x.trial)} · ${esc(x.scenario)} · ${esc(x.host)} · ${esc(d.sent)} ${esc(x.sent)}, ${esc(d.stoppedN)} ${esc(x.refused)}, ${esc(d.passedN)} ${esc(passed)} · ${esc(d.endedBy)} ${esc(x.endedBy)}${expected ? " · <b>" + esc(expected) + "</b>" : ""}</div>`;
+  });
+  $("trial-list").innerHTML = rows.length ? rows.join("") : `<span style="color:var(--muted)">${esc(d.none)}</span>`;
+}
+async function refreshTrial() {
+  const s = await fetch("/api/trial").then(r => r.ok ? r.json() : null).catch(() => null);
+  if (s) { trialState = s; drawTrial(); }
+}
+async function trialPost(path, body) {
+  const r = await fetch("/api/trial/" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }).catch(() => null);
+  const answer = r ? await r.json().catch(() => ({})) : {};
+  $("trial-msg").textContent = r && r.ok ? "" : (typeof answer.error === "string" ? answer.error : "—");
+  refreshTrial();
+}
+$("trial-arm").addEventListener("click", () => { const code = $("trial-code").value; $("trial-code").value = ""; trialPost("arm", { code }); });
+$("trial-disarm").addEventListener("click", () => trialPost("disarm"));
+$("trial-stop").addEventListener("click", () => trialPost("stop"));
+$("trial-buttons").addEventListener("click", (e) => { const id = e.target && e.target.dataset && e.target.dataset.trial; if (id) trialPost("run/" + encodeURIComponent(id)); });
+document.querySelectorAll("#langtog button").forEach(b => b.addEventListener("click", drawTrial));
+drawTrial(); refreshTrial(); setInterval(refreshTrial, 2000);
 
 applyLang();            // fill static text immediately (scenarios load next)
 loadScenarios();

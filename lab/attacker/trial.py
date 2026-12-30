@@ -190,9 +190,11 @@ def refused_requests(snd, check_set, log):
     seen_no = sum(1 for _, s in watched.seen if s in (401, 403))
     log(f"{len(watched.seen)} richieste su {len(paths)} indirizzi: {seen_no} rifiutate (401, 403)",
         f"{len(watched.seen)} requests on {len(paths)} addresses: {seen_no} refused (401, 403)")
+    # Here the application's own "sign in first" (401) is a request that was stopped, as 403 is.
     tally = counts(watched.seen, missing_is_a_result=False)
+    tally["answered"] -= sum(1 for _, s in watched.seen if s == 401)
     tally["refused"] = seen_no
-    return {"byFamily": {"refused-requests": tally}, "passed": _passed("refused-requests", watched.seen, False),
+    return {"byFamily": {"refused-requests": tally}, "passed": [p for p in _passed("refused-requests", watched.seen, False) if p["status"] != 401],
             "applicable": seen_no > 0}
 
 

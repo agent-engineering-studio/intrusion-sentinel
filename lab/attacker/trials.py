@@ -12,7 +12,7 @@ from pathlib import Path
 FILE = Path(os.environ.get("TRIALS_FILE", "/lab/trials/trials.jsonl"))
 ENDED_BY = ("finished", "person", "errors", "permit", "limit")
 OUTCOMES = ("stopped and seen", "passed and seen", "stopped, not seen", "passed, not seen", "not judged")
-REASONS = (None, "source-missing", "logs-late", "address-banned", "stopped-early", "not-applicable")
+REASONS = (None, "source-missing", "logs-late", "address-banned", "stopped-early", "not-applicable", "place-hidden")
 _lock = threading.Lock()
 _SAFE = re.compile(r"[^A-Za-z0-9/._~-]")
 

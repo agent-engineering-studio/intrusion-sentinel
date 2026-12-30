@@ -7,6 +7,10 @@ A different server running the package can be tested instead ("Server da testare
 - its host name is listed in EXTERNAL_TARGETS (lab/.env; empty, the default: external testing is off);
 - the operator confirms they hold written authorisation from the server's owner to test it;
 - GET {url}/status answers 200 with the server's own API key, proving the operator can already read it.
+A trial of an application on Azure that a server watches (specification 010) is another thing, with stricter rules: it
+starts only with a permit that an administrator got on the watching server's page, and the page of this console takes
+the permit's code and nothing else (arming.py). The watching server's address and key are in lab/.env.
+
 Against an external server only the web-layer scenarios run (never the request flood, SSH, port scans or Metasploit),
 from this container's own address. Every arming and every run is written to the audit log (stdout, as JSON lines).
 See RESPONSIBLE_USE.md.
@@ -22,7 +26,11 @@ import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
+import arming
+import checks
 import scenarios
+import trial
+import trials
 
 LAB_API = f"http://{os.environ.get('TARGET_IT', '198.51.100.20')}/intrusion-mcp/api/"
 KEY = os.environ["LAB_API_KEY"]
@@ -31,12 +39,24 @@ TUNNEL = os.environ.get("TUNNEL_CONTROLLER", "http://tunnel:8092")
 # The external hosts an operator may arm, besides lab-01: exact host names, comma-separated. Empty: none.
 ALLOWED_EXTERNAL = {h.strip().lower() for h in os.environ.get("EXTERNAL_TARGETS", "").split(",") if h.strip()}
 runner = scenarios.Runner()
+# What a trial says while it runs, for the page: the last lines, as plain text.
+_trial_log = []
+
+
+def trial_log(it, en=None):
+    _trial_log.append({"t": time.strftime("%H:%M:%S"), "msg": trials.clean_text(it, 200), "msg_en": trials.clean_text(en or it, 200)})
+    del _trial_log[:-200]
 
 
 def audit(event, **fields):
     """One JSON line per security-relevant action, on stdout (docker logs intrusion-lab-attacker). Never the key."""
     print(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "audit": event, **fields}, ensure_ascii=False), flush=True)
 scenarios.start_c2()
+
+# The desk of the trials. The check sets are read here: a set that breaks a rule stops the console at its start.
+desk = arming.Desk(ALLOWED_EXTERNAL, checks.load(), server=os.environ.get("TRIAL_SERVER"), key=os.environ.get("TRIAL_SERVER_KEY"),
+                   watch=os.environ.get("TRIAL_WATCH_API"), watch_key=os.environ.get("TRIAL_WATCH_KEY"),
+                   lab_target=os.environ.get("TARGET_INTERNET", "203.0.113.250"), audit=audit)
 
 # The server under test. None = lab-01 (the default). Otherwise {"api": base, "key": key, "host": hostname, "web": host}
 # after its key has been verified. Guarded by a lock: the HTTP server is threaded.
@@ -86,10 +106,36 @@ class Handler(BaseHTTPRequestHandler):
             t = current_target()
             return self._send(200, {"mode": t["mode"], "host": t.get("host"), "api": None if t["mode"] == "lab" else t["api"],
                                     "external_enabled": bool(ALLOWED_EXTERNAL)})
+        if url.path == "/api/trial":
+            return self._send(200, {**desk.state(), "log": _trial_log[-60:], "trials": (desk.recent or trials.read(most=20))[-20:][::-1],
+                                    "scenarios": [{"id": s[0], "expect": s[2], "title": s[3], "title_en": s[4]} for s in trial.SCENARIOS]})
+        return self._send(404, {"error": "not found"})
+
+    def _trial(self, parts):
+        """The trials of specification 010: a code arms, a button starts one fixed scenario, a button stops it."""
+        if parts == ["arm"]:
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return self._send(400, {"error": "not a request of this page"})
+            try:
+                body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 1024)) or b"{}")
+            except (ValueError, json.JSONDecodeError):
+                return self._send(400, {"error": "richiesta non valida"})
+            state, error = desk.arm(body.get("code") if isinstance(body, dict) else None)
+            return self._send(200, state) if state else self._send(403, {"error": error})
+        if parts == ["disarm"]:
+            desk.disarm()
+            return self._send(200, desk.state())
+        if parts == ["stop"]:
+            return self._send(200, {"stopped": desk.stop()})
+        if len(parts) == 2 and parts[0] == "run":
+            number, error = desk.start(parts[1], trial_log)
+            return self._send(202, {"trial": number}) if number else self._send(409, {"error": error})
         return self._send(404, {"error": "not found"})
 
     def do_POST(self):
         parts = urllib.parse.urlsplit(self.path).path.strip("/").split("/")
+        if parts[:2] == ["api", "trial"]:
+            return self._trial(parts[2:])
         if len(parts) == 4 and parts[:2] == ["api", "scenarios"] and parts[3] == "run":
             target = current_target()
             run, error = runner.start(parts[2], target)

@@ -77,9 +77,17 @@ class Sender:
         self._silent = 0
         self.sent = self.answered = self.refused = self.no_answer = self.errors = 0
         self.ended_by = None
+        # Whether the first and the last request were stopped (refused, or never answered): how a trial knows that its
+        # address was already banned when it began.
+        self.first_stopped = self.last_stopped = None
+        self._why = "person"
 
-    def stop(self):
-        """A person's stop: no request leaves after this."""
+    def stop(self, reason="person"):
+        """A person's stop, or the end of the permit: no request leaves after this."""
+        if reason not in ("person", "permit"):
+            raise ValueError("unknown reason to stop")
+        if not self._stop.is_set():
+            self._why = reason
         self._stop.set()
 
     def send(self, method, path, headers=None, body=None, host=None):
@@ -98,7 +106,7 @@ class Sender:
             if self.ended_by:
                 raise Stopped(self.ended_by)
             if self._stop.is_set():
-                self._end("person")
+                self._end(self._why)
             if self.sent >= self.limits.per_trial:
                 self._end("limit")
             now = self._clock()
@@ -107,7 +115,7 @@ class Sender:
                 now = self._next
             self._next = now + 1.0 / self.limits.per_second
             if self._stop.is_set():
-                self._end("person")
+                self._end(self._why)
             self.sent += 1
             sent = {k: v for k, v in (headers or {}).items() if k.lower() not in ("host", "user-agent", MARK_HEADER.lower())}
             sent["User-Agent"] = USER_AGENT
@@ -122,6 +130,9 @@ class Sender:
 
     def _count(self, status):
         failed = status is None or status >= 500
+        self.last_stopped = status is None or status in REFUSED
+        if self.first_stopped is None:
+            self.first_stopped = self.last_stopped
         if status is None:
             self.no_answer += 1
             self._silent += 1
