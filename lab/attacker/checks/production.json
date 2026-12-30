@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "limits": { "perSecond": 2, "perTrial": 300 },
+  "scanner": { "tool": "nuclei", "toolVersion": "", "templatesCommit": "", "templates": [] },
+  "tester": { "tool": "gotestwaf", "toolVersion": "", "families": [] }
+}
