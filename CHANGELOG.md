@@ -6,6 +6,17 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-30
+
+### Added
+- **The watch of Azure reports attempts, not only what was obtained** ([specification 008](specs/008-refused-attempts/spec.md)).
+  Three rules: `refused-sql-logins` (logins to a database server refused more than 10 times in an hour, critical when one
+  of those addresses also got in), `exploring-requests` (from one place, more than 20 requests refused by protected
+  functions on at least 5 different addresses, with how many of its requests the same functions answered) and
+  `request-sql-injection` (a form of SQL injection in the address of a request, with whether one was answered or slow).
+  New settings: `Azure:SqlRefusedLogins`, `Azure:RefusedRequests`, `Azure:RefusedPaths`, `Azure:KnownPlaces`,
+  `Azure:DisabledRules`. Tested on Microsoft's query engine with invented rows; not yet read from a real workspace.
+
 ### Fixed
 - **`deploy/azure/setup.sh` stopped at "Your sign-in"** with "no organisation id came back", on a real sign-in. The
   Azure command line writes a list of two values on two lines, and the setup read them as one line of two columns. It
@@ -288,7 +299,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.11.0...v0.12.0

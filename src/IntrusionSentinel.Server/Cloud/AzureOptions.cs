@@ -35,6 +35,22 @@ public sealed class AzureOptions
     public List<string> DefenderSeverities { get; set; } = [];
     public int WafBlockedRequests { get; set; } = 20;
     public DateTimeOffset? SqlKnownUntil { get; set; }
+
+    /// <summary>Refused logins to one database server in an hour, above which it is reported.</summary>
+    public int SqlRefusedLogins { get; set; } = 10;
+
+    /// <summary>Requests refused (401, 403) to one place in an hour, above which it is reported, when they were on at least
+    /// <see cref="RefusedPaths"/> different addresses of the application.</summary>
+    public int RefusedRequests { get; set; } = 20;
+
+    public int RefusedPaths { get; set; } = 5;
+
+    /// <summary>Places that are yours (the office, a test): an address, or "country / city" as a signal wrote it. Their refused
+    /// requests are not reported as exploring.</summary>
+    public List<string> KnownPlaces { get; set; } = [];
+
+    /// <summary>Rules switched off by name, of <see cref="CloudRules.CanBeSwitchedOff"/>.</summary>
+    public List<string> DisabledRules { get; set; } = [];
     public string? StatePath { get; set; }
 
     public TimeSpan Interval => TimeSpan.FromSeconds(Math.Clamp(IntervalSeconds, 30, 3600));
@@ -56,6 +72,9 @@ public sealed class AzureOptions
             if (!on.Contains(CloudSources.Defender)) off.Add(CloudRules.DefenderAlert);
             if (!on.Contains(CloudSources.SqlAudit)) off.Add(CloudRules.NewSqlLogin);
             if (!on.Contains(CloudSources.Waf)) off.Add(CloudRules.WafSqlInjection);
+            if (!on.Contains(CloudSources.SqlAudit) || !Policy.Runs(CloudRules.RefusedSqlLogins)) off.Add(CloudRules.RefusedSqlLogins);
+            if (!app || !Policy.Runs(CloudRules.ExploringRequests)) off.Add(CloudRules.ExploringRequests);
+            if (!app || !Policy.Runs(CloudRules.RequestSqlInjection)) off.Add(CloudRules.RequestSqlInjection);
             return off;
         }
     }
@@ -65,7 +84,15 @@ public sealed class AzureOptions
         : CloudSources.All.Where(s => Sources.Contains(s, StringComparer.OrdinalIgnoreCase)).ToList();
 
     public CloudPolicy Policy => new(Names(ApprovedHosts), Names(ApprovedDatabases), ChangeOperations.Select(o => o.Trim()).Where(o => o.Length > 0).ToList(),
-        Math.Max(1, ChangesPerHour), DefenderSeverities.Count == 0 ? ["High"] : DefenderSeverities.Select(s => s.Trim()).ToList(), Math.Max(1, WafBlockedRequests), SqlKnownUntil);
+        Math.Max(1, ChangesPerHour), DefenderSeverities.Count == 0 ? ["High"] : DefenderSeverities.Select(s => s.Trim()).ToList(), Math.Max(1, WafBlockedRequests), SqlKnownUntil)
+    {
+        SqlRefusedLogins = Math.Max(1, SqlRefusedLogins),
+        RefusedRequests = Math.Max(1, RefusedRequests),
+        RefusedPaths = Math.Max(1, RefusedPaths),
+        // As a signal writes a place, and also as a message does, with its dots in brackets.
+        KnownPlaces = KnownPlaces.Select(p => string.Join(' ', p.Replace("[.]", ".", StringComparison.Ordinal).Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant()).Where(p => p.Length > 0).Distinct(StringComparer.Ordinal).ToList(),
+        SwitchedOff = DisabledRules.Select(r => r.Trim()).Where(r => r.Length > 0).ToList(),
+    };
 
     /// <summary>Stops the start, with the setting's name. <paramref name="forCheck"/>: the list of approved hosts may still be empty.</summary>
     public void Validate(bool forCheck = false)
@@ -77,6 +104,8 @@ public sealed class AzureOptions
             throw new InvalidOperationException($"Azure:Sources: '{unknown}' is not one of {string.Join(", ", CloudSources.All)}.");
         if (DefenderSeverities.FirstOrDefault(s => !Severities.Contains(s.Trim(), StringComparer.OrdinalIgnoreCase)) is { } level)
             throw new InvalidOperationException($"Azure:DefenderSeverities: '{level}' is not one of {string.Join(", ", Severities)}.");
+        if (DisabledRules.FirstOrDefault(r => r.Trim().Length > 0 && !CloudRules.CanBeSwitchedOff.Contains(r.Trim(), StringComparer.Ordinal)) is { } rule)
+            throw new InvalidOperationException($"Azure:DisabledRules: '{rule}' is not one of {string.Join(", ", CloudRules.CanBeSwitchedOff)}. The other rules stop with their source (Azure:Sources) or their list.");
         foreach (var host in ApprovedHosts.Concat(ApprovedDatabases))
             if (Uri.CheckHostName(host.Trim().Trim('[', ']')) == UriHostNameType.Unknown || host.Contains('*'))
                 throw new InvalidOperationException($"Azure:ApprovedHosts / ApprovedDatabases: '{host}' is not an exact host name. No wildcard, scheme, port or path: a pattern would also approve an attacker's resource in Azure.");

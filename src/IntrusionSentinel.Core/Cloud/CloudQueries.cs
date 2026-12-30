@@ -20,6 +20,9 @@ public static class CloudQueries
     public const string Defender = "defender";
     public const string SqlLogins = "sql-logins";
     public const string Waf = "waf";
+    public const string SqlRefused = "sql-refused";
+    public const string Exploring = "exploring";
+    public const string Injection = "injection";
     public const string Fresh = "fresh";
 
     /// <summary>The most rows one question returns; an answer this long is marked as cut.</summary>
@@ -36,9 +39,15 @@ public static class CloudQueries
             HostCalls(policy, window),
             .. policy.ApprovedDatabases.Count > 0 ? [DatabaseCalls(policy, window)] : Array.Empty<CloudQuery>(),
             .. policy.ChangeOperations.Count > 0 ? [ConfigurationChanges(policy, window)] : Array.Empty<CloudQuery>(),
+            .. policy.Runs(CloudRules.ExploringRequests) ? [ExploringRequests(policy, window)] : Array.Empty<CloudQuery>(),
+            .. policy.Runs(CloudRules.RequestSqlInjection) ? [InjectionInRequests(window)] : Array.Empty<CloudQuery>(),
         ],
         CloudSources.Defender => [DefenderAlerts(policy, window)],
-        CloudSources.SqlAudit => [NewSqlLogins(policy, window, now)],
+        CloudSources.SqlAudit =>
+        [
+            NewSqlLogins(policy, window, now),
+            .. policy.Runs(CloudRules.RefusedSqlLogins) ? [RefusedSqlLogins(policy, window)] : Array.Empty<CloudQuery>(),
+        ],
         CloudSources.Waf => [WafSqlInjection(policy, window)],
         _ => throw new ArgumentOutOfRangeException(nameof(source), source, "unknown source"),
     };
@@ -148,6 +157,109 @@ public static class CloudQueries
         | where passed > 0 or refused >= {p.WafBlockedRequests.ToString(CultureInfo.InvariantCulture)}
         | order by passed desc, refused desc
         | take {MaxRows}
+        """, RecentDays);
+
+    // Refused: the login failed, or the server's firewall stopped it. Counted by server: a dozen addresses that try one account are
+    // one attempt. In the everyday window all together; after a stop by clock hour, so that a long window does not add up a normal
+    // day. "entered": addresses of those refused that the audit also shows with something that succeeded.
+    private static CloudQuery RefusedSqlLogins(CloudPolicy p, int window) => new(SqlRefused, CloudSources.SqlAudit, $"""
+        let audit = AzureDiagnostics
+            | where Category == "SQLSecurityAuditEvents"
+            | where TimeGenerated > ago({RecentDays}d) and ingestion_time() > ago({window}m)
+            | extend server = tostring(LogicalServerName_s), ip = tostring(client_ip_s), login = tostring(server_principal_name_s),
+                program = tostring(application_name_s), bad = action_name_s has "FAILED"
+            | where isnotempty(server);
+        let inside = audit | where not(bad) and isnotempty(ip) | distinct server, ip | extend got = 1;
+        audit
+        | where bad
+        | join kind=leftouter inside on server, ip
+        | summarize attempts = count(), addresses = dcount(ip), entered = dcountif(ip, got == 1), ips = strcat_array(make_set(ip, 10), ", "),
+            enteredIps = strcat_array(make_set_if(ip, got == 1, 5), ", "),
+            logins = strcat_array(make_set(login, 5), ", "), programs = strcat_array(make_set(program, 5), ", "),
+            firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated)
+            by server{(window > 75 ? ", hour = bin(TimeGenerated, 1h)" : "")}
+        | where attempts > {p.SqlRefusedLogins.ToString(CultureInfo.InvariantCulture)}
+        | summarize gotIn = max(entered), gotInFrom = take_anyif(enteredIps, entered > 0), arg_max(attempts, addresses, ips, logins, programs, firstSeen, lastSeen) by server
+        | project server, attempts, addresses, entered = gotIn, enteredIps = coalesce(gotInFrom, ""), ips, logins, programs, firstSeen, lastSeen
+        | top {MaxRows} by attempts desc
+        """, RecentDays);
+
+    // The place of a request: its address, or the country and the city when the log hides the address (0.0.0.0 or nothing); "?" for
+    // one the log does not give, so that the place a person reads is the place a person can name. It is what the log says, not
+    // proof: some servers take the address from a header the caller writes.
+    private const string Place = """
+        | extend ip = trim(@"\s+", tostring(ClientIP)), country = trim(@"\s+", tostring(ClientCountryOrRegion)), city = trim(@"\s+", tostring(ClientCity))
+            | extend hidden = isempty(ip) or ip == "0.0.0.0"
+            | extend place = iff(hidden, strcat(iff(isempty(country), "?", country), " / ", iff(isempty(city), "?", city)), ip)
+        """;
+
+    // Refused by a protected function (401, 403), from one place, on several different addresses of the application: one address
+    // repeated is a client whose session expired. "answered": what the same place obtained from the functions that refused it.
+    // A request for a page that does not exist (404) is not counted: scanners make thousands and reach nothing.
+    // A place a person named as known is left out. One named by country and city, where the address is hidden, is everyone
+    // there: it is still reported when something answered and the refusals are more than the answers. Normal users of a city are
+    // answered far more often than refused; who explores is refused far more often than answered.
+    private static CloudQuery ExploringRequests(CloudPolicy p, int window) => new(Exploring, CloudSources.AppInsights, $"""
+        let requests = AppRequests
+            | where ingestion_time() > ago({window}m)
+            {Place}
+            | extend path = tostring(parse_url(Url).Path), no = ResultCode in ("401", "403");
+        let closed = requests | where no | distinct place, Name;
+        let got = requests
+            | where ResultCode startswith "2"
+            | join kind=inner closed on place, Name
+            | summarize answered = sum(ItemCount), functions = strcat_array(make_set(Name, 5), ", ") by place;
+        requests
+        | where no
+        | summarize refused = sum(ItemCount), paths = dcount(path), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated)
+            by place, hidden{(window > 75 ? ", hour = bin(TimeGenerated, 1h)" : "")}
+        | where refused > {p.RefusedRequests.ToString(CultureInfo.InvariantCulture)} and paths >= {p.RefusedPaths.ToString(CultureInfo.InvariantCulture)}
+        | summarize arg_max(refused, paths, firstSeen, lastSeen) by place, hidden
+        | join kind=leftouter got on place
+        | project place, hidden, refused, paths, answered = coalesce(answered, 0), functions = coalesce(functions, ""), firstSeen, lastSeen
+        | where tolower(place) !in ({Literal(p.KnownPlaces)}) or (hidden and answered > 0 and refused > answered)
+        | top {MaxRows} by refused desc
+        """, RecentDays);
+
+    /// <summary>The forms of SQL injection looked for in the address of a request, decoded and in lower case. Fixed here: a word of
+    /// the SQL language alone ("select a plan") is not one. No brace and no double quote: the text goes in a KQL literal.</summary>
+    public const string InjectionForms =
+        @"(['\x22)]\s*(or|and)(\s+|\s*['\x22(])[\s('\x22]*\w*['\x22)]*\s*(=|<>|<|>|\blike\b)"
+        + @"|['\x22)]\s*(or|and)\s+(true|false|\d+)\s*(--|#|/\*)"
+        + @"|\b\d+\s+(or|and)\s+\d+\s*=\s*\d+"
+        + @"|union[\s(]+(all[\s(]+)?select\b"
+        + @"|waitfor\s+delay|;\s*(drop\s+(table|database)|exec(ute)?\s*(\s(xp_|sp_)|\()|shutdown\b|declare\s+@)"
+        + @"|\b(pg_)?sleep\s*\(\s*\d|benchmark\s*\(\s*\d|xp_cmdshell\s*['\x22(]|information_schema\.\w"
+        + @"|'\s*(--|/\*))";
+
+    /// <summary>A comment of the SQL language, which is put between two words in place of a space: taken out before the forms are
+    /// looked for.</summary>
+    public const string SqlComment = @"/\*.*?\*/";
+
+    /// <summary>The forms that make the database wait: only for these does a slow answer say that the injection worked. A request
+    /// to a function that is slow by itself, such as one that asks a model, says nothing.</summary>
+    public const string TimedForms = @"(waitfor\s+delay|\bsleep\s*\(|benchmark\s*\()";
+
+    /// <summary>Requests with a form of injection from one place before a signal, when none was answered and none was slow: one
+    /// request alone, which anybody can send, would let a stranger fill the messages one place at a time.</summary>
+    public const int InjectionAtLeast = 3;
+
+    // Slow: a request with a form that makes the database wait, which lasted longer than five seconds: how a blind injection is
+    // recognised. Errors: answered with a server error, the usual sign that the fragment reached the database's parser.
+    private static CloudQuery InjectionInRequests(int window) => new(Injection, CloudSources.AppInsights, $"""
+        AppRequests
+        | where ingestion_time() > ago({window}m)
+        | extend raw = tostring(Url)
+        | extend decoded = url_decode(raw)
+        | extend address = replace_regex(replace_string(tolower(iff(isempty(decoded), raw, decoded)), "+", " "), @"{SqlComment}", " ")
+        | extend form = extract(@"{InjectionForms}", 1, address)
+        | where isnotempty(form)
+        {Place}
+        | summarize calls = sum(ItemCount), answered = sumif(ItemCount, ResultCode startswith "2"), slow = sumif(ItemCount, DurationMs > 5000 and address matches regex @"{TimedForms}"),
+            errors = sumif(ItemCount, ResultCode startswith "5"), functions = strcat_array(make_set(Name, 5), ", "), sample = take_any(form), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated)
+            by place, hidden
+        | where answered > 0 or slow > 0 or errors > 0 or calls >= {InjectionAtLeast}
+        | top {MaxRows} by calls desc
         """, RecentDays);
 
     /// <summary>A list as KQL reads it: <c>dynamic(["a","b"])</c>. The JSON writer escapes the quotes.</summary>

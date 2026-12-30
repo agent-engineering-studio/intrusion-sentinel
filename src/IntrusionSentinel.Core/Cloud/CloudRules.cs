@@ -26,6 +26,13 @@ public static class CloudRules
     public const string DefenderAlert = "defender-alert";
     public const string NewSqlLogin = "new-sql-login";
     public const string WafSqlInjection = "waf-sql-injection";
+    public const string RefusedSqlLogins = "refused-sql-logins";
+    public const string ExploringRequests = "exploring-requests";
+    public const string RequestSqlInjection = "request-sql-injection";
+
+    /// <summary>The rules a person can switch off by name (<c>Azure:DisabledRules</c>): those that report attempts, which on some
+    /// applications are everyday noise. The others stop only with their source or their list.</summary>
+    public static readonly IReadOnlyList<string> CanBeSwitchedOff = [RefusedSqlLogins, ExploringRequests, RequestSqlInjection];
 
     private const int MaxText = 120;
 
@@ -38,6 +45,9 @@ public static class CloudRules
         [ConfigurationBurst] = "Was it an import or a release? If not, export the configuration as evidence and compare it with the approved copy.",
         [DefenderAlert] = "Open the alert in Defender for Cloud and give it an owner.",
         [NewSqlLogin] = "Does the account's owner recognise this address and program? The client chooses the program's name: a normal name proves nothing.",
+        [RefusedSqlLogins] = "For a person: do you know these addresses? If one of them also got in ('entered'), that account's password should be changed and what it did read. Refused logins say that these addresses do not pass, not that the password holds.",
+        [ExploringRequests] = "For a person: who owns the functions that answered ('functions')? Should they answer without credentials? If not, which key was used, and should it be revoked? Only a person names a place as their own (Azure:KnownPlaces), and by its address: a country and a city are everyone there.",
+        [RequestSqlInjection] = "For a person: if a request was slow or answered, read the application's and the database's logs at the same times. The value reached the application unchecked: the function should check it, whatever the outcome.",
         [WafSqlInjection] = "If requests passed (firewall in detection mode), look for the same times in the application's and the database's logs. Consider prevention mode.",
     };
 
@@ -50,6 +60,9 @@ public static class CloudRules
             CloudQueries.Defender => Defender(r, now),
             CloudQueries.SqlLogins => SqlLogin(r, now),
             CloudQueries.Waf => Waf(r, now),
+            CloudQueries.SqlRefused => SqlRefused(r, now),
+            CloudQueries.Exploring => Exploring(r, now),
+            CloudQueries.Injection => Injection(r, now),
             _ => throw new ArgumentOutOfRangeException(nameof(queryId), queryId, "unknown query"),
         }).OfType<CloudSignal>().GroupBy(s => s.Key, StringComparer.Ordinal).Select(Merge).ToList();
 
@@ -97,6 +110,54 @@ public static class CloudRules
         // Said again when requests that were all blocked begin to pass.
         return signal with { Key = $"{WafSqlInjection}|{signal.Subject}|{Clean(r.Text("site"))}|{(passed > 0 ? "passed" : "blocked")}" };
     }
+
+    // By server and by whether an address got in: said again when a refused address begins to pass.
+    private static CloudSignal? SqlRefused(CloudRow r, DateTimeOffset now)
+    {
+        if (Clean(r.Text("server")).Length == 0) return null;
+        var entered = r.Number("entered");
+        var signal = Signal(r, now, RefusedSqlLogins, entered > 0 ? "Critical" : "High", Clean(r.Text("server")), r.Number("attempts"),
+            ("addresses", Number(r, "addresses")), ("from", Names(r.Text("ips"), 10)), ("logins", Names(r.Text("logins"), 5)), ("programs", Names(r.Text("programs"), 5)),
+            ("entered", entered.ToString(CultureInfo.InvariantCulture)), ("enteredFrom", Names(r.Text("enteredIps"), 5)));
+        return signal with { Key = $"{RefusedSqlLogins}|{signal.Subject}|{(entered > 0 ? "entered" : "refused")}" };
+    }
+
+    private static CloudSignal? Exploring(CloudRow r, DateTimeOffset now)
+    {
+        var place = Clean(r.Text("place"));
+        if (place.Length == 0) return null;
+        var (answered, refused) = (r.Number("answered"), r.Number("refused"));
+        // Where the log hides the address the place is a city, and the answers can be other people's: high only when the refusals
+        // are more than the answers, as for someone who explores and unlike the normal users of a city.
+        var obtained = answered > 0 && (Hidden(r).Length == 0 || refused > answered);
+        var signal = Signal(r, now, ExploringRequests, obtained ? "High" : "Medium", place, refused,
+            ("paths", Number(r, "paths")), ("answered", answered.ToString(CultureInfo.InvariantCulture)), ("functions", Names(r.Text("functions"), 5)), ("address", Hidden(r)));
+        return signal with { Key = $"{ExploringRequests}|{place}|{(obtained ? "answered" : "refused")}" };
+    }
+
+    private static CloudSignal? Injection(CloudRow r, DateTimeOffset now)
+    {
+        var place = Clean(r.Text("place"));
+        if (place.Length == 0) return null;
+        var (answered, slow, errors) = (r.Number("answered"), r.Number("slow"), r.Number("errors"));
+        var severity = slow > 0 ? "High" : answered > 0 || errors > 0 ? "Medium" : "Low";
+        var signal = Signal(r, now, RequestSqlInjection, severity, place, r.Number("calls"),
+            ("answered", answered.ToString(CultureInfo.InvariantCulture)), ("slow", slow.ToString(CultureInfo.InvariantCulture)), ("errors", errors.ToString(CultureInfo.InvariantCulture)), ("functions", Names(r.Text("functions"), 5)),
+            ("sample", UntrustedText.Clean(r.Text("sample"), 40) ?? ""), ("address", Hidden(r)));
+        return signal with { Key = $"{RequestSqlInjection}|{place}|{severity}" };
+    }
+
+    /// <summary>What stands for a name that reads as text written for an AI: the name is left out, the others stay.</summary>
+    public const string LeftOut = "[text for an AI: left out]";
+
+    // A list the query joined with ", ": each name cleaned and cut by itself, so that one long or hostile name does not take the
+    // place of the others. An account name and a program's name are chosen by whoever tries to sign in, without a password.
+    private static string Names(string joined, int most) => string.Join(", ", joined.Split(", ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Take(most).Select(n => UntrustedText.Injection(n) is null ? UntrustedText.Clean(n, 60) ?? "" : LeftOut).Where(n => n.Length > 0));
+
+    // The application's log often hides who called: then the place is a country and a city, and two attackers there are one.
+    private static string Hidden(CloudRow r) =>
+        r.Text("hidden") is "true" or "True" or "1" ? "hidden by the log: the place is a country and a city. The gateway's or the web server's own log shows the address" : "";
 
     private static CloudSignal Signal(CloudRow r, DateTimeOffset now, string rule, string severity, string subject, long count, params (string Name, string Value)[] details)
     {

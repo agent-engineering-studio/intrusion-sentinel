@@ -6,7 +6,7 @@ public sealed record CloudSignalView(string Rule, string Severity, string Subjec
     IReadOnlyDictionary<string, string> Details, string Check);
 
 /// <summary>The answer of <c>intrusion_cloud_alerts</c>. <c>Healthy</c> is true only when every source that is on is read, complete
-/// and, if it always has data, not silent. <c>RulesOff</c>: the rules that are not running, for lack of a source or of a list.</summary>
+/// and, if it always has data, not silent. <c>RulesOff</c>: the rules that are not running, for lack of a source or of a list, or switched off by name.</summary>
 public sealed record CloudReport(string Name, bool Experimental, bool Healthy, int Hours, bool AlertsOn, IReadOnlyList<string> RulesOff, IReadOnlyList<CloudSourceView> Sources,
     IReadOnlyList<CloudSignalView> Signals, IReadOnlyList<string> Untrusted, string Note)
 {

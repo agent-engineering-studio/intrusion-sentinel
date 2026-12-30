@@ -37,6 +37,9 @@ public static class CloudAlerts
         [CloudRules.DefenderAlert] = ("Avviso grave di Defender", "Serious Defender alert"),
         [CloudRules.NewSqlLogin] = ("Accesso al database da un'origine nuova", "Database login from a new origin"),
         [CloudRules.WafSqlInjection] = ("SQL injection vista dal firewall web", "SQL injection seen by the web firewall"),
+        [CloudRules.RefusedSqlLogins] = ("Tentativi di accesso al database respinti", "Database logins refused"),
+        [CloudRules.ExploringRequests] = ("Qualcuno esplora le funzioni protette", "Someone explores the protected functions"),
+        [CloudRules.RequestSqlInjection] = ("SQL injection tentata nelle richieste", "SQL injection tried in the requests"),
         [SourceUnreadable] = ("Non riesco a leggere i log: non sto sorvegliando", "The logs cannot be read: nothing is being watched"),
         [SourceIncomplete] = ("Troppi dati per leggerli tutti: può mancare qualcosa", "Too much data to read it all: something may be missing"),
         [SourceSilent] = ("I log non arrivano più: non sto sorvegliando", "The logs stopped arriving: nothing is being watched"),
@@ -96,10 +99,22 @@ public static class CloudAlerts
         {
             CloudRules.NewSqlLogin => $"{Safe(s.Subject)} {(it ? "da" : "from")} {Safe(s.Details.GetValueOrDefault("address"))}",
             CloudRules.WafSqlInjection => $"{Safe(s.Subject)} → {Safe(s.Details.GetValueOrDefault("site"))}: {s.Details.GetValueOrDefault("passed")} {(it ? "passate" : "passed")}, {s.Details.GetValueOrDefault("blocked")} {(it ? "bloccate" : "blocked")}",
+            CloudRules.RefusedSqlLogins => $"{Safe(s.Subject)}: {s.Count} {(it ? "tentativi da" : "attempts from")} {Detail(s, "addresses")} {(it ? "indirizzi" : "addresses")} ({SafeList(s, "from")}), account {SafeList(s, "logins")}"
+                + (Detail(s, "entered") != "0" ? it ? $". ATTENZIONE: {Detail(s, "entered")} di questi indirizzi risulta anche entrato ({SafeList(s, "enteredFrom")})" : $". WARNING: {Detail(s, "entered")} of these addresses also got in ({SafeList(s, "enteredFrom")})" : it ? ", nessuno entrato in questa lettura" : ", none got in in this reading"),
+            CloudRules.ExploringRequests => $"{Safe(s.Subject)}{(s.Details.ContainsKey("address") ? it ? " (indirizzo nascosto dal log: il luogo è una città, le risposte possono essere di altri)" : " (address hidden by the log: the place is a city, the answers can be other people's)" : "")}: {s.Count} {(it ? "rifiutate su" : "refused on")} {Detail(s, "paths")} {(it ? "indirizzi diversi" : "different addresses")}"
+                + (Detail(s, "answered") != "0" ? it ? $". {Detail(s, "answered")} HANNO AVUTO RISPOSTA da: {SafeList(s, "functions")}" : $". {Detail(s, "answered")} WERE ANSWERED by: {SafeList(s, "functions")}" : it ? ", nessuna ha avuto risposta in questa lettura" : ", none was answered in this reading"),
+            CloudRules.RequestSqlInjection => $"{Safe(s.Subject)}: {s.Count} {(it ? "richieste a" : "requests to")} {SafeList(s, "functions")}, {Detail(s, "answered")} {(it ? "con risposta" : "answered")}, {Detail(s, "errors")} {(it ? "con errore del server" : "with a server error")}, {Detail(s, "slow")} {(it ? "fatte attendere" : "made to wait")}",
             _ => Safe(s.Subject),
         };
         return $"{what} ({Time(s.Last)})";
     }
+
+    // A list of names: each made safe by itself, so that one name written for an AI does not blank the others.
+    private static string SafeList(CloudSignal s, string name) => s.Details.TryGetValue(name, out var v) && v.Length > 0
+        ? string.Join(", ", v.Split(", ", StringSplitOptions.RemoveEmptyEntries).Select(Safe)) : "?";
+
+    // A number the rules wrote: digits, or 0.
+    private static string Detail(CloudSignal s, string name) => s.Details.TryGetValue(name, out var v) && v.Length > 0 && v.All(char.IsAsciiDigit) ? v : "0";
 
     /// <summary>Cleaned and never a link: <c>evil.example</c> becomes <c>evil[.]example</c>. Text written for an AI is left out.</summary>
     public static string Safe(string? text)

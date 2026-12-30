@@ -277,6 +277,16 @@ You **MUST** consider the user input before proceeding (if not empty).
 
 To avoid clutter, use descriptive types and clean up obsolete checklists when done.
 
+## Showing the Document for Review
+
+A file path alone is not enough: the person works in a terminal and cannot open the file from there. Whenever this command reports the checklist file for the person to read, make it readable without leaving the session:
+
+- If a tool that publishes a private page is available (for example an artifact), publish the document there and give the link next to the path. When the document changes, publish again to the same page: do not create a new one.
+- If no such tool is available, show the document in the reply: all of it when it is short, otherwise the sections that need a decision.
+- In both cases add a short summary of the decisions the person should check.
+- Never publish anything from `private/` or the real data of an organisation: summarise those in the reply.
+- The file in the repository stays the source. The page is a copy for reading.
+
 ## Example Checklist Types & Sample Items
 
 **UX Requirements Quality:** `ux.md`

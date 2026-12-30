@@ -64,7 +64,7 @@ public static class AzureCommand
             }
             catch (Exception ex) when (ex is LogAnalyticsException or CloudAnswerException) { ok = false; output.WriteLine($"FAILED  {source}: {ex.Message}"); }
         }
-        if (options.RulesOff.Count > 0) output.WriteLine($"OFF     {string.Join(", ", options.RulesOff)}: no source or no list for these rules.");
+        if (options.RulesOff.Count > 0) output.WriteLine($"OFF     {string.Join(", ", options.RulesOff)}: no source or no list for these rules, or switched off by name.");
         if (policy.ApprovedHosts.Count == 0 && options.ActiveSources.Contains(CloudSources.AppInsights))
             output.WriteLine("Azure:ApprovedHosts is empty: the hosts above are those the application called in the last day. Approve only the ones you recognise: an attacker's may be among them.");
         return ok ? 0 : 1;
