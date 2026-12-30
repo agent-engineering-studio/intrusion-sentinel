@@ -32,7 +32,15 @@ A log line is never invented to make a test pass.
 
 Lab scenarios are detection triggers with harmless payloads, and `lab-01` is their only target. Only a person, with
 written authorisation, may arm the external web tests that [RESPONSIBLE_USE.md](../../RESPONSIBLE_USE.md) allows. No
-exploits, offensive tools, malware, persistence or evasion techniques.
+exploits, offensive tools, malware, persistence or evasion techniques are written here.
+
+Two open-source tools that others wrote may be part of the lab's attacker: a web scanner and a web-firewall tester.
+They run only a list of checks kept in this repository, at fixed versions, inside limits fixed in the code, and they
+only measure whether a request was stopped: they read no data through a fault and change nothing. Outside the lab they
+are web tests like the others: only a person arms them, only against an application the organisation owns and whose
+test was authorised in writing, and only after the server that watches that application has named that person, at
+that moment, as one of its administrators. An AI agent never arms a test outside `lab-01` and never sends a request to
+a real server.
 
 ### V. The core stays pure
 
@@ -57,4 +65,4 @@ An amendment goes through a pull request that a person approves, and updates the
 removed or redefined, minor for one added or widened, patch for wording. If a principle no longer matches the code, that
 is a defect: correct whichever is wrong.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-26 | **Last Amended**: 2026-12-26
+**Version**: 1.2.0 | **Ratified**: 2026-12-26 | **Last Amended**: 2026-12-30

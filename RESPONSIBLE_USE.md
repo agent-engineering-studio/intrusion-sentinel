@@ -48,6 +48,36 @@ Even then:
 Before you add a host to `EXTERNAL_TARGETS`, keep a copy of the authorisation: who gave it, for which host, for which
 dates, and which tests.
 
+### Testing an application on Azure that a server watches
+
+[Specification 010](specs/010-azure-lab/spec.md) adds a second kind of test outside the lab: against a web application
+on Azure that the organisation owns, to see what its defences stop and what the watch of Azure says about it. The
+application is not the server that runs this toolkit, so the three conditions above become these, and all must hold:
+
+1. the application's host is listed on the watching server (`Trials:Targets`) **and** in `EXTERNAL_TARGETS` of the lab;
+2. the operator signed in to the watching server's page with Microsoft Entra ID, and that server found them, at that
+   moment, among its administrators (the Azure role that lets a person sign in to the machine as administrator). The
+   lab keeps no list of people. The server asks again before every test;
+3. the operator confirmed the written authorisation and where it is kept; for production, also the window of time it
+   covers. A test outside that window does not start.
+
+What runs:
+
+- the web scenarios, and two open-source tools with a list of checks kept in this repository at fixed versions: a
+  scanner (Nuclei) and a web-firewall tester (GoTestWAF). The lists leave out every check that loads the application,
+  changes or deletes data, reads data through a fault, or guesses real accounts;
+- at most 10 requests a second and 2000 for a test on staging; at most 2 a second and 300 for a test on production.
+  These limits are in the code, not in a setting;
+- every request carries a fixed mark, so that the organisation can tell its own tests from a stranger's;
+- a person can stop a test at once, and it stops by itself when the application starts to fail.
+
+What never runs there: the request flood, port scans, attempts on SSH, on a VPN or on a database port, industrial
+protocols, Metasploit. A test that finds a request that passed stops at that fact.
+
+The written authorisation is a record made before the first test by whoever answers for the application: which hosts,
+which kinds of test, until when, and that the operators are the administrators of the watching server. Being an
+administrator of a machine is not, by itself, an authorisation to test an application.
+
 ## Never
 
 Whatever the configuration, do not use this repository to:
