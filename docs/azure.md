@@ -588,7 +588,7 @@ The tests delete and create their tables: never point `KUSTO_EMULATOR` at a data
 
 To test the watch against the real application, with real requests and the real workspace, the lab can run trials
 of an application of yours with a permit from the watching server: see
-[Trials of an application on Azure](../lab/README.md#trials-of-an-application-on-azure). A trial says, for each rule a
+[Test an application on Azure](lab.md#test-an-application-on-azure). A trial says, for each rule a
 web request can cause, whether the request was stopped and whether the watch reported it.
 
 ## Sources

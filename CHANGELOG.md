@@ -32,9 +32,10 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
   in with Microsoft Entra ID asks on the watching server's page (`Trials:Targets`, empty by default): the server asks
   Azure again for the role and writes who asked, for what and until when. The limits are in the code: 10 requests a
   second and 2000 for a trial on staging, 2 and 300 on production. No MCP tool is added, and an AI agent cannot ask for a
-  permit or start a trial outside the lab. `make lab-check-trials` runs everything against `lab-01`. Proven against
+  permit or start a trial outside the lab. The application's host is also in the lab's `TRIAL_TARGETS`; the nginx
+  location of the API must pass the caller's address (`X-Real-IP`). `make lab-check-trials` runs everything against `lab-01`. Proven against
   `lab-01` and with tests; not yet run against a real application. See
-  [lab/README.md](lab/README.md#trials-of-an-application-on-azure).
+  [Test an application on Azure](docs/lab.md#test-an-application-on-azure).
 - **Accounts for the page, with `xrc-page`.** `sudo xrc-page add <name> --viewer|--admin [--generate]`, `password`,
   `remove`, `list`, `status`. Two kinds: a viewer sees the map, an administrator everything. The accounts are in
   `/etc/intrusion-sentinel/page-users`, passwords hashed with PBKDF2-SHA256, readable by root and the service only. A

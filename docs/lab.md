@@ -68,10 +68,73 @@ make lab-reset    # stops it and deletes everything
 
 ## Test an application on Azure
 
-The lab can also test an application of yours on Azure that a server watches, with a permit that an administrator gets
-on that server's page. It needs settings on both sides and a person at every step: see
-[Trials of an application on Azure](../lab/README.md#trials-of-an-application-on-azure) and
-[RESPONSIBLE_USE.md](../RESPONSIBLE_USE.md). `make lab-check-trials` runs the same scenarios against `lab-01`.
+The lab can also test the defences of **an application of yours on Azure that a server watches**: what the application
+and its web firewall stop, and whether the watch of Azure reports what passes. Read
+[RESPONSIBLE_USE.md](../RESPONSIBLE_USE.md) first: this sends real requests to a real application. An AI agent never
+starts one of these tests outside `lab-01`.
+
+```bash
+make lab-check-trials   # the tests, then the five scenarios against lab-01: no permit needed
+```
+
+### What a person sets, once
+
+1. **On the server that watches the application**: the application's exact host name in `Trials:Targets` (with
+   `Production` set to `true` for the production one), and the page's
+   [sign-in with Microsoft Entra ID](azure.md#signing-in-to-the-page-with-microsoft-entra-id). The nginx location of
+   the API must pass the caller's address (`proxy_set_header X-Real-IP $remote_addr;`).
+2. **In `lab/.env`**: the same host in `TRIAL_TARGETS`, `TRIAL_SERVER` (the watching server's API address, HTTPS) and
+   `TRIAL_SERVER_KEY` (a key of that server that only reads). Optional: `TRIAL_WATCH_API` and `TRIAL_WATCH_KEY` when the
+   watch of Azure answers at another address, and `TRIAL_PROTECTED_PATHS`, up to 20 addresses of the application that
+   ask who is calling.
+
+### A test
+
+1. An administrator signs in to the watching server's page and asks for a **permit** for the application: at most 60
+   minutes, or 30 for production and only inside the window that was agreed, with where the written authorisation is
+   kept. The server asks Azure again for the role and writes who asked, for what and until when. One permit at a time is
+   live for an application; *Ritira i permessi in corso* ends the live ones.
+2. The administrator copies the permit's code into the console's box *Prove di un'applicazione su Azure* and presses
+   *Arma con il permesso*. The console asks the server whether the code holds: before arming, before every test and
+   every minute of a running one. No answer is a no.
+3. Each button starts one fixed scenario. *Ferma la prova* stops it at once.
+
+| Scenario | What it sends | Expected signal of the watch |
+|---|---|---|
+| Requests refused on several addresses | 30 requests without a sign-in to protected addresses | `exploring-requests` |
+| SQL injection in the address | 6 forms the product's own rule looks for; none waits, changes or runs anything | `request-sql-injection` |
+| SQL injection for the web firewall | 8 requests with those forms, in the address and in a form | `waf-sql-injection` |
+| Scanner | Nuclei, only the checks listed in `lab/attacker/checks/` | none: it says what it found |
+| Web-firewall tester | GoTestWAF, only the families listed there | none: it says what passed, by family |
+
+### The limits
+
+They are in the code, not in a setting: **10 requests a second and 2000 for a test on staging, 2 and 300 on
+production**, one test at a time, one host. Every request carries the header `X-Intrusion-Sentinel-Trial` and the client
+name `intrusion-sentinel-lab-trial`, so the application's owner tells it from a stranger's; the watch does not read the
+mark. A test ends by itself when the application stops answering or the permit ends.
+
+The scanner and the tester are in the lab's image at fixed versions, checked by SHA-256 when the image is built, and
+only with the checks the repository lists: none that loads a server, changes or deletes data, runs a command, guesses
+accounts or names another machine. They never learn the application's address: they are aimed at a forwarder inside the
+lab that counts and spaces their requests, and they can reach nothing else.
+
+### What it tells you
+
+For each expected signal, after waiting up to 20 minutes for Azure's logs:
+
+| Outcome | Meaning |
+|---|---|
+| `stopped and seen` | every request was refused, and the watch reported it |
+| `passed and seen` | at least one request was answered, and the watch reported it |
+| `stopped, not seen` | every request was refused, and the watch said nothing |
+| `passed, not seen` | at least one request was answered and the watch said nothing: the first thing to fix |
+| `not judged` | no verdict, with the reason (a source of Azure is missing, the logs are late, the lab's address was already banned, …) |
+
+The console shows a report for the application: what passed and was not seen first, then what changed since the test
+before, so a fix that worked shows. Each test is one line of facts (counts, families, paths without their query), never
+a payload or the text of an answer. Every setting and route:
+[the reference](reference.md#trials-of-an-application-on-azure).
 
 ## More
 

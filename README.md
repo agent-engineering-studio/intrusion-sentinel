@@ -92,6 +92,13 @@ Open **http://localhost:8090**, press an attack button, and watch the monitoring
 [The test lab](docs/lab.md). With the lab running, `make lab-check-bans` checks that an AI agent cannot remove a block a
 person decided.
 
+The same lab can **test your own application on Azure**: what the application and its web firewall stop, and whether
+Intrusion Sentinel reports what passes. It sends a small, fixed number of marked requests (hand-written ones, a scanner
+and a web-firewall tester), only with a permit that an administrator gets on the server that watches the application,
+and it says for each test `stopped and seen`, `passed and seen`, `stopped, not seen` or `passed, not seen`.
+`make lab-check-trials` runs the same tests against the lab's own server. More:
+[Test an application on Azure](docs/lab.md#test-an-application-on-azure).
+
 **What you need:** Docker Desktop with 8 GB of memory, `make` and `git`.
 
 ## Install it on a server
@@ -137,7 +144,10 @@ Claude Desktop and the details: [Connect Claude](docs/connect-claude.md).
   [Details](docs/reference.md#letting-an-agent-act-after-an-investigation).
 - **Logs are untrusted.** Attackers write them. Their text is shown to the AI as evidence, never as instructions.
 - **Keys are never stored in clear.** The server keeps only their fingerprint.
-- **The test lab attacks only itself.** Rules: [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md).
+- **The test lab attacks only itself**, unless a person arms it against a server or an application they own.
+  For an application on Azure that needs a permit from the server that watches it, given to an administrator who signed
+  in with Microsoft Entra ID; the rate and the number of requests are fixed in the code, and an AI agent can neither
+  ask for a permit nor start such a test. Rules: [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md).
 
 Found a security problem? Report it privately: [SECURITY.md](SECURITY.md).
 
@@ -157,7 +167,7 @@ Intrusion Sentinel is built the way the program asks:
 | **A person decides** | Every fix, every block of a whole network and every abuse report is approved by a person on the server. Alone, an AI can only keep evidence, block one attacking address for a limited time, or remove a block. |
 | **Clear scope** | Written rules tell AI agents what they may touch, and a guard refuses commands outside that scope. |
 | **Everything on record** | Decisions are logged, and AI transcripts are kept for at least 30 days. |
-| **Isolated lab** | Test attacks run on internal networks with no way out to the internet; a check proves it. |
+| **Isolated lab** | Test attacks run on internal networks with no way out to the internet; a check proves it. A test of a real application is started only by a person, with a permit and fixed limits. |
 
 Intrusion Sentinel works with any Claude account. It does not give access to the program and is not endorsed by
 Anthropic: each person or company applies for it themselves. With the program, what Claude reads is kept by
@@ -169,7 +179,7 @@ Anthropic for safety review. How AI agents are contained while working on this p
 |---|---|
 | [Install](docs/install.md) | Putting it on a server, directly or in Docker |
 | [Connect Claude](docs/connect-claude.md) | Claude Code and Claude Desktop, with an example configuration |
-| [The test lab](docs/lab.md) | Trying real attacks safely on your laptop |
+| [The test lab](docs/lab.md) | Trying real attacks safely on your laptop, and testing the defences of your own application on Azure |
 | [The VPN](docs/vpn.md) | Giving your team a private entrance to the network (optional) |
 | [AI agents](docs/ai-agents.md) | Working on the code and the lab with Claude Code, inside a sandbox, and the Cyber Verification Program |
 | [Connect Azure](docs/azure.md) | Watching the logs of an application on Azure (experimental) |
