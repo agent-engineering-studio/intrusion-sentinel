@@ -28,6 +28,7 @@ using IntrusionSentinel.Server.Collector;
 using IntrusionSentinel.Server.Crowdsec;
 using IntrusionSentinel.Server.Egress;
 using IntrusionSentinel.Server.Fixes;
+using IntrusionSentinel.Server.Page;
 using IntrusionSentinel.Server.Remediation;
 using IntrusionSentinel.Server.Sources;
 using IntrusionSentinel.Server.Tools;
@@ -44,6 +45,8 @@ if (args is ["crowdsec", ..]) return CrowdsecCommand.Run(args[1..], Console.Out,
 if (args is ["actions", ..]) return IntrusionSentinel.Server.Actions.ActionsCommand.Run(args[1..], Console.Out);
 // One test message with the alerts' configuration (sudo xrc-alerts test): the service exposes nothing to send one.
 if (args is ["alerts", ..]) return AlertsCommand.Run(args[1..], Console.Out);
+// The accounts of the monitoring page, and the check of the Entra sign-in's values (sudo xrc-page): as root, on the server.
+if (args is ["page", ..]) return IntrusionSentinel.Server.Page.PageCommand.Run(args[1..], Console.Out);
 // One reading of the Azure logs with the service's settings, to check the connection: nothing is sent or kept.
 if (args is ["azure", ..]) return AzureCommand.Run(args[1..], Console.Out);
 
@@ -90,9 +93,22 @@ builder.Services.AddSingleton(connection);
 builder.Services.AddOptions<ApiKeyOptions>().Bind(builder.Configuration.GetSection(ApiKeyOptions.SectionName));
 (builder.Configuration.GetSection(ApiKeyOptions.SectionName).Get<ApiKeyOptions>() ?? new ApiKeyOptions()).Validate();
 builder.Services.AddOptions<CollectorOptions>().Bind(builder.Configuration.GetSection(CollectorOptions.SectionName));
-builder.Services
+var authentication = builder.Services
     .AddAuthentication(ApiKeyAuthenticationHandler.SchemeName)
     .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyAuthenticationHandler.SchemeName, _ => { });
+// The monitoring page: nobody reads anything before signing in, with a user name and a password or with Microsoft Entra
+// ID (Page:SignIn, set by xrc-page). The azure mode has no page.
+var page = builder.Configuration.GetSection(PageOptions.SectionName).Get<PageOptions>() ?? new PageOptions();
+if (!server.IsAzure)
+{
+    try { page.Validate(); }
+    catch (InvalidOperationException ex)
+    {
+        Console.Error.WriteLine($"error: {ex.Message}");
+        return 1;
+    }
+    builder.AddPageSignIn(page, authentication);
+}
 builder.Services.AddAuthorization(o =>
 {
     o.AddPolicy(KeyPolicies.Query, p => p.AddAuthenticationSchemes(ApiKeyAuthenticationHandler.SchemeName).RequireClaim(KeyClaims.Role, KeyRoles.Query));
@@ -108,6 +124,10 @@ builder.Services.AddRateLimiter(options =>
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
     {
         var key = http.User.FindFirst(KeyClaims.AgentId)?.Value ?? http.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
+        // The page's key is one for every browser: each person counts alone, by the address the package's nginx saw.
+        if (!server.IsAzure && key == page.KeyId && http.Request.Headers.TryGetValue(PagePeople.RealAddressHeader, out var real) &&
+            System.Net.IPAddress.TryParse(real.ToString(), out var browser))
+            key = "page:" + browser;
         return RateLimitPartition.GetSlidingWindowLimiter(key, _ => new SlidingWindowRateLimiterOptions
         {
             PermitLimit = 120,
@@ -259,6 +279,7 @@ if (!server.IsAzure)
 }
 
 app.UseAuthentication();
+if (!server.IsAzure) app.UsePageGate();
 app.UseAuthorization();
 app.UseRateLimiter();
 
@@ -281,6 +302,7 @@ app.MapGet("/livez", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 // The page's title and logo for this installation (Site:Title, Site:LogoFile); the product's own by default.
 var brand = SiteBrand.Resolve(builder.Configuration.GetSection(SiteOptions.SectionName).Get<SiteOptions>() ?? new SiteOptions(),
     app.Environment.WebRootPath ?? Path.Combine(AppContext.BaseDirectory, "wwwroot"));
+// With the page's key they ask for a session too (the gate): the sign-in shows the product's name, not the installation's.
 app.MapGet("/brand", () => Results.Json(new { title = brand.Title })).AllowAnonymous();
 app.MapGet("/logo", () => Results.File(brand.LogoPath, brand.LogoContentType)).AllowAnonymous();
 
@@ -289,11 +311,15 @@ if (server.IsAzure) app.MapCloudApi();
 else
 {
     app.MapRestApi(server.IsCollector);
+    app.MapPageSignIn();
     // A2A: the same services for an agent-to-agent client, no AI on the server (agent card + JSON-RPC at /a2a).
     app.MapA2a();
 }
 if (server.IsCollector) app.MapIngest();
 
+if (!server.IsAzure)
+    app.Logger.LogInformation("Page: people sign in with {SignIn}; a session lasts {Hours} hour(s)",
+        page.IsEntra ? "Microsoft Entra ID" : "a user name and a password", page.Session.TotalHours);
 app.Logger.LogInformation("Intrusion MCP server: mode {Mode}, {Keys} read key(s), {Agents} agent key(s)",
     server.Mode, app.Services.GetRequiredService<IOptionsMonitor<ApiKeyOptions>>().CurrentValue.ActiveKeys().Count(),
     app.Services.GetRequiredService<IOptionsMonitor<CollectorOptions>>().CurrentValue.ActiveHosts().Count());

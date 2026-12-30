@@ -23,9 +23,10 @@ namespace IntrusionSentinel.Server;
 /// </summary>
 public static class RestApi
 {
-    /// <summary>Set by the package's nginx on the monitoring page's public routes (the Mappa tab): the summary then blanks the
-    /// address, account and command of the host alerts in an administrator's session or of the toolkit's own install. It
-    /// can only take away. A reverse proxy of the customer's that publishes /api/summary must set it too.</summary>
+    /// <summary>The public view of the map's routes: the summary then blanks the address, account and command of the host
+    /// alerts in an administrator's session or of the toolkit's own install. Every person who signed in to the page gets
+    /// it (<see cref="Page.PageSignIn"/>); a reverse proxy of the customer's that shows /api/summary to people sets this
+    /// header to ask for it too. It can only take away.</summary>
     public const string PublicViewHeader = "X-Xrc-Public-View";
 
     public static void MapRestApi(this WebApplication app, bool collector = false)
@@ -79,7 +80,7 @@ public static class RestApi
                 DateTimeOffset? until, int? slotMinutes, int? top, string? minLevel, CancellationToken ct) =>
             MinLevel(minLevel) is not { } level ? Task.FromResult(BadLevel(minLevel)) :
             Answer(http, scope, clock, host, ct, (q, now) =>
-                ForRest(q.Summary(now, q.Resolve(now, hours, since, until, slotMinutes), top ?? 10, level), http.Request.Headers.ContainsKey(PublicViewHeader))));
+                ForRest(q.Summary(now, q.Resolve(now, hours, since, until, slotMinutes), top ?? 10, level), Page.PageSignIn.PublicView(http))));
 
         // The trusted sources' own activity (the administrators): for the page's protected «Stato server» tab.
         api.MapGet("/admin-activity", (HttpContext http, QueryScope scope, TimeProvider clock, string? host, int? hours, DateTimeOffset? since,
@@ -111,7 +112,7 @@ public static class RestApi
         // the public view the watches' own names, the names of the sources not watched and the addresses inside a network are
         // left out.
         api.MapGet("/azure-places", (HttpContext http, IntrusionSentinel.Server.Cloud.AzurePlacesReader places, int? hours) =>
-            places.Read(hours ?? IntrusionSentinel.Core.Cloud.CloudReport.DefaultHours, http.Request.Headers.ContainsKey(PublicViewHeader)));
+            places.Read(hours ?? IntrusionSentinel.Core.Cloud.CloudReport.DefaultHours, Page.PageSignIn.PublicView(http)));
 
         api.MapGet("/guardians", (GuardQueries g, TimeProvider clock) => g.Guardians(clock.GetUtcNow()));
 
