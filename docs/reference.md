@@ -1230,12 +1230,14 @@ Routes. None is an MCP tool: an AI agent cannot ask for a permit.
 |---|---|---|
 | `GET /auth/trial-targets` | an administrator of the page, signed in with Microsoft Entra ID | the applications that may be tested |
 | `POST /auth/trial-permits` | the same | a permit for one of them: 1 to 60 minutes (30 for production, inside a window of at most 4 hours), with where the written authorisation is kept. The role is asked again from Azure. The code is shown once and only its SHA-256 is kept |
+| `POST /auth/trial-permits/withdraw` | the same | every live permit stops holding: for a code that was lost, or to end a trial from here (within a minute) |
 | `POST /api/trial-permits/check` | a key of the server | whether a code holds now, with the operator, the host and the address the check came from. At most 30 checks a minute for a key. Azure is asked again at most once a minute for a person |
 
 The password sign-in never gives a permit: there "administrator" is a kind of account, not the role in Azure. A permit
 holds while it is not expired, its host is still a target of the same kind, production is inside its window, and its
-operator is an administrator of the machine now; the server log has a line `TRIAL PERMIT given to …` for each. At most 50
-permits are kept. A wrong code and an unknown one get the same answer.
+operator is an administrator of the machine now; the server log has a line `TRIAL PERMIT given to …` for each. One permit
+at a time is live for an application. At most 50 permits are kept. The address the lab's check came from is read from
+`X-Real-IP`, which the nginx location of the API must set (see [Where it answers](#3-where-it-answers)). A wrong code and an unknown one get the same answer.
 
 What the lab writes for each expected signal of a trial:
 
@@ -1245,7 +1247,7 @@ What the lab writes for each expected signal of a trial:
 | `passed and seen` | at least one request was answered, and the watch reported it |
 | `stopped, not seen` | every request was refused, and the watch said nothing although its source had delivered that time |
 | `passed, not seen` | at least one request was answered and the watch said nothing: the first thing to fix |
-| `not judged` | no verdict, with the reason: `source-missing`, `logs-late`, `address-banned`, `stopped-early`, `not-applicable`, `place-hidden` |
+| `not judged` | no verdict, with the reason: `source-missing`, `logs-late`, `address-banned`, `stopped-early`, `not-applicable`, `place-hidden`, `address-unknown` |
 
 ## Two ways to install: directly or in Docker
 
@@ -1537,6 +1539,7 @@ location /intrusion-mcp/ {
     allow <AI agent address>;
     deny  all;
     proxy_pass http://127.0.0.1:8470/;
+    proxy_set_header X-Real-IP $remote_addr;   # the caller's own address, for the permit of a trial
     proxy_http_version 1.1;
     proxy_buffering off;
 }

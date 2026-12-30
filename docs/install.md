@@ -62,6 +62,7 @@ location /intrusion-mcp/ {
     allow 203.0.113.10;        # example: your office's public address
     deny  all;
     proxy_pass http://127.0.0.1:8470/;
+    proxy_set_header X-Real-IP $remote_addr;   # the caller's own address, for the permit of a trial
     proxy_http_version 1.1;
     proxy_buffering off;
 }

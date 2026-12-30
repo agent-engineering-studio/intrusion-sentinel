@@ -9,7 +9,6 @@
       "http/exposures/configs/git-config.yaml",
       "http/exposures/configs/web-config.yaml",
       "http/exposures/configs/exposed-vscode.yaml",
-      "http/vulnerabilities/generic/generic-env.yaml",
       "http/misconfiguration/http-missing-security-headers.yaml",
       "http/miscellaneous/robots-txt-endpoint.yaml",
       "http/miscellaneous/security-txt.yaml"

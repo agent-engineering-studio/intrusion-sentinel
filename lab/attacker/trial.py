@@ -73,6 +73,9 @@ def _passed(family, seen, missing_is_a_result=True):
 
 
 TOOL_USER = "trialtool"
+CONSOLE_PORT = 8090
+# The most of what a tool prints that is read.
+MAX_PRINTED = 1024 * 1024
 # An address of the lab that answers on port 80: used only to prove that the tools' user cannot reach it.
 _PROBE = (os.environ.get("TARGET_INTERNET", "203.0.113.250"), 80)
 
@@ -91,24 +94,70 @@ def _as_tool():
     return become
 
 
+def _rules(table, port_rule):
+    """The tools' own chain in the container's firewall, written again at every start: what it allows, then a refusal."""
+    chain, jump = "TRIALTOOL", ["OUTPUT", "-m", "owner", "--uid-owner", TOOL_USER, "-j", "TRIALTOOL"]
+    subprocess.run([table, "-N", chain], capture_output=True)
+    steps = [[table, "-F", chain]] + [[table, "-A", chain, *rule] for rule in port_rule] + [[table, "-A", chain, "-j", "REJECT"]]
+    for step in steps:
+        if subprocess.run(step, capture_output=True).returncode != 0:
+            raise ToolsNotClosed(f"{table}: the tools' way out could not be closed")
+    if subprocess.run([table, "-C", *jump], capture_output=True).returncode != 0:
+        subprocess.run([table, "-I", *jump], capture_output=True)
+    if subprocess.run([table, "-C", *jump], capture_output=True).returncode != 0:
+        raise ToolsNotClosed(f"{table}: the tools' way out could not be closed")
+
+
+_PROBE_SCRIPT = """
+import socket, sys
+target, port, console = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+def tcp(address):
+    try:
+        socket.create_connection(address, 3).close()
+    except PermissionError:
+        return False
+    except OSError:
+        return False
+    return True
+def udp(address):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.sendto(b"x", address)
+    except OSError:
+        return False
+    finally:
+        s.close()
+    return True
+reached = [name for name, ok in (("the lab", tcp((target, port))), ("the console", tcp(("127.0.0.1", console))),
+                                 ("the resolver", udp(("127.0.0.11", 53)))) if ok]
+print(",".join(reached))
+sys.exit(7 if reached else 0)
+"""
+
+
 def close_tools_way_out():
-    """The tools' user may reach the loopback and nothing else: two rules of the container's own firewall, added once,
-    then proven by trying. The forwarder is on the loopback, so it is the tools' only way to the application."""
-    for table in ("iptables", "ip6tables"):
-        rule = ["OUTPUT", "-m", "owner", "--uid-owner", TOOL_USER, "!", "-o", "lo", "-j", "REJECT"]
-        if subprocess.run([table, "-C", *rule], capture_output=True).returncode != 0:
-            subprocess.run([table, "-A", *rule], capture_output=True)
-    probe = ("import socket,sys\n"
-             "try:\n socket.create_connection((sys.argv[1], int(sys.argv[2])), 3).close()\n"
-             "except OSError:\n sys.exit(0)\n"
-             "sys.exit(7)\n")
+    """The tools' user may reach the forwarder's own address on the loopback, over TCP, and nothing else: not the
+    internet, not another container, not the console of this one, not the resolver of names. Written in the container's
+    firewall at every start of a tool, then proven by trying, with a listener of the test's own on the console's port."""
+    _rules("iptables", [["-o", "lo", "-p", "tcp", "-d", forwarder.ADDRESS, "!", "--dport", str(CONSOLE_PORT), "-j", "ACCEPT"]])
+    _rules("ip6tables", [])
     try:
         socket.create_connection(_PROBE, 3).close()
     except OSError:
         raise ToolsNotClosed("the lab's own target does not answer: the tools' way out cannot be proven closed") from None
-    tried = subprocess.run(["python3", "-I", "-c", probe, _PROBE[0], str(_PROBE[1])], preexec_fn=_as_tool(), capture_output=True)
+    listener = None
+    try:
+        listener = socket.create_server(("127.0.0.1", CONSOLE_PORT))
+    except OSError:
+        pass  # the console itself is listening there: the probe tries it
+    try:
+        tried = subprocess.run(["python3", "-I", "-c", _PROBE_SCRIPT, _PROBE[0], str(_PROBE[1]), str(CONSOLE_PORT)],
+                               preexec_fn=_as_tool(), capture_output=True, text=True, timeout=30)
+    finally:
+        if listener is not None:
+            listener.close()
     if tried.returncode != 0:
-        raise ToolsNotClosed("the tools' user can send by itself: no tool is started")
+        raise ToolsNotClosed("the tools' user can send by itself (" + trials.clean_text(tried.stdout.strip(), 60) + "): no tool is started")
 
 
 def _run_tool(args, watched, home):
@@ -134,12 +183,13 @@ def _run_tool(args, watched, home):
                     proc.kill()
                 break
             time.sleep(0.2)
-    return out.read_text(errors="replace"), (not cut and proc.returncode != 0)
+    with open(out, errors="replace") as printed:
+        return printed.read(MAX_PRINTED), (not cut and proc.returncode != 0)
 
 
 def scanner_arguments(port, templates, trial, per_second):
     """The scanner's arguments, all fixed here (confirmed on the pinned version: research R3)."""
-    args = ["nuclei", "-u", f"http://127.0.0.1:{port}", "-H", f"{sending.MARK_HEADER}: {trial}",
+    args = ["nuclei", "-u", f"http://{forwarder.ADDRESS}:{port}", "-H", f"{sending.MARK_HEADER}: {trial}",
             "-rl", str(per_second), "-c", "1", "-bs", "1", "-pc", "1", "-timeout", "20", "-retries", "0",
             "-dr", "-ni", "-duc", "-jsonl", "-or", "-nc", "-silent", "-no-stdin"]
     for name in templates:
@@ -149,7 +199,7 @@ def scanner_arguments(port, templates, trial, per_second):
 
 def tester_arguments(port, cases, trial, per_second):
     """The web-firewall tester's arguments, all fixed here (confirmed on the pinned version: research R3)."""
-    return ["gotestwaf", "--url", f"http://127.0.0.1:{port}", "--testCasesPath", str(cases),
+    return ["gotestwaf", "--url", f"http://{forwarder.ADDRESS}:{port}", "--testCasesPath", str(cases),
             "--configPath", str(TESTER_CONFIG), "--addHeader", f"{sending.MARK_HEADER}: {trial}",
             "--workers", "1", "--sendDelay", str(1000 // per_second), "--randomDelay", "1", "--maxIdleConns", "1",
             "--maxRedirects", "0", "--reportFormat", "none", "--noEmailReport", "--skipWAFBlockCheck",
@@ -273,6 +323,9 @@ def sql_for_firewall(snd, check_set, log):
     watched = Watched(snd)
     for form in SQL_FORMS:
         watched.send("GET", "/?search=" + urllib.parse.quote(form, safe=""))
+    # In a form, only what cannot make a faulty statement wider: a form that is always true, sent to something that
+    # changes rows, would change them all. A union can only fail there.
+    for form in (f for f in SQL_FORMS if "union" in f):
         watched.send("POST", "/", {"Content-Type": "application/x-www-form-urlencoded"},
                      ("search=" + urllib.parse.quote(form, safe="")).encode())
     tally = counts(watched.seen)

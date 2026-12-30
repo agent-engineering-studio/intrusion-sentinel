@@ -24,13 +24,18 @@ def when(text):
         return None
 
 
+def _details(signal):
+    details = signal.get("details")
+    return [str(v) for v in details.values()] if isinstance(details, dict) else []
+
+
 def _names(signal, address):
-    texts = [str(signal.get("subject", ""))] + [str(v) for v in (signal.get("details") or {}).values()]
+    texts = [str(signal.get("subject", ""))] + _details(signal)
     return any(address in text.replace(",", " ").split() or address == text for text in texts)
 
 
 def _has_an_address(signal):
-    text = " ".join([str(signal.get("subject", ""))] + [str(v) for v in (signal.get("details") or {}).values()])
+    text = " ".join([str(signal.get("subject", ""))] + _details(signal))
     return any(part.count(".") == 3 and part.replace(".", "").isdigit() for part in text.replace(",", " ").split())
 
 
@@ -48,15 +53,18 @@ def judge(rule, facts, report, started, ended, seen_from, waited_enough):
         return "not judged", "address-banned"
     if facts.get("endedBy") != "finished" and facts.get("sent", 0) < needs:
         return "not judged", "stopped-early"
-    if not isinstance(report, dict) or rule in (report.get("rulesOff") or []):
+    if not isinstance(report, dict):
         return "not judged", "source-missing"
-    state = next((s for s in report.get("sources") or [] if isinstance(s, dict) and s.get("id") == source), None)
+    off, sources, signals = (report.get(k) if isinstance(report.get(k), list) else [] for k in ("rulesOff", "sources", "signals"))
+    if rule in off:
+        return "not judged", "source-missing"
+    state = next((s for s in sources if isinstance(s, dict) and s.get("id") == source), None)
     if state is None or state.get("status") not in ("ok", "silent"):
         return "not judged", "source-missing"
 
     passed = facts.get("answered", 0) > 0
     hidden = False
-    for signal in report.get("signals") or []:
+    for signal in signals:
         if not isinstance(signal, dict) or signal.get("rule") != rule:
             continue
         first, last = when(signal.get("first")), when(signal.get("last"))

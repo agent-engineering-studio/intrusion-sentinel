@@ -10,12 +10,12 @@
    `/api/cloud`) and the three scenarios against `lab-01`. Expected: all pass, and `make lab-isolation-check` still
    passes.
 5. Try to arm a host that is not `lab-01` with no permit, with an expired one, and with a host not in
-   `EXTERNAL_TARGETS`. Expected: three refusals in the audit log, and nothing sent.
+   `TRIAL_TARGETS`. Expected: three refusals in the audit log, and nothing sent.
 
 ## On staging (a person, with the written authorisation)
 
 1. On the watching server: add the staging host to `Trials:Targets`, restart. In the lab: add it to
-   `EXTERNAL_TARGETS`.
+   `TRIAL_TARGETS`.
 2. Sign in to the watching server's page with Entra, ask for a permit for staging, copy the code into the console.
    Expected: the console shows the operator's name as the server gave it.
 3. Start "Azure · exploring". Expected: within 20 minutes an outcome for the rule, and a message of the watch.

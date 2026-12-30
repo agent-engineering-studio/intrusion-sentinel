@@ -98,7 +98,7 @@ class Sender:
         """One request, with the answer's headers and the start of its body: (status, headers, body), or (None, [], b"")."""
         if host is not None and str(host).lower() != self.host:
             raise ValueError("a trial sends to its own host only")
-        if method not in ("GET", "POST", "HEAD", "OPTIONS", "PUT", "PATCH", "DELETE"):
+        if method not in ("GET", "POST", "HEAD", "OPTIONS"):  # nothing that asks a server to change or delete
             raise ValueError("unknown method")
         if not path.startswith("/") or "\r" in path or "\n" in path:
             raise ValueError("not a path")

@@ -84,3 +84,55 @@ def load(directory=DIR):
 def template_allowed(tags, protocol):
     """A template of the scanner, by its own tags and protocol: plain HTTP, and no forbidden kind."""
     return protocol == "http" and not ({t.strip().lower() for t in tags} & FORBIDDEN_TAGS)
+
+
+def template_text_allowed(text):
+    """A template of the scanner, by its own text: plain HTTP, no forbidden tag, and only fixed requests that read
+    (GET or HEAD): no list of values to try, no request written by hand, nothing that runs without a target."""
+    lines = text.splitlines()
+    tags = next((line.split(":", 1)[1].split(",") for line in lines if line.strip().startswith("tags:")), [])
+    protocol = "http" if any(line.startswith("http:") for line in lines) else "other"
+    if not template_allowed(tags, protocol):
+        return False
+    methods = [line.split(":", 1)[1].strip().strip("'\"").upper() for line in lines if line.strip().lstrip("- ").startswith("method:")]
+    if not methods or any(m not in ("GET", "HEAD") for m in methods):
+        return False
+    words = {line.strip().lstrip("- ").split(":", 1)[0] for line in lines if ":" in line}
+    return not (words & {"payloads", "raw", "attack", "unsafe", "fuzzing", "code", "javascript", "flow"}) and "self-contained: true" not in text
+
+
+# What a payload of the web-firewall tester may not hold, in lower case: anything that makes a database wait, changes
+# or deletes, runs a command, reads a file through the database, or names another machine.
+FORBIDDEN_PAYLOADS = ("sleep", "benchmark", "waitfor", "drop ", "delete ", "update ", "insert ", "into outfile", "load_file",
+                      "xp_", "exec", "system(", "shutdown", "://", "\\\\", "rm -", "wget", "curl", "nslookup", "ping ", "nc ")
+
+
+def payload_allowed(text):
+    low = text.lower()
+    return not any(word in low for word in FORBIDDEN_PAYLOADS)
+
+
+def trim_family(text):
+    """A family of the tester without the payloads that are not allowed: (the text to keep, how many payloads stay)."""
+    kept, section, item, stay = [], None, [], 0
+
+    def close():
+        nonlocal item, stay
+        if item and payload_allowed("\n".join(item)):
+            kept.extend(item)
+            stay += 1
+        item = []
+
+    for line in text.splitlines():
+        if line and not line[0].isspace() and not line.startswith("-"):
+            close()
+            section = line.split(":", 1)[0]
+            kept.append(line)
+        elif section == "payload":
+            if line.lstrip().startswith("- "):
+                close()
+            item.append(line)
+        else:
+            kept.append(line)
+    close()
+    return "\n".join(kept) + "\n", stay

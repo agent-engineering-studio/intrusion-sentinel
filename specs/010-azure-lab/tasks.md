@@ -35,7 +35,7 @@ only; T027 to T029 are a person's.
 - [x] T014 [US1] The targets and the permits' file in `src/IntrusionSentinel.Server/Trials/TrialOptions.cs` and `TrialPermitStore.cs` (`Trials:Targets`, `trial-permits.json`, at most 50)
 - [x] T015 [US1] The three routes of [contracts/permit.md](./contracts/permit.md) in `src/IntrusionSentinel.Server/Trials/TrialRoutes.cs`, on `IMachineRoles.IsAdministratorAsync` with `fresh: true`, refusing a sign-in that is not Entra, with `Permit.LastCheckAt` and `Permit.LastCheckFrom` of [data-model.md](./data-model.md); tests in `tests/IntrusionSentinel.Core.Tests/Trials/TrialRoutesTests.cs` (FR-002, FR-002a, FR-002b, FR-003, SC-009)
 - [x] T016 [US1] The routes in the package's nginx (`deploy/linux/dashboard.sh`) and the button "permit for a trial" in the administrator's part of `src/IntrusionSentinel.Server/wwwroot/index.html`, in Italian and in English
-- [x] T017 [US1] The console arms by permit in `lab/attacker/console.py`: the code checked with the watching server before arming and before every trial, the operator's name as the server gave it, a refusal when the server does not answer; the host also in `EXTERNAL_TARGETS`; outside the lab only the scenarios of this feature and the web ones of today, never a port scan, SSH, the VPN, a database port or Metasploit; tests in `lab/attacker/tests/test_arming.py` (FR-001 to FR-004, FR-006, SC-004)
+- [x] T017 [US1] The console arms by permit in `lab/attacker/console.py`: the code checked with the watching server before arming and before every trial, the operator's name as the server gave it, a refusal when the server does not answer; the host also in the lab's `TRIAL_TARGETS`; outside the lab only the scenarios of this feature and the web ones of today, never a port scan, SSH, the VPN, a database port or Metasploit; tests in `lab/attacker/tests/test_arming.py` (FR-001 to FR-004, FR-006, SC-004)
 - [x] T018 [US1] The comparison in `lab/attacker/compare.py`: reads `GET /api/cloud` of the permit's watch, and gives the outcome by the table of [data-model.md](./data-model.md); tests with stored answers in `lab/attacker/tests/test_compare.py` (FR-015, FR-016, SC-007)
 - [x] T019 [US1] A test that the watch reads a request with the mark as any other, in `tests/IntrusionSentinel.Core.Tests/Cloud/CloudRulesTests.cs` (FR-017)
 
@@ -52,8 +52,17 @@ only; T027 to T029 are a person's.
 
 - [x] T023 `docs/lab.md`, `docs/reference.md` (the settings `Trials:Targets`, the routes, the outcomes), `docs/azure.md`, `lab/README.md`, `CHANGELOG.md` (FR-005, principle VI)
 - [x] T024 `lab/isolation-check.sh`: the forwarder and the two tools have no way out but the console's network, and only for an armed host (SC-004)
-- [ ] T025 `dotnet test IntrusionSentinel.slnx` with no warning, and `make lab-check-trials`
-- [ ] T026 The diff to `safety-reviewer`, and what it finds corrected
+- [x] T025 `dotnet test IntrusionSentinel.slnx` with no warning, and `make lab-check-trials`
+- [x] T026 The diff to `safety-reviewer`, and what it finds corrected. Corrected: a start names its target and carries
+  the permit's code again; the console's trial routes answer only its own page (Host, Origin, JSON); the hosts of the
+  trials have a list of their own (`TRIAL_TARGETS`) and are refused by the older arming; the guard of a running trial
+  ends it when it fails; a trial is written when its sending ends and again when judged; the tools' user reaches only
+  the forwarder's own address, proven at every start (not the console, not the resolver); the build refuses a template
+  that tries a list, writes or is written by hand, and leaves out the tester's payloads that wait, change, run or name
+  another machine; an address the server did not see is `not judged`; one live permit for an application, and an
+  administrator withdraws them; with no state directory the permits stay in memory. Left for a person to decide: the
+  exposure checks download the start of an exposed file if there is one (cut to 4 KB, never kept); the base images
+  of the attacker are tags, not digests
 - [ ] T027 A person merges the pull request of T001
 - [ ] T028 A person, on staging, follows [quickstart.md](./quickstart.md): the first trials (SC-001, SC-002)
 - [ ] T029 A person, on production, inside a declared window

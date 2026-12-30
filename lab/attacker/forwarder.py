@@ -13,6 +13,10 @@ import sender as sending
 _DROPPED = frozenset({"host", "connection", "proxy-connection", "keep-alive", "transfer-encoding", "content-length", "te",
                       "upgrade", "accept-encoding"})
 MAX_REQUEST_BODY = 64 * 1024
+# The forwarder's own address on the loopback: the only one the tools' user may reach (trial.py).
+ADDRESS = "127.0.0.77"
+# The most of an answer's body that goes back to a tool: enough to tell a page from a refusal, never a file.
+MAX_ANSWER_BODY = 4096
 
 
 def _handler(trial_sender):
@@ -54,7 +58,7 @@ def _handler(trial_sender):
                 return self._answer(400)
             if status is None:
                 return self._answer(502, b"the application did not answer")
-            return self._answer(status, text, got)
+            return self._answer(status, text[:MAX_ANSWER_BODY], got)
 
         do_GET = do_POST = do_HEAD = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = _forward
 
@@ -65,10 +69,10 @@ def _handler(trial_sender):
 
 
 class Forwarder:
-    """Listens on the attacker's loopback only, on a port the system chooses, for the time of one trial."""
+    """Listens on its own address of the attacker's loopback, on a port the system chooses, for the time of one trial."""
 
     def __init__(self, trial_sender):
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(trial_sender))
+        self._server = ThreadingHTTPServer((ADDRESS, 0), _handler(trial_sender))
         self._server.daemon_threads = True
         self.port = self._server.server_address[1]
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)

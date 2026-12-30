@@ -604,6 +604,9 @@ const TT = {
     running: "a trial is running", none: "No trial yet.", expect: "expected signal", sent: "sent", stoppedN: "stopped", passedN: "passed", endedBy: "ended by" },
 };
 let trialState = null;
+// The code of the armed permit, kept in this page's memory only: it goes again with every start, so that a trial of the
+// application is started by who armed it. A reload of the page forgets it: arm again.
+let trialCode = null;
 function drawTrial() {
   const d = TT[lang], s = trialState;
   $("tt-title").textContent = d.title; $("tt-note").textContent = d.note;
@@ -638,10 +641,12 @@ async function trialPost(path, body) {
   $("trial-msg").textContent = r && r.ok ? "" : (typeof answer.error === "string" ? answer.error : "—");
   refreshTrial();
 }
-$("trial-arm").addEventListener("click", () => { const code = $("trial-code").value; $("trial-code").value = ""; trialPost("arm", { code }); });
-$("trial-disarm").addEventListener("click", () => trialPost("disarm"));
+$("trial-arm").addEventListener("click", () => { const code = $("trial-code").value.trim(); $("trial-code").value = ""; trialCode = code; trialPost("arm", { code }); });
+$("trial-disarm").addEventListener("click", () => { trialCode = null; trialPost("disarm"); });
 $("trial-stop").addEventListener("click", () => trialPost("stop"));
-$("trial-buttons").addEventListener("click", (e) => { const id = e.target && e.target.dataset && e.target.dataset.trial; if (id) trialPost("run/" + encodeURIComponent(id)); });
+$("trial-buttons").addEventListener("click", (e) => { const id = e.target && e.target.dataset && e.target.dataset.trial; if (!id) return;
+  const armed = trialState && trialState.armed;
+  trialPost("run/" + encodeURIComponent(id), armed ? { target: trialState.host, code: trialCode } : { target: "lab" }); });
 document.querySelectorAll("#langtog button").forEach(b => b.addEventListener("click", drawTrial));
 drawTrial(); refreshTrial(); setInterval(refreshTrial, 2000);
 

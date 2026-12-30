@@ -296,6 +296,45 @@ public sealed class TrialRoutesTests : IDisposable
     }
 
     [Fact]
+    public async Task An_application_has_one_live_permit_and_an_administrator_withdraws_them()
+    {
+        using var admin = await SignedIn(Anna, "anna@example.org");
+        var code = await Code(admin);
+        using var second = await admin.PostAsJsonAsync("/auth/trial-permits", Ask());
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+
+        using var viewer = await SignedIn(Marco, "marco@example.org");
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync("/auth/trial-permits/withdraw", new { })).StatusCode);
+        using var form = await admin.PostAsync("/auth/trial-permits/withdraw", new FormUrlEncodedContent(new Dictionary<string, string>()));
+        Assert.Equal(HttpStatusCode.BadRequest, form.StatusCode);
+        using var console = Console();
+        Assert.True((await Check(console, code)).GetProperty("holds").GetBoolean());
+
+        using var withdrawn = await admin.PostAsJsonAsync("/auth/trial-permits/withdraw", new { });
+        Assert.Equal(1, (await withdrawn.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("withdrawn").GetInt32());
+        Assert.Equal(TrialPermits.Revoked, (await Check(console, code)).GetProperty("reason").GetString());
+        // And another may be asked, now that none is live.
+        await Code(admin);
+    }
+
+    [Fact]
+    public void With_no_place_of_its_own_the_permits_stay_in_memory()
+    {
+        var before = Environment.GetEnvironmentVariable("STATE_DIRECTORY");
+        Environment.SetEnvironmentVariable("STATE_DIRECTORY", null);
+        try
+        {
+            var store = new TrialPermitStore(new TrialOptions(), Microsoft.Extensions.Logging.Abstractions.NullLogger<TrialPermitStore>.Instance);
+            var targets = TrialPermits.Targets([new TrialTarget(Staging, false, "")]);
+            var permit = TrialPermits.Issue(new TrialPermitRequest(Staging, 5, "kept somewhere", null, null), "code", Anna, "anna", targets, DateTimeOffset.UtcNow).Permit!;
+            Assert.True(store.Add(permit));
+            Assert.Single(store.All());
+            Assert.False(File.Exists(Path.Combine(Path.GetTempPath(), "intrusion-sentinel", "trial-permits.json")));
+        }
+        finally { Environment.SetEnvironmentVariable("STATE_DIRECTORY", before); }
+    }
+
+    [Fact]
     public async Task A_key_checks_codes_thirty_times_a_minute_and_no_more()
     {
         using var console = Console();

@@ -44,7 +44,8 @@ administrator is.
   application and until when. The console only shows a code.
 - **The list of applications that may be tested is on the watching server** (`Trials:Targets`, each with its host,
   whether it is production, and the name of the watch that reads it). A permit is refused for a host that is not there.
-  The lab's own `EXTERNAL_TARGETS` stays, and a trial needs the host in both: the server says who and what, the lab's
+  The lab has a list of its own for these hosts, `TRIAL_TARGETS` (not `EXTERNAL_TARGETS`: a host of a trial is never
+  armed the older way, without a permit and without the sender's limits), and a trial needs the host in both: the server says who and what, the lab's
   owner says that this lab may send.
 - **Only the Entra sign-in gives a permit.** With the password sign-in "administrator" is an account of kind admin, not
   the Azure role: the route refuses it.

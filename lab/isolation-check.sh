@@ -55,13 +55,15 @@ if bad:
 print("ok   compose: only", " and ".join(sorted(allowed)), "have a network with a way out")
 PY
 
-# 2. The two tools of a trial (specification 010) run as a user that reaches the loopback only, and no tool starts
+# 2. The two tools of a trial (specification 010) run as a user that reaches the forwarder only, and no tool starts
 #    before that is proven: the image makes the user, and trial.py closes its way out and tries it at every start.
 if grep -q 'useradd --system --no-create-home --shell /usr/sbin/nologin trialtool' "$HERE/attacker/Dockerfile" \
-   && grep -q '"--uid-owner", TOOL_USER, "!", "-o", "lo", "-j", "REJECT"' "$HERE/attacker/trial.py" \
+   && grep -q '"--uid-owner", TOOL_USER, "-j", "TRIALTOOL"' "$HERE/attacker/trial.py" \
+   && grep -q '"-d", forwarder.ADDRESS, "!", "--dport", str(CONSOLE_PORT), "-j", "ACCEPT"' "$HERE/attacker/trial.py" \
+   && grep -q '\[table, "-A", chain, "-j", "REJECT"\]' "$HERE/attacker/trial.py" \
    && [[ "$(grep -c 'close_tools_way_out()' "$HERE/attacker/trial.py")" -ge 2 ]] \
    && grep -q 'preexec_fn=_as_tool()' "$HERE/attacker/trial.py"; then
-  echo "ok   attacker: the trial's tools run as a user that reaches the loopback only"
+  echo "ok   attacker: the trial's tools run as a user that reaches the forwarder only"
 else
   echo "FAIL attacker: the trial's tools are not confined to the loopback (lab/attacker/Dockerfile, trial.py)"; fail=1
 fi

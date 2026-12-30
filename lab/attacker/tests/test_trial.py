@@ -16,7 +16,7 @@ class TrialScenarios(unittest.TestCase):
     def test_a_tool_is_aimed_at_the_forwarder_and_never_told_the_application(self):
         for args in (trial.scanner_arguments(4321, ["http/a.yaml"], TRIAL, 2), trial.tester_arguments(4321, "/tmp/cases", TRIAL, 2)):
             text = " ".join(args)
-            self.assertIn("http://127.0.0.1:4321", text)
+            self.assertIn(f"http://{trial.forwarder.ADDRESS}:4321", text)
             self.assertIn(f"{sender.MARK_HEADER}: {TRIAL}", text)
             self.assertNotIn("app.example", text)
 
@@ -49,7 +49,7 @@ class TrialScenarios(unittest.TestCase):
         self.assertEqual({"sent": 5, "refused": 1, "answered": 2, "notApplicable": 0}, trial.counts(seen))
 
     def test_the_hand_written_scenarios_stay_small_and_marked(self):
-        for name, most in (("trial-refused", 30), ("trial-sql-address", 6), ("trial-sql-firewall", 12)):
+        for name, most in (("trial-refused", 30), ("trial-sql-address", 6), ("trial-sql-firewall", 8)):
             wire = Wire(answers=((403, [], b""),))
             snd = a_sender(wire, sender.PRODUCTION)
             result, ended = trial.run(name, snd, None, lambda *a: None)

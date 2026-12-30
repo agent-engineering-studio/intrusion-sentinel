@@ -32,3 +32,4 @@ the operator is an administrator now.
 | stopped before the number of requests the rule needs | anything | `not judged` (`stopped-early`) |
 | the application has none of the addresses the scenario needs | anything | `not judged` (`not-applicable`) |
 | anything | a signal that names a place, not an address, and counts more requests than the trial sent | `not judged` (`place-hidden`) |
+| anything, and the watching server did not see the lab's own address | anything | `not judged` (`address-unknown`) |

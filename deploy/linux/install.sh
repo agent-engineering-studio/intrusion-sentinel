@@ -494,6 +494,7 @@ and allow only the AI agent's outbound addresses (and, for Claude Desktop throug
       allow <AI agent address>;
       deny  all;
       proxy_pass http://127.0.0.1:8470/;
+      proxy_set_header X-Real-IP $remote_addr;   # the caller's own address, for the permit of a trial
       proxy_http_version 1.1;
       proxy_buffering off;
   }

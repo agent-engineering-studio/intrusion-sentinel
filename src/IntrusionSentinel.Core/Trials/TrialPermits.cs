@@ -116,6 +116,11 @@ public static partial class TrialPermits
         return administrator ? null : NotAdministrator;
     }
 
+    /// <summary>The permit that is live for a host now, if one is: not withdrawn and not expired. One at a time for an
+    /// application, so that two people do not send to it together, each inside their own limit.</summary>
+    public static TrialPermit? Live(IEnumerable<TrialPermit> permits, string host, DateTimeOffset now) =>
+        permits.FirstOrDefault(p => !p.Revoked && now < p.ExpiresAt && string.Equals(p.Host, host, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The permits to keep after one more: the newest <see cref="MaxKept"/>.</summary>
     public static IReadOnlyList<TrialPermit> Keep(IEnumerable<TrialPermit> permits, TrialPermit added) =>
         [.. permits.Where(p => p.Id != added.Id).Append(added).OrderByDescending(p => p.IssuedAt).Take(MaxKept).OrderBy(p => p.IssuedAt)];

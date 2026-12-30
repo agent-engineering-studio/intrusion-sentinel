@@ -7,7 +7,6 @@
     "templatesCommit": "7d56adf81c64cc2473d828efbbf728b926667db1",
     "templates": [
       "http/exposures/configs/git-config.yaml",
-      "http/exposures/configs/laravel-env.yaml",
       "http/exposures/configs/web-config.yaml",
       "http/exposures/configs/dockerfile-hidden-disclosure.yaml",
       "http/exposures/configs/exposed-vscode.yaml",
@@ -15,10 +14,8 @@
       "http/exposures/configs/composer-config.yaml",
       "http/exposures/configs/htpasswd-detection.yaml",
       "http/exposures/files/ds-store-file.yaml",
-      "http/vulnerabilities/generic/generic-env.yaml",
       "http/misconfiguration/http-missing-security-headers.yaml",
       "http/misconfiguration/server-status.yaml",
-      "http/misconfiguration/aspx-debug-mode.yaml",
       "http/miscellaneous/robots-txt-endpoint.yaml",
       "http/miscellaneous/security-txt.yaml"
     ]

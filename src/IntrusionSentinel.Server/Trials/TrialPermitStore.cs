@@ -29,13 +29,15 @@ public sealed class TrialOptions
 /// <summary>
 /// The permits, in memory and in a small JSON file so that a restart does not lose who asked for what. It holds no code:
 /// only its SHA-256. If the file cannot be written a permit is refused: a permit that leaves no record is not given.
+/// With no path set and no state directory of the service (a run by hand, a test), the permits are in memory only: a
+/// file in a folder that others can write would let them place a permit of their own.
 /// </summary>
 public sealed class TrialPermitStore
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const int MaxFileBytes = 256 * 1024;
     private readonly Lock _io = new();
-    private readonly string _path;
+    private readonly string? _path;
     private readonly ILogger<TrialPermitStore> _log;
     private IReadOnlyList<TrialPermit> _permits;
 
@@ -73,8 +75,23 @@ public sealed class TrialPermitStore
         }
     }
 
+    /// <summary>Withdraws every permit that is live: a code that was lost or shown to the wrong person stops holding
+    /// at once. Returns how many were withdrawn.</summary>
+    public int WithdrawAll(DateTimeOffset now)
+    {
+        lock (_io)
+        {
+            var live = _permits.Count(p => !p.Revoked && now < p.ExpiresAt);
+            if (live == 0) return 0;
+            _permits = [.. _permits.Select(p => !p.Revoked && now < p.ExpiresAt ? p with { Revoked = true } : p)];
+            Save(_permits);
+            return live;
+        }
+    }
+
     private IReadOnlyList<TrialPermit> Load()
     {
+        if (_path is null) return [];
         try
         {
             var file = new FileInfo(_path);
@@ -91,6 +108,7 @@ public sealed class TrialPermitStore
 
     private bool Save(IReadOnlyList<TrialPermit> permits)
     {
+        if (_path is null) return true;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
@@ -107,11 +125,10 @@ public sealed class TrialPermitStore
         }
     }
 
-    private static string ResolvePath(string? configured)
+    private static string? ResolvePath(string? configured)
     {
         if (!string.IsNullOrWhiteSpace(configured)) return Path.GetFullPath(configured);
         var state = Environment.GetEnvironmentVariable("STATE_DIRECTORY");
-        var dir = !string.IsNullOrWhiteSpace(state) ? state.Split(Path.PathSeparator)[0] : Path.Combine(Path.GetTempPath(), "intrusion-sentinel");
-        return Path.Combine(dir, "trial-permits.json");
+        return string.IsNullOrWhiteSpace(state) ? null : Path.Combine(state.Split(Path.PathSeparator)[0], "trial-permits.json");
     }
 }

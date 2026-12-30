@@ -60,11 +60,28 @@ public static class TrialRoutes
             var code = TrialPermits.NewCode();
             var (permit, error) = TrialPermits.Issue(request, code, person.Id, person.Name, options.Usable(), clock.GetUtcNow());
             if (permit is null) return Refuse(StatusCodes.Status400BadRequest, error!);
+            // One live permit for an application: two labs would each send inside their own limit, and the application
+            // would get both. Who needs another withdraws the live ones first.
+            if (TrialPermits.Live(store.All(), permit.Host, clock.GetUtcNow()) is { } live)
+                return Refuse(StatusCodes.Status409Conflict, $"a permit for this application is live until {live.ExpiresAt:HH:mm} UTC: withdraw it first");
             if (!store.Add(permit)) return Refuse(StatusCodes.Status503ServiceUnavailable, "the permit could not be written, so it was not given");
             // The server's own record of who asked to test what, and until when. Never the code.
             Log(http).LogWarning("TRIAL PERMIT given to {Name} ({Id}) for {Host} (production={Production}) until {Until:o}, from {Address}; authorisation kept at: {Kept}",
                 permit.Name, permit.ObjectId, permit.Host, permit.Production, permit.ExpiresAt, people.Address(http), permit.AuthorisationKeptAt);
             return Results.Json(new { code, expiresAt = permit.ExpiresAt, host = permit.Host, production = permit.Production }, statusCode: StatusCodes.Status201Created);
+        });
+
+        // A code that was lost, or a trial to end from here: every live permit stops holding, and the lab's console
+        // learns it at its next check, within a minute.
+        auth.MapPost("/trial-permits/withdraw", async (HttpContext http, PagePeople people, TrialPermitStore store, TimeProvider clock) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            if (await Administrator(http, people) is { } refusal) return refusal;
+            if (await Read<Dictionary<string, JsonElement>>(http) is null) return Refuse(StatusCodes.Status400BadRequest, "not a request of the page");
+            var person = (await people.PersonAsync(http))!;
+            var withdrawn = store.WithdrawAll(clock.GetUtcNow());
+            Log(http).LogWarning("TRIAL PERMITS withdrawn by {Name} ({Id}) from {Address}: {Count}", person.Name, person.Id, people.Address(http), withdrawn);
+            return Results.Json(new { withdrawn });
         });
 
         app.MapPost("/api/trial-permits/check", async (HttpContext http, TrialOptions options, TrialPermitStore store, Memory memory, TimeProvider clock) =>

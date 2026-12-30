@@ -305,6 +305,7 @@ body.map-only .view-mappa main { grid-template-rows: 1fr 300px; }
           <label><span data-i18n="trialUntil">alle</span> <input id="trial-until" type="datetime-local"></label>
         </span>
         <button type="submit" data-i18n="trialAsk">Chiedi il permesso</button>
+        <button type="button" id="trial-withdraw" data-i18n="trialWithdraw">Ritira i permessi in corso</button>
       </form>
       <div id="trial-out" class="muted" style="font-size:13px"></div>
     </div>
@@ -490,6 +491,7 @@ const UI = {
     trialHost: "Applicazione", trialMinutes: "Minuti", trialKept: "Dove è conservata l'autorizzazione scritta",
     trialFrom: "Finestra concordata: dalle", trialUntil: "alle", trialAsk: "Chiedi il permesso", trialProduction: "produzione",
     trialCode: (code, until) => `Codice del permesso: ${code} · vale fino alle ${until}. Non sarà mostrato di nuovo.`,
+    trialWithdraw: "Ritira i permessi in corso", trialWithdrawn: (n) => `Permessi ritirati: ${n}. Una prova in corso si ferma entro un minuto.`,
     trialRefused: (why) => `Permesso non dato: ${why}`, trialDown: "Il server non ha risposto: nessun permesso è stato dato.",
     adminLine: (a) => [`${a.sshLogins} accessi SSH`, a.sshFailures ? `${a.sshFailures} falliti` : "", a.firewallBlocks ? `${a.firewallBlocks} blocchi firewall` : "",
       a.idsAlerts ? `${a.idsAlerts} alert IDS` : "", a.wafAlerts ? `${a.wafAlerts} alert WAF` : "", a.webAuthFailures ? `${a.webAuthFailures} login web rifiutati` : "",
@@ -678,6 +680,7 @@ const UI = {
     trialHost: "Application", trialMinutes: "Minutes", trialKept: "Where the written authorisation is kept",
     trialFrom: "Agreed window: from", trialUntil: "until", trialAsk: "Ask for the permit", trialProduction: "production",
     trialCode: (code, until) => `Code of the permit: ${code} · it holds until ${until}. It will not be shown again.`,
+    trialWithdraw: "Withdraw the live permits", trialWithdrawn: (n) => `Permits withdrawn: ${n}. A running trial stops within a minute.`,
     trialRefused: (why) => `Permit not given: ${why}`, trialDown: "The server did not answer: no permit was given.",
     adminLine: (a) => [`${a.sshLogins} SSH logins`, a.sshFailures ? `${a.sshFailures} failed` : "", a.firewallBlocks ? `${a.firewallBlocks} firewall blocks` : "",
       a.idsAlerts ? `${a.idsAlerts} IDS alerts` : "", a.wafAlerts ? `${a.wafAlerts} WAF alerts` : "", a.webAuthFailures ? `${a.webAuthFailures} web logins refused` : "",
@@ -1805,6 +1808,14 @@ $("trial-form").addEventListener("submit", async (e) => {
     if (r.status === 201 && typeof answer.code === "string")
       out.textContent = t("trialCode", answer.code, new Date(answer.expiresAt).toLocaleTimeString());
     else out.textContent = t("trialRefused", typeof answer.error === "string" ? answer.error : String(r.status));
+  } catch { out.textContent = t("trialDown"); }
+});
+$("trial-withdraw").addEventListener("click", async () => {
+  const out = $("trial-out");
+  try {
+    const r = await fetch("auth/trial-permits/withdraw", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const answer = await r.json().catch(() => ({}));
+    out.textContent = r.ok ? t("trialWithdrawn", Number(answer.withdrawn) || 0) : t("trialRefused", String(r.status));
   } catch { out.textContent = t("trialDown"); }
 });
 async function start() {

@@ -18,7 +18,7 @@ class App:
 
 
 def ask(port, method="GET", target="/", headers=None):
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    conn = http.client.HTTPConnection(forwarder.ADDRESS, port, timeout=5)
     try:
         conn.request(method, target, headers=headers or {})
         response = conn.getresponse()

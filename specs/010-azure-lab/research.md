@@ -16,7 +16,9 @@ what a page says).
 
 ## R2. Which hosts
 
-**Decision**: `Trials:Targets` on the watching server and `EXTERNAL_TARGETS` in the lab, both needed. Real host names
+**Decision**: `Trials:Targets` on the watching server and `TRIAL_TARGETS` in the lab, both needed. The lab's list is
+not `EXTERNAL_TARGETS`: a host listed there can be armed with a key and a name typed by hand, and its scenarios do not
+pass through the sender (found by the safety review). A host of `TRIAL_TARGETS` is refused by that older way. Real host names
 only in those two files, never in the repository.
 
 ## R3. Keeping the two tools inside the limits

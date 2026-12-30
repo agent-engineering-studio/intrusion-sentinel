@@ -50,10 +50,13 @@ class Desks(unittest.TestCase):
                            sleep=lambda s: None, keep=self.kept.append, audit=lambda e, **f: self.audit.append((e, f)), sender=make)
 
     def run_one(self, desk, scenario="trial-sql-address"):
-        number, error = desk.start(scenario, lambda *a: None)
+        state = desk.state()
+        number, error = desk.start(scenario, lambda *a: None, target=state["host"] if state["armed"] else arming.LAB,
+                                   code=CODE if state["armed"] else None)
         self.assertIsNone(error)
         for _ in range(500):
-            if self.kept:
+            # A trial with an expected signal is written twice: when its sending ends, and when it is judged.
+            if self.kept and (not self.kept[-1]["expected"] or self.kept[-1]["expected"][0]["judgedAt"]):
                 return self.kept[-1]
             time.sleep(0.01)
         self.fail("the trial did not end")
@@ -94,6 +97,7 @@ class Desks(unittest.TestCase):
                                           "first": "2026-12-30T09:00:00Z", "last": "2026-12-30T09:00:10Z", "details": {}}]
         line = self.run_one(desk)
         self.assertEqual(2, sum(1 for c in self.server.calls if c[1].endswith("/check")))
+        self.assertEqual("2026-12-30T09:30:00Z", line["permitExpiresAt"])
         self.assertEqual((HOST, 443, "https", sender.STAGING), self.made)
         self.assertTrue(self.wire.calls and all(c[0] == HOST and c[3][sender.MARK_HEADER] == line["trial"] for c in self.wire.calls))
         self.assertEqual(("anna@example.org", HOST, False, "203.0.113.7"), (line["operator"], line["host"], line["production"], line["from"]))
@@ -114,11 +118,55 @@ class Desks(unittest.TestCase):
             desk = self.desk(allowed=(HOST, "app.example"))
             desk.arm(CODE)
             self.server.permit = after
-            number, error = desk.start("trial-sql-address", lambda *a: None)
+            number, error = desk.start("trial-sql-address", lambda *a: None, target=HOST, code=CODE)
             self.assertIsNone(number)
             self.assertTrue(error)
             self.assertFalse(desk.state()["armed"])
         self.assertEqual([], self.wire.calls)
+
+    def test_who_reaches_the_console_without_the_code_starts_nothing_outside_the_lab(self):
+        desk = self.desk()
+        desk.arm(CODE)
+        asked = len(self.server.calls)
+        for target, code in ((HOST, None), (HOST, ""), (HOST, "0" * 32), (HOST, CODE[:-1]), (arming.LAB, None), (arming.LAB, CODE),
+                             ("", CODE), ("other.example", CODE), (HOST, 7)):
+            number, error = desk.start("trial-sql-address", lambda *a: None, target=target, code=code)
+            self.assertIsNone(number, (target, code))
+        self.assertTrue(desk.state()["armed"])
+        self.assertEqual(asked, len(self.server.calls))
+        self.assertEqual([], self.wire.calls)
+        self.assertEqual([], self.kept)
+        self.assertTrue(all(f.get("host") == HOST for e, f in self.audit if e == "trial-refused"))
+        # And with no permit armed, nothing is sent to a host by naming it.
+        self.assertIsNone(self.desk().start("trial-sql-address", lambda *a: None, target=HOST, code=CODE)[0])
+        self.assertEqual([], self.wire.calls)
+
+    def test_a_trial_is_written_when_its_sending_ends_and_again_when_it_is_judged(self):
+        desk = self.desk()
+        desk.arm(CODE)
+        last = self.run_one(desk)
+        self.assertEqual(2, len(self.kept))
+        self.assertEqual(self.kept[0]["trial"], last["trial"])
+        self.assertEqual(("not judged", "logs-late", None), tuple(self.kept[0]["expected"][0][k] for k in ("outcome", "reason", "judgedAt")))
+        events = [e for e, _ in self.audit]
+        self.assertLess(events.index("trial-ended"), events.index("trial-judged"))
+
+    def test_a_watch_that_answers_something_else_gives_no_verdict_and_loses_no_record(self):
+        desk = self.desk()
+        desk.arm(CODE)
+        for odd in ({"sources": "text", "signals": 3, "rulesOff": None}, {"signals": [{"rule": "request-sql-injection", "details": "text"}]}, []):
+            self.kept.clear()
+            self.server.report = odd
+            self.assertEqual("not judged", self.run_one(desk)["expected"][0]["outcome"])
+
+    def test_an_address_the_server_did_not_see_is_not_compared(self):
+        for seen in ("127.0.0.1", "10.0.0.4", "192.168.1.9", "", "text"):
+            self.kept.clear()
+            self.server.permit = {**Server().permit, "seenFrom": seen}
+            desk = self.desk()
+            desk.arm(CODE)
+            judged = self.run_one(desk)["expected"][0]
+            self.assertEqual(("not judged", "address-unknown"), (judged["outcome"], judged["reason"]))
 
     def test_production_has_its_own_limits_and_its_own_checks(self):
         self.server.permit = {**Server().permit, "host": "app.example", "production": True, "watch": "prod"}
@@ -194,6 +242,11 @@ class Desks(unittest.TestCase):
         self.server.permit = {"holds": False, "reason": "revoked"}
         threading.Timer(0.2, lambda: setattr(self, "now", NOW + arming.CHECK_EVERY)).start()
         desk._guard(running, {**permit, "expires": NOW + 3600}, CODE, done)
+        self.assertEqual("permit", running.reason)
+
+        # A guard that fails ends the trial: it never runs unwatched.
+        running = Running()
+        desk._guard(running, {"expires": "not a time"}, CODE, done)
         self.assertEqual("permit", running.reason)
 
     def test_the_address_of_the_watching_server_is_https_and_plain(self):

@@ -12,7 +12,7 @@ from pathlib import Path
 FILE = Path(os.environ.get("TRIALS_FILE", "/lab/trials/trials.jsonl"))
 ENDED_BY = ("finished", "person", "errors", "permit", "limit")
 OUTCOMES = ("stopped and seen", "passed and seen", "stopped, not seen", "passed, not seen", "not judged")
-REASONS = (None, "source-missing", "logs-late", "address-banned", "stopped-early", "not-applicable", "place-hidden")
+REASONS = (None, "source-missing", "logs-late", "address-banned", "stopped-early", "not-applicable", "place-hidden", "address-unknown")
 _lock = threading.Lock()
 _SAFE = re.compile(r"[^A-Za-z0-9/._~-]")
 
@@ -73,4 +73,6 @@ def read(file=None, most=500):
             continue
         if isinstance(line, dict) and isinstance(line.get("trial"), str):
             out.append(line)
-    return out
+    # A trial is written when its sending ends and again when it is judged: the last line of a trial is the trial.
+    last = {line["trial"]: n for n, line in enumerate(out)}
+    return [line for n, line in enumerate(out) if last[line["trial"]] == n]

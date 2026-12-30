@@ -34,7 +34,7 @@ RUN set -eu; \
     tar -xzf templates.tar.gz -C templates --strip-components=1; \
     tar -xzf gotestwaf.tar.gz -C gotestwaf --strip-components=1
 COPY checks/ /fetch/checks/
-COPY pick_checks.py /fetch/
+COPY pick_checks.py checks.py sender.py /fetch/
 RUN python3 /fetch/pick_checks.py /fetch/checks /fetch/templates /out/nuclei-templates /fetch/gotestwaf/testcases /out/gotestwaf/testcases \
  && cp /fetch/gotestwaf/config.yaml /out/gotestwaf/config.yaml
 
