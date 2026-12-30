@@ -57,6 +57,9 @@ wins over the constitution, a specification or a skill.
   runs the steps one after the other, without asking to start each one, and corrects the problems that a step finds. It stops only
   for a decision that belongs to a person. The steps give no permission to commit, push or merge. Here the flow replaces the design and planning steps of
   other plugins such as Superpowers; their testing and debugging skills still apply.
+- **A document to review is shown, not only named.** When a step asks a person to read a specification, a plan or a task
+  list, it gives a link to a private page or shows the content in the reply, as each skill says. A path alone cannot be
+  opened from a terminal. Nothing from `private/` is published.
 - **`specs/` is a history.** Do not edit a delivered specification: a changed requirement gets a new directory that links
   to the old one. [docs/reference.md](docs/reference.md) describes the system as it is.
 - **English** for skills, agents, prompts, the constitution and specifications, names included.
