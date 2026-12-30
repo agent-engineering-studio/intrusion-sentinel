@@ -6,6 +6,8 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-30
+
 ### Changed
 - **The map of the monitoring page is no longer open: everyone signs in**
   ([specification 005](specs/005-entra-page-sign-in/spec.md)). This is a change people notice. Before, whoever reached
@@ -374,7 +376,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.12.1...v0.13.0
