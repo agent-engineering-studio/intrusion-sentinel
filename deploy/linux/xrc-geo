@@ -47,6 +47,11 @@ fetch() {
 
 case "${1:-}" in
   update)
+    # The Azure-only mode: nothing is fetched from outside Microsoft's services. The files already here are still read,
+    # only for the owners of the networks; the places come from the workspace.
+    if grep -Eq '^Perimeter__AzureOnly="?[Tt][Rr][Uu][Ee]"?[[:space:]]*$' /etc/intrusion-sentinel/perimeter.env 2>/dev/null; then
+      die "azure-only mode: no download from outside Microsoft's services (sudo xrc-perimeter status). To have the owners of the networks, copy dbip-asn-lite.csv.gz into $GEO_DIR by hand"
+    fi
     fetch city
     fetch asn
     if systemctl is-active --quiet "$SERVICE" 2>/dev/null; then systemctl restart "$SERVICE" && echo "service restarted"; fi

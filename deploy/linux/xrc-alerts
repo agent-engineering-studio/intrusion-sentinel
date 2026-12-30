@@ -95,6 +95,10 @@ restart_service() {
 
 cmd_telegram() {
   local token me since answer found chat name user code deadline
+  # The Azure-only mode: Telegram is outside Microsoft's services, and the service would ignore it anyway.
+  if grep -Eq '^Perimeter__AzureOnly="?[Tt][Rr][Uu][Ee]"?[[:space:]]*$' "$ETC_DIR/perimeter.env" 2>/dev/null; then
+    die "modalità solo-Azure (azure-only mode) attiva: Telegram non si usa. Configura Teams: sudo xrc-alerts teams"
+  fi
   [[ -x "$BIN" ]] || die "$BIN non trovato: installa prima il toolkit (install.sh)"
   echo "1. Su Telegram apri @BotFather, scrivi /newbot e segui le istruzioni: alla fine ti dà il token del bot."
   read -rsp "2. Incolla qui il token (non viene mostrato): " token; echo

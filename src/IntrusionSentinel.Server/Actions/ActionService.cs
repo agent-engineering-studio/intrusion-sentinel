@@ -59,11 +59,14 @@ public sealed record AbuseSentRequest(string? ActionId, string? SentBy, string? 
 /// </summary>
 public sealed class ActionService
 {
+    public const string AzureOnlyRefusal = Core.Perimeter.OutsidePolicy.Mode + ": no report leaves to an outside service";
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly ActionOptions _options;
     private readonly InvestigationService _investigations;
     private readonly InvestigationOptions _investigationOptions;
     private readonly ISiteLocation? _site;
+    private readonly bool _azureOnly;
     private readonly ILogger<ActionService> _log;
     private readonly ActionLedger _ledger;
     private readonly object _io = new();
@@ -71,9 +74,10 @@ public sealed class ActionService
     private bool _warned;
 
     public ActionService(ActionOptions options, InvestigationService investigations, InvestigationOptions investigationOptions,
-        ILogger<ActionService> log, ISiteLocation? site = null)
+        ILogger<ActionService> log, ISiteLocation? site = null, bool azureOnly = false)
     {
         _options = options;
+        _azureOnly = azureOnly;
         _investigations = investigations;
         _investigationOptions = investigationOptions;
         _site = site;
@@ -132,6 +136,9 @@ public sealed class ActionService
             throw new ActionRefusedException(400, "hours", $"hours: 1 to {ActionLimits.CeilingHours}");
         if (_readOnly)
             throw new ActionRefusedException(503, "store", "the actions file cannot be read or saved on the server: nothing new until someone checks it");
+        // The one action that sends something to a service outside Microsoft. Refused before anything is asked or kept.
+        if (_azureOnly && action == ActionIds.ReportAbuseIpDb)
+            throw new ActionRefusedException(409, ActionRefusals.Target, AzureOnlyRefusal);
 
         var limits = Limits;
         var views = Views(now);

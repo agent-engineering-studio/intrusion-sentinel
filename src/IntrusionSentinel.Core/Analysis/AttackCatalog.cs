@@ -55,7 +55,9 @@ public static class AttackCatalog
     {
         "sshd" or "ssh" or "sshd-ddos" or "dropbear" => AttackType.SshBruteForce,
         "nginx-http-auth" or "apache-auth" or "lighttpd-auth" or "wordpress" or "drupal-auth" or "nextcloud" or "gitlab"
-            or "grafana" or "phpmyadmin-syslog" or "roundcube-auth" => AttackType.WebLoginBruteForce,
+            or "grafana" or "phpmyadmin-syslog" or "roundcube-auth"
+            // The toolkit's own jail: wrong passwords at the sign-in of its monitoring page (dashboard.sh).
+            or "sentinel-page" => AttackType.WebLoginBruteForce,
         "nginx-botsearch" or "apache-botsearch" or "apache-noscript" or "apache-overflows" or "apache-nohome"
             or "apache-badbots" or "apache-fakegooglebot" or "php-url-fopen" or "nginx-bad-request" => AttackType.WebVulnerabilityScan,
         "nginx-limit-req" or "apache-modsecurity" => AttackType.RequestFlood,

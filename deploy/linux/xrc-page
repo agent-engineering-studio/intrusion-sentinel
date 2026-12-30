@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# xrc-page: who signs in to the monitoring page, and how. Installed by install.sh. Nobody sees anything of the page
+# before signing in; who signs in sees the map; an administrator also sees the other tabs.
+#
+# With a user name and a password (the default):
+#   xrc-page list                      the accounts, and what each one sees
+#   xrc-page add <name> --viewer       a new account that sees the map only; asks its password twice, hidden
+#   xrc-page add <name> --admin        a new administrator
+#   xrc-page add <name> --viewer|--admin --generate
+#                                      the same, with a password made here and shown once
+#   xrc-page password <name> [--generate]
+#                                      a new password for an account: who was signed in with the old one signs in again
+#   xrc-page remove <name>             the account no longer signs in (never the last administrator)
+#
+# With Microsoft Entra ID (for a virtual machine in Azure):
+#   xrc-page entra                     asks the directory (tenant) id, the application (client) id and the address
+#                                      people open the page at; checks them; turns the Entra sign-in on; says what to
+#                                      register in Entra ID. Who may sign in to the machine as administrator (the Azure
+#                                      role "Virtual Machine Administrator Login") is an administrator of the page;
+#                                      every other account of the organisation sees the map.
+#   xrc-page entra --tenant <id> --client <id> --url https://name[:port] [--identity <client id>] [--machine <azure id>]
+#                                      the same, without asking
+#   xrc-page entra off                 back to the user name and the password, with the accounts there were
+#   xrc-page status                    how people sign in now
+#
+# A password is never put on a command line and never shown, except one made here, once. The Entra sign-in keeps no
+# secret on the machine. Run as root.
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export LC_ALL=C.UTF-8
+
+if [[ $EUID -ne 0 ]]; then exec sudo -- "$0" "$@"; fi
+
+ETC_DIR=/etc/intrusion-sentinel
+USERS=$ETC_DIR/page-users
+ENV_FILE=$ETC_DIR/page.env
+SERVICE=intrusion-sentinel
+USER_NAME=intrusion-sentinel
+BIN=/opt/intrusion-sentinel/IntrusionSentinel.Server
+
+usage() { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; }
+
+own() { [[ ! -f "$1" ]] || { chgrp "$USER_NAME" "$1" && chmod 0640 "$1"; }; }
+
+mode_now() { if grep -qx 'Page__SignIn=entra' "$ENV_FILE" 2>/dev/null; then echo entra; else echo password; fi; }
+
+# A password typed twice, hidden, on the terminal; printed on the output for the program that hashes it (a pipe: never
+# an argument, never the screen).
+ask_password() {
+  local one two
+  [[ -t 0 ]] || { IFS= read -r one; printf '%s\n' "$one"; return 0; }
+  read -r -s -p "Password (at least 10 characters): " one < /dev/tty; echo > /dev/tty
+  read -r -s -p "Again: " two < /dev/tty; echo > /dev/tty
+  [[ "$one" == "$two" ]] || { echo "xrc-page: the two passwords differ. Nothing changed." >&2; return 1; }
+  printf '%s\n' "$one"
+}
+
+accounts() {
+  local status=0
+  if [[ " $* " == *" --generate "* || "$1" == list || "$1" == remove ]]; then
+    "$BIN" page "$@" --file "$USERS" || status=$?
+  else
+    local password
+    password="$(ask_password)" || return 1
+    printf '%s\n' "$password" | "$BIN" page "$@" --file "$USERS" || status=$?
+  fi
+  own "$USERS"
+  return $status
+}
+
+restart_service() {
+  systemctl is-enabled --quiet "$SERVICE" 2>/dev/null || systemctl is-active --quiet "$SERVICE" || return 0
+  systemctl restart "$SERVICE"
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 1
+    systemctl is-active --quiet "$SERVICE" && return 0
+  done
+  return 1
+}
+
+# The machine's own Azure id, from the metadata service that every virtual machine in Azure has at this fixed address.
+machine_id() {
+  curl -fsS --max-time 5 --noproxy '*' -H 'Metadata: true' \
+    'http://169.254.169.254/metadata/instance/compute/resourceId?api-version=2021-02-01&format=text' 2>/dev/null || true
+}
+
+# The identity the watch of Azure on this machine already uses, if there is one: the same reads the roles.
+known_identity() {
+  local f
+  for f in "$ETC_DIR/azure.env" "$ETC_DIR"/azure.d/*.env; do
+    [[ -f "$f" ]] || continue
+    sed -n 's/^Azure__ManagedIdentityClientId=\([0-9a-fA-F-]\{36\}\)$/\1/p' "$f" | head -1
+  done | head -1
+}
+
+entra_on() {
+  local tenant="" client="" url="" identity="" machine=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --tenant) tenant="${2:-}"; shift 2 ;;
+      --client) client="${2:-}"; shift 2 ;;
+      --url) url="${2:-}"; shift 2 ;;
+      --identity) identity="${2:-}"; shift 2 ;;
+      --machine) machine="${2:-}"; shift 2 ;;
+      *) usage >&2; exit 2 ;;
+    esac
+  done
+  if [[ -z "$tenant$client$url" ]]; then
+    [[ -t 0 ]] || { echo "xrc-page: give --tenant, --client and --url." >&2; exit 2; }
+    echo "The application registered in Microsoft Entra ID (App registrations > the application > Overview)."
+    read -r -p "Directory (tenant) ID: " tenant
+    read -r -p "Application (client) ID: " client
+    read -r -p "The address people open the page at (https://name or https://name:8471): " url
+  fi
+  [[ -n "$machine" ]] || machine="$(machine_id)"
+  if [[ -z "$machine" ]]; then
+    echo "xrc-page: this machine did not say its Azure id: the Entra sign-in is for a virtual machine in Azure (or give --machine). Nothing changed." >&2
+    exit 1
+  fi
+  [[ -n "$identity" ]] || identity="$(known_identity)"
+  url="${url%/}"
+
+  local check=(page entra-check --tenant "$tenant" --client "$client" --url "$url" --machine "$machine")
+  [[ -z "$identity" ]] || check+=(--identity "$identity")
+  # As the service's user: the check then reaches Azure the way the service will.
+  if ! runuser -u "$USER_NAME" -- "$BIN" "${check[@]}"; then exit 1; fi
+
+  local before=""
+  [[ ! -f "$ENV_FILE" ]] || before="$(cat "$ENV_FILE")"
+  ( umask 027
+    { echo "# Written by xrc-page: how people sign in to the monitoring page. No secret is kept here."
+      echo "Page__SignIn=entra"
+      echo "Page__Entra__TenantId=$tenant"
+      echo "Page__Entra__ClientId=$client"
+      echo "Page__Entra__PublicUrl=$url"
+      echo "Page__Entra__MachineId=$machine"
+      [[ -z "$identity" ]] || echo "Page__Entra__IdentityClientId=$identity"
+    } > "$ENV_FILE" )
+  own "$ENV_FILE"
+  if ! restart_service; then
+    if [[ -n "$before" ]]; then printf '%s\n' "$before" > "$ENV_FILE"; own "$ENV_FILE"; else rm -f "$ENV_FILE"; fi
+    restart_service || true
+    echo "xrc-page: the service did not start with the Entra sign-in: put back what there was. See: sudo journalctl -u $SERVICE -n 30" >&2
+    exit 1
+  fi
+  cat <<DONE
+The page now signs in with Microsoft Entra ID. A user name and a password are no longer accepted.
+
+In Microsoft Entra ID, on the application (App registrations > the application > Authentication), an administrator sets:
+  Platform:      Web
+  Redirect URI:  $url/auth/entra/callback
+  Redirect URI:  $url/                     (where the sign-out comes back)
+  Implicit grant and hybrid flows:  ID tokens  (on)
+  Supported account types:          this organisation only
+
+Administrators of the page: who holds the Azure role "Virtual Machine Administrator Login" on this machine.
+Everyone else of the organisation sees the map. To restrict who may see it: in Entra ID, Enterprise applications >
+the application > Properties > "Assignment required", then assign the people.
+
+If Microsoft's sign-in is broken and nobody can enter:  sudo xrc-page entra off
+DONE
+}
+
+entra_off() {
+  if [[ "$(mode_now)" != entra ]]; then echo "The page already signs in with a user name and a password."; return 0; fi
+  rm -f "$ENV_FILE"
+  restart_service || { echo "xrc-page: the service did not start. See: sudo journalctl -u $SERVICE -n 30" >&2; exit 1; }
+  echo "The page signs in with a user name and a password again. The accounts:"
+  "$BIN" page list --file "$USERS"
+}
+
+status() {
+  if [[ "$(mode_now)" == entra ]]; then
+    echo "sign-in: Microsoft Entra ID"
+    sed -n 's/^Page__Entra__TenantId=/  organisation (tenant): /p; s/^Page__Entra__ClientId=/  application (client): /p; s/^Page__Entra__PublicUrl=/  address: /p; s/^Page__Entra__MachineId=/  machine: /p' "$ENV_FILE"
+    echo "  administrators: who holds \"Virtual Machine Administrator Login\" on the machine"
+  else
+    echo "sign-in: user name and password"
+    "$BIN" page list --file "$USERS" | sed 's/^/  /'
+  fi
+}
+
+case "${1:-}" in
+  list) [[ $# -eq 1 ]] || { usage >&2; exit 2; }; accounts list ;;
+  add|password|remove) [[ $# -ge 2 ]] || { usage >&2; exit 2; }; accounts "$@" ;;
+  entra)
+    shift
+    if [[ "${1:-}" == off ]]; then entra_off; else entra_on "$@"; fi ;;
+  status) status ;;
+  -h|--help|help|"") usage ;;
+  *) usage >&2; exit 2 ;;
+esac

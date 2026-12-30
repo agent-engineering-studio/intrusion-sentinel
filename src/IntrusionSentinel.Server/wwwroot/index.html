@@ -164,6 +164,18 @@ tr.clickable { cursor: pointer; } tr.clickable:hover td { background: rgba(74,16
 .login { position: fixed; inset: 0; background: rgba(15,20,25,.92); display: none; align-items: center; justify-content: center; z-index: 2000; }
 .login.on { display: flex; }
 .login form { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; width: min(420px, 92vw); display: flex; flex-direction: column; gap: 10px; }
+/* The sign-in: over everything, and nothing behind it is drawn or asked until a person has signed in. */
+.signin { position: fixed; inset: 0; background: var(--bg, #0f1419); display: none; align-items: center; justify-content: center; z-index: 3000; }
+body.signin-on .signin { display: flex; }
+body.signin-on > :not(.signin) { display: none !important; }
+.signin form { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px; width: min(380px, 92vw); display: flex; flex-direction: column; gap: 10px; }
+.signin img { height: 34px; align-self: flex-start; }
+.signin input { background: #0b0f13; color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: 14px system-ui, sans-serif; }
+.signin .error { min-height: 1.2em; font-size: 12px; }
+.who { display: none; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); flex-shrink: 0; }
+body.signed-in .who { display: inline-flex; }
+.who button { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; cursor: pointer; font: 600 12px system-ui, sans-serif; }
+body.viewer .tab[data-view="dasistemare"], body.viewer .tab[data-view="stato"] { display: none; }
 .btn { background: var(--accent); color: #0b0f13; border: 0; border-radius: 6px; padding: 6px 12px; font: 600 13px system-ui, sans-serif; cursor: pointer; }
 /* ?view=map: solo la mappa e gli attacchi ricevuti, per uno schermo a muro o per la pagina del server. */
 body.map-only .tabs,
@@ -180,10 +192,11 @@ body.map-only .view-mappa main { grid-template-rows: 1fr 300px; }
 </head>
 <body>
 <header class="top">
-  <img src="logo" alt="logo" id="brand-logo">
+  <img src="sentinel-logo.svg" alt="logo" id="brand-logo">
   <span class="sep"></span>
   <h1><span id="brand-title">Intrusion Sentinel</span><span class="badge" id="simulated" hidden data-i18n="simulated">dati simulati</span><small id="host">…</small></h1>
   <div class="langtog" id="langtog"><button data-lang="it">IT</button><button data-lang="en">EN</button></div>
+  <div class="who"><span id="who-name"></span><button type="button" id="signout" data-i18n="signOut">Esci</button></div>
 </header>
 <div class="lab-banner" id="lab-banner" hidden></div>
 <nav class="tabs" id="tabs">
@@ -293,18 +306,30 @@ body.map-only .view-mappa main { grid-template-rows: 1fr 300px; }
   </div>
 </section>
 
-<!-- Senza login: «Da sistemare» e «Stato server» chiedono utente e password (nginx); la Mappa no -->
+<!-- Per chi non amministra: «Da sistemare» e «Stato server» non si vedono -->
 <section class="view-locked">
   <div class="page-pad">
     <div class="card">
       <h2 data-i18n="lockedTitle">Accesso riservato</h2>
-      <p style="font-size:13px;margin:8px 0 12px" data-i18n="lockedText">La mappa e gli attacchi ricevuti sono pubblici. I consigli del SOC e lo stato del server sono riservati: servono l'utente e la password della pagina.</p>
+      <p style="font-size:13px;margin:8px 0 12px" data-i18n="lockedText">I consigli del SOC e lo stato del server sono riservati a chi amministra.</p>
       <button class="btn" type="button" id="locked-go" data-i18n="lockedGo">Accedi</button>
     </div>
   </div>
 </section>
 
 <div class="inv-wrap" id="inv-wrap"><div class="inv" id="inv"></div></div>
+
+<div class="signin" id="signin">
+  <form id="signin-form">
+    <img src="sentinel-logo.svg" alt="Intrusion Sentinel">
+    <b data-i18n="signInTitle">Accedi per vedere la pagina</b>
+    <span class="muted" style="font-size:12px" id="signin-text"></span>
+    <input type="text" id="signin-name" autocomplete="username" autocapitalize="none" spellcheck="false" data-i18n-placeholder="signInName" placeholder="nome">
+    <input type="password" id="signin-password" autocomplete="current-password" data-i18n-placeholder="signInPassword" placeholder="password">
+    <button class="btn" type="submit" id="signin-go"></button>
+    <span class="error" id="signin-error"></span>
+  </form>
+</div>
 
 <div class="login" id="login">
   <form id="login-form">
@@ -458,8 +483,14 @@ const UI = {
     thSeverity: "Gravità", thAddress: "Indirizzo", thCity: "Città", thType: "Tipo di attacco", thAttempts: "Tentativi",
     thBlocks: "Blocchi", thBanned: "Bannato", thLast: "Ultimo evento", waiting: "In attesa dei dati…",
     loginTitle: "Chiave di accesso", loginKey: "chiave API", loginGo: "Entra",
+    signInTitle: "Accedi per vedere la pagina", signInName: "nome", signInPassword: "password", signInGo: "Entra", signInMicrosoft: "Accedi con Microsoft",
+    signInTextPassword: "Con il nome e la password che ti ha dato chi amministra questo server.",
+    signInTextEntra: "Con il tuo account dell'organizzazione. Chi può entrare nella macchina come amministratore vede tutto; gli altri vedono la mappa.",
+    signInWrong: "Nome o password sbagliati.", signInWait: (n) => `Troppe password sbagliate: riprova fra ${n} secondi.`,
+    signInRefused: "L'accesso con Microsoft non è riuscito, o l'account non è di questa organizzazione.", signInDown: "Il server non risponde: riprova.",
+    signOut: "Esci", whoAdmin: "amministratore", whoViewer: "solo mappa",
     lockedTitle: "Accesso riservato", lockedGo: "Accedi",
-    lockedText: "La mappa e gli attacchi ricevuti sono pubblici. I consigli del SOC e lo stato del server sono riservati: servono l'utente e la password della pagina.",
+    lockedText: "I consigli del SOC e lo stato del server sono riservati a chi amministra.",
     loginText: "Questa pagina non è dietro il proxy del server: inserisci la chiave API (X-API-Key). Resta in questa scheda del browser e si cancella alla chiusura.",
     noKey: "chiave mancante", attempts: (n) => `${n} tentativi`, severity: "gravità", bannedBy: "bannato da fail2ban", yes: "sì",
     noAttacks: "Nessun attacco nel periodo.",
@@ -560,7 +591,7 @@ const UI = {
     sameTool: "stesso strumento da più indirizzi", noActors: "Nessun attore nel periodo: indirizzi isolati di rumore.",
     unknownOwner: "proprietario sconosciuto",
     invOpen: "Indaga", invTitle: "Indagine su", invLoading: "Raccolgo i dati: log, registro, reputazione…",
-    invLogin: "L'indagine è nelle informazioni riservate: serve l'utente e la password della pagina.",
+    invLogin: "L'indagine è nella parte riservata a chi amministra.",
     invError: (e) => `Indagine non riuscita (${e})`, invClose: "Chiudi",
     invWho: "Chi è", invWhere: "Dove", invOwner: "Proprietario della rete", invNetwork: "Blocco di indirizzi", invRdns: "Nome (DNS inverso)",
     invRegistry: "Registro (RDAP)", invRegistrant: "Intestatario", invAbuse: "Contatto abuse", invNetName: "Nome della rete",
@@ -634,8 +665,14 @@ const UI = {
     thSeverity: "Severity", thAddress: "Address", thCity: "City", thType: "Attack type", thAttempts: "Attempts",
     thBlocks: "Blocks", thBanned: "Banned", thLast: "Last event", waiting: "Waiting for data…",
     loginTitle: "Access key", loginKey: "API key", loginGo: "Enter",
+    signInTitle: "Sign in to see the page", signInName: "name", signInPassword: "password", signInGo: "Sign in", signInMicrosoft: "Sign in with Microsoft",
+    signInTextPassword: "With the name and the password that the administrator of this server gave you.",
+    signInTextEntra: "With your account of the organisation. Who may sign in to the machine as administrator sees everything; the others see the map.",
+    signInWrong: "Wrong name or password.", signInWait: (n) => `Too many wrong passwords: try again in ${n} seconds.`,
+    signInRefused: "The sign-in with Microsoft did not succeed, or the account is not of this organisation.", signInDown: "The server does not answer: try again.",
+    signOut: "Sign out", whoAdmin: "administrator", whoViewer: "map only",
     lockedTitle: "Reserved access", lockedGo: "Log in",
-    lockedText: "The map and the attacks received are public. The SOC advice and the host status are reserved: they need the page's user and password.",
+    lockedText: "The SOC advice and the host status are for administrators.",
     loginText: "This page is not behind the host's proxy: enter the API key (X-API-Key). It stays in this browser tab and is cleared when you close it.",
     noKey: "missing key", attempts: (n) => `${n} attempts`, severity: "severity", bannedBy: "banned by fail2ban", yes: "yes",
     noAttacks: "No attacks in the period.",
@@ -733,7 +770,7 @@ const UI = {
     sameTool: "same tool from several addresses", noActors: "No actor in the period: only isolated noise.",
     unknownOwner: "unknown owner",
     invOpen: "Investigate", invTitle: "Investigation of", invLoading: "Gathering the data: logs, registry, reputation…",
-    invLogin: "The investigation is among the protected information: the page's user and password are needed.",
+    invLogin: "The investigation is in the administrator's part.",
     invError: (e) => `Investigation failed (${e})`, invClose: "Close",
     invWho: "Who", invWhere: "Where", invOwner: "Network owner", invNetwork: "Address block", invRdns: "Name (reverse DNS)",
     invRegistry: "Registry (RDAP)", invRegistrant: "Registrant", invAbuse: "Abuse contact", invNetName: "Network name",
@@ -818,16 +855,22 @@ try { showQuiet = localStorage.getItem("xrc-show-quiet") === "1"; } catch { }
 const attemptsCell = (n) => Number(n) > 0 ? Number(n) : `<span class="muted" title="${esc(t("noAttempts"))}">–</span>`;
 const attemptsText = (n) => Number(n) > 0 ? t("attempts", Number(n)) : t("noAttempts");
 
-// Behind the package's nginx the key is added by the proxy; opened directly, the page asks for it once per tab.
-// The same nginx serves the Mappa tab to anyone and asks a user and password (HTTP Basic: the browser's own dialog, the
-// page never sees them) for what the other two tabs read. `guard` says where that login stands: idle (not asked yet: the
-// map never asks), open (given, or not needed), denied (refused or cancelled: asked again only on «Accedi» or a tab click).
+// Behind the package's nginx the key is added by the proxy, and the server asks who the person is: nothing is read
+// before signing in (`who`, from auth/me), a viewer reads the map, an administrator the rest. Opened directly, with no
+// proxy (who.signIn "none"), the page asks for an API key once per tab, as it always did.
+// `guard` says where the administrator's part stands: idle (not asked yet), open, denied (refused: not an administrator).
 const LOGIN = Symbol("login");
 let guard = "idle";
 let key = null;
+let who = null;   // null: not known yet. Nothing is asked to the server until it is.
 try { key = sessionStorage.getItem("xrc-key"); } catch { }
+const mayRead = () => who && (who.signIn === "none" || who.signedIn);
+const isAdmin = () => who && (who.signIn === "none" || who.admin);
 async function api(route) {
+  if (!mayRead()) throw LOGIN;
   const r = await fetch("api/" + route, { headers: key ? { "X-API-Key": key } : {} });
+  if (r.status === 401 && who.signIn !== "none") { showSignIn(); throw LOGIN; }
+  if (r.status === 403 && who.signIn !== "none") throw LOGIN;
   if (r.status === 401 && /^basic/i.test(r.headers.get("WWW-Authenticate") || "")) throw LOGIN;
   if (r.status === 401) { $("login").classList.add("on"); throw t("noKey"); }
   if (!r.ok) throw r.status;
@@ -957,9 +1000,8 @@ function drawAzure(view) {
 }
 async function refreshAzure() {
   try {
-    // Without the browser's own credentials: on a machine whose nginx site is older this route asks for the page's password,
-    // and the public map must never open a sign-in window by itself.
-    const r = await fetch(`api/azure-places?hours=${encodeURIComponent($("hours").value)}`, { credentials: "omit", headers: key ? { "X-API-Key": key } : {} });
+    if (!mayRead()) return;
+    const r = await fetch(`api/azure-places?hours=${encodeURIComponent($("hours").value)}`, { headers: key ? { "X-API-Key": key } : {} });
     if (!r.ok) throw r.status;
     last.azure = await r.json();
     drawAzure(last.azure);
@@ -1542,6 +1584,7 @@ $("inv").addEventListener("click", async (e) => {
 });
 
 async function refresh() {
+  if (!mayRead()) return;
   try {
     const hours = $("hours").value;
     const [summary, banned] = await Promise.all([api(`summary?hours=${hours}&top=100`), api("banned").catch(() => ({ banned: [] }))]);
@@ -1603,6 +1646,7 @@ async function refreshSite() {
 // What «Da sistemare» and «Stato server» show. `ask`: one of those tabs was opened, or «Accedi» clicked: only then may
 // the browser ask for the user and password. The timer never asks: it only keeps fresh what a login already opened.
 async function refreshGuard(ask) {
+  if (!isAdmin()) return;
   if (guard !== "open" && !ask) return;
   try {
     const g = await api("guardians");   // alone first: one login dialog, not four
@@ -1625,6 +1669,8 @@ const last = {};
 function applyLang() {
   document.documentElement.lang = lang;
   document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+  if (document.body.classList.contains("signin-on")) showSignIn();
+  if (who && who.signedIn) $("who-name").textContent = `${who.name} · ${t(who.admin ? "whoAdmin" : "whoViewer")}`;
   if (last.azure) drawAzure(last.azure);
   document.querySelectorAll("[data-i18n-placeholder]").forEach(el => el.placeholder = t(el.dataset.i18nPlaceholder));
   document.querySelectorAll("#langtog button").forEach(b => b.classList.toggle("on", b.dataset.lang === lang));
@@ -1650,7 +1696,7 @@ applyLang();
 // delle altre due schede è ciò che fa chiedere utente e password (refreshGuard(true)).
 const VIEWS = ["mappa", "dasistemare", "stato"];
 function setView(v) {
-  if (!VIEWS.includes(v)) v = "mappa";
+  if (!VIEWS.includes(v) || (who && !isAdmin())) v = "mappa";
   document.body.classList.remove("page-mappa", "page-dasistemare", "page-stato");
   document.body.classList.add("page-" + v);
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("on", b.dataset.view === v));
@@ -1663,25 +1709,78 @@ document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () =>
 window.addEventListener("hashchange", () => setView(location.hash.slice(1)));
 setView(document.body.classList.contains("map-only") ? "mappa" : (location.hash.slice(1) || "mappa"));
 
+// The sign-in. Shown alone: while it is, the timers below ask nothing (api() refuses before any request).
+function showSignIn(message) {
+  if (who) who.signedIn = false;
+  const entra = who && who.signIn === "entra";
+  document.body.classList.add("signin-on");
+  document.body.classList.remove("signed-in");
+  $("signin-name").hidden = $("signin-password").hidden = entra;
+  $("signin-text").textContent = t(entra ? "signInTextEntra" : "signInTextPassword");
+  $("signin-go").textContent = t(entra ? "signInMicrosoft" : "signInGo");
+  if (message !== undefined) $("signin-error").textContent = message;
+}
+$("signin-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  // The tab the person wanted, kept in this browser tab only: the server sends back to the page itself and nowhere else.
+  try { sessionStorage.setItem("xrc-want", location.hash.slice(1)); } catch { }
+  if (who && who.signIn === "entra") { location.href = "auth/entra"; return; }
+  $("signin-error").textContent = "";
+  try {
+    const r = await fetch("auth/login", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: $("signin-name").value, password: $("signin-password").value }) });
+    $("signin-password").value = "";
+    if (r.ok) { location.reload(); return; }
+    const body = await r.json().catch(() => ({}));
+    $("signin-error").textContent = r.status === 429 ? t("signInWait", Number(body.waitSeconds) || 30) : t("signInWrong");
+  } catch { $("signin-error").textContent = t("signInDown"); }
+});
+$("signout").addEventListener("click", async () => {
+  const r = await fetch("auth/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then(r => r.json()).catch(() => ({}));
+  // Only Microsoft's own sign-out, when the server names it: never another address.
+  if (typeof r.next === "string" && r.next.startsWith("https://login.microsoftonline.com/")) location.href = r.next;
+  else location.reload();
+});
+async function start() {
+  try { who = await fetch("auth/me").then(r => r.ok ? r.json() : null); } catch { who = null; }
+  // An older server has no auth/me: it is opened as it always was.
+  if (!who || typeof who.signIn !== "string") who = { signIn: "none" };
+  const refused = new URLSearchParams(location.search).get("signin") === "refused";
+  if (refused) { try { history.replaceState(null, "", location.pathname + location.hash); } catch { } }
+  if (who.signIn !== "none" && !who.signedIn) { showSignIn(refused ? t("signInRefused") : ""); return; }
+  if (who.signIn !== "none") {
+    document.body.classList.add("signed-in");
+    document.body.classList.toggle("viewer", !who.admin);
+    $("who-name").textContent = `${who.name} · ${t(who.admin ? "whoAdmin" : "whoViewer")}`;
+    let want = "";
+    try { want = sessionStorage.getItem("xrc-want") || ""; sessionStorage.removeItem("xrc-want"); } catch { }
+    if (want && !document.body.classList.contains("map-only")) setView(want);
+    else setView(document.body.classList.contains("map-only") ? "mappa" : (location.hash.slice(1) || "mappa"));
+  }
+  refreshAzure();
+  refresh();
+  refreshSite();
+  refreshGuard(!document.body.classList.contains("page-mappa"));
+  // This installation's title and logo (Site:Title, Site:LogoFile): the product's own when not set. After the sign-in: the
+  // sign-in itself shows no name of the installation.
+  $("brand-logo").src = "logo";
+  fetch("brand").then(r => r.ok ? r.json() : null).then(b => {
+    if (!b || !b.title) return;
+    document.getElementById("brand-title").textContent = b.title;
+    document.title = b.title;
+    document.getElementById("brand-logo").alt = b.title;
+  }).catch(() => {});
+}
 $("hours").addEventListener("change", refresh);
 $("hours").addEventListener("change", refreshAzure);
-refreshAzure();
+start();
 setInterval(refreshAzure, 30000);
-refresh();
-refreshSite();
 setInterval(refresh, 5000);
 setInterval(() => refreshGuard(false), 30000);
 setInterval(refreshFixes, 30000);
 setInterval(refreshSite, 30000);
 setInterval(refreshConnection, 2500);
 
-// This installation's title and logo (Site:Title, Site:LogoFile): the product's own when not set.
-fetch("brand").then(r => r.ok ? r.json() : null).then(b => {
-  if (!b || !b.title) return;
-  document.getElementById("brand-title").textContent = b.title;
-  document.title = b.title;
-  document.getElementById("brand-logo").alt = b.title;
-}).catch(() => {});
 </script>
 </body>
 </html>

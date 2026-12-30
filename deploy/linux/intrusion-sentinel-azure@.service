@@ -25,6 +25,9 @@ Environment=DOTNET_gcServer=0
 EnvironmentFile=-/etc/intrusion-sentinel/alerts.env
 # Its own key (ApiKeys__Hash), settings (Azure__*) and port (Urls). root and the service's group only (0640).
 EnvironmentFile=/etc/intrusion-sentinel/azure.d/%i.env
+# The Azure-only mode (Perimeter__AzureOnly and the workspace the places are asked to): written by xrc-perimeter, read by
+# every unit of the toolkit; no file = the mode is off.
+EnvironmentFile=-/etc/intrusion-sentinel/perimeter.env
 Environment=Server__Mode=azure
 Restart=on-failure
 RestartSec=30

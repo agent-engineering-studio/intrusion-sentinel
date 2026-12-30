@@ -257,8 +257,9 @@ It reads each source once and sends no message:
 - `EMPTY`: it answers, but there is no data. For `app-insights` and `sql-audit`, go back to step 1. For `defender` and `waf` it
   can be normal, if nothing happened in 30 days: check that their logs are sent to this workspace;
 - `OFF`: rules that are not running, because a source or a list is missing;
-- `FAILED`: it says why. `no token from Microsoft Entra` is the sign-in: look up the code `AADSTS…` that follows. `HTTP 403` is the role of step 3, or a role given a few minutes ago. `Failed to resolve table`
-  means that the source has never sent anything to this workspace.
+- `FAILED`: it says why. `no token from Microsoft Entra` is the sign-in: look up the code `AADSTS…` that follows. `HTTP 403` is the role of step 3, or a role given a few minutes ago.
+- `MISSING`: the workspace does not know the source's table or columns, so the source has never sent anything to it. Send its
+  logs to the workspace (step 1), or leave the source out of `Azure__Sources`. It is said once for the source.
 
 ## 6. Approve the hosts
 
@@ -372,14 +373,77 @@ The map and the list show the place, what was tried, how many times, when, the l
 what who tried chose: an account name, a program's name, a function's name, a fragment of a request. Those stay in the
 answers of the watch, for who holds its key.
 
-**Without the page's password, less is told.** The map's public tab shows the places, but not the name you gave a
-watch (it shows `Azure`, or the watch's short name), not which sources a watch cannot read (only how many), and no
-address inside a network. Those say something of your organisation, not of who tries it. With the password, in the
-protected part of the page, they are shown. An address of yours that is on the internet, such as the office that
-mistypes a password ten times, is still a place on the public map.
+**On the map, less is told.** Nobody sees the map before signing in, and it is the same map for everyone who did, a
+viewer or an administrator. It shows the places, but not the name you gave a watch (it shows `Azure`, or the watch's
+short name), not which sources a watch cannot read (only how many), and no address inside a network. Those say
+something of your organisation, not of who tries it. They are in the answers of the watch, for who holds its key. An
+address of yours that is on the internet, such as the office that mistypes a password ten times, is still a place on
+the map.
 
 A country and a city are what the log says of the caller, and the position of an address is an estimate: neither is
 proof of where somebody is.
+
+## Signing in to the page with Microsoft Entra ID
+
+The monitoring page shows nothing before signing in. By default people sign in with a user name and a password kept on
+the machine (`sudo xrc-page add <name> --viewer` or `--admin`). On a virtual machine in Azure they can sign in with
+their own account of the organisation instead, with whatever the organisation asks (a second factor, a managed
+device). One way for each machine: with the Entra sign-in on, a user name and a password are not accepted.
+
+**Who sees what.** Whoever holds the Azure role *Virtual Machine Administrator Login* on the machine is an
+administrator of the page: the same role that lets a person sign in to the machine as administrator, given in the same
+place. It counts when given to the person, to a group the person is in, or on the resource group or the subscription.
+*Virtual Machine User Login*, *Owner* and *Contributor* are not enough. Every other account of the organisation is a
+viewer and sees the map. The page keeps no list of its own.
+
+**1. An administrator of Entra ID registers an application.** *App registrations > New registration*:
+
+- Supported account types: this organisation only (single tenant).
+- Platform: **Web**, with two redirect URIs: `<address>/auth/entra/callback` and `<address>/` (where the sign-out
+  comes back). `<address>` is what people type to open the page, for example `https://sentinel.example.com:8471`.
+- Under *Implicit grant and hybrid flows*, turn on **ID tokens**.
+
+No client secret and no certificate: none is needed, and none is kept on the machine. Note the *Directory (tenant) ID*
+and the *Application (client) ID*.
+
+**2. An administrator of Azure lets the machine read the roles.** Give the machine's managed identity the role
+**Reader** on the virtual machine (it needs `Microsoft.Authorization/roleAssignments/read`). The machine only reads
+who holds the role; it changes nothing in Azure or in Entra ID.
+
+**3. On the machine, turn it on.**
+
+```bash
+sudo xrc-page entra
+```
+
+It asks the two ids and the address, reads the machine's own Azure id from its metadata, uses the identity the watch
+of Azure already uses if there is one, and checks all of it before it changes anything: that Microsoft's sign-in knows
+the organisation, and that the identity can read the roles. Then it writes `/etc/intrusion-sentinel/page.env`,
+restarts the service and prints what to register. With values that are wrong, nothing changes and it says what is
+missing. Without asking: `sudo xrc-page entra --tenant <id> --client <id> --url https://name[:port]`.
+`sudo xrc-page status` says how people sign in now.
+
+**What to know.**
+
+- The page must have a name and a certificate that browsers accept, over HTTPS, and the people who enter must be able
+  to reach it. Opening the machine's firewall to them is your decision.
+- The role is read at the sign-in and again at most 30 minutes later (`Page:Entra:RoleCheckMinutes`, 1 to 60): a role
+  taken away stops counting within that time, with nothing to do on the machine. When Azure does not answer, the person
+  is a viewer: a missing answer is never a yes.
+- A session lasts at most 8 hours and is not renewed. The sign-out also ends Microsoft's session in that browser.
+- To let fewer people see the map: in Entra ID, *Enterprise applications >* the application *> Properties >
+  Assignment required*, then assign the people.
+- For this the machine talks to Microsoft's sign-in (`login.microsoftonline.com`, for its published keys) and to Azure
+  Resource Manager (`management.azure.com`, for the role). Nothing else.
+
+**When Microsoft's sign-in is broken and nobody can enter**, on the machine:
+
+```bash
+sudo xrc-page entra off
+```
+
+The page goes back to the user name and the password, with the accounts it had. The alerts and the watch do not depend
+on the sign-in: they go on meanwhile.
 
 **An empty layer is said, not assumed.** When a watch does not answer, the page says that its places are not shown.
 When a watch cannot read a source, the page names the source. When the page itself can no longer read the places, it
@@ -391,6 +455,100 @@ watch. The package's nginx serves that route as it serves the rest of the map. `
 reads each watch.
 
 Not shown: what the application calls (a host that is not approved): it is not where an attempt came from.
+
+## Azure-only mode: nothing leaves Microsoft's services
+
+**When to use it.** When the toolkit runs on a virtual machine in Azure and your organisation, or its customer, must
+be able to say that nothing the toolkit sends goes to a service outside Microsoft's. Without the mode the toolkit asks
+a few public services: who owns an address, its reputation, where the server is, and Telegram for the alerts. With it,
+none of them is called, even when a key of theirs is set. It is off unless a person turns it on, and one command
+turns it off again.
+
+**The steps**, on the machine:
+
+1. **Put the alerts on Teams**: `sudo xrc-alerts teams`, as in [step 7](#7-start-it-with-the-alerts-on-your-phone).
+   Telegram is not used in the mode: without Teams nobody is warned.
+2. **Turn the mode on**: `sudo xrc-perimeter on`. It takes the workspace and the identity from the watch of Azure on
+   the machine, writes `/etc/intrusion-sentinel/perimeter.env`, restarts every service of the toolkit and prints what
+   is now refused. To name another workspace or identity: `--workspace <workspace id>`, `--identity <client id>`.
+3. **Give the machine's identity the permission to read Microsoft's threat intelligence** (below). Without it the mode
+   still holds; the dossier of an address then says that the owner and the reputation are not available.
+4. **Check**: `sudo xrc-check` says that the mode is on, and says so if the alerts are off or no workspace is named.
+   `sudo xrc-perimeter status` repeats what is refused.
+
+To go back: `sudo xrc-perimeter off`.
+
+**What changes.**
+
+| | Without the mode | With the mode |
+|---|---|---|
+| Alerts | Telegram, Teams, or both | Teams only |
+| Where an address is | A file of places kept on the machine (DB-IP) | Your own Log Analytics workspace (`geo_info_from_ip_address`) |
+| Where the server is on the map | A service that sees its public address | The city of the machine's Azure region |
+| Who owns an address, where abuse goes | The public registry (RDAP) | Microsoft's threat intelligence |
+| The reputation of an address | CrowdSec CTI, AbuseIPDB, GreyNoise, with their keys | Microsoft's threat intelligence |
+| A report to AbuseIPDB | When a person approves it | Refused |
+
+The whole table of what leaves the machine, destination by destination, is in
+[the reference](reference.md#7-the-azure-only-mode-optional).
+
+**What you lose with the mode on.**
+
+- **Telegram.** The alerts go to Teams or nowhere.
+- **The abuse contacts of the registry, when Microsoft has no record.** The public registry almost always names an
+  abuse desk for an address. Microsoft's record may name none, or there may be no record: the draft of the abuse report
+  then has no recipient, and a person finds it by hand.
+- **The three reputation services.** One source, Microsoft's, in their place. It says `malicious`, `suspicious`,
+  `neutral` or `unknown`; "neutral" is shown as unknown, never as "known to be good".
+- **The download of the file of places.** `sudo xrc-geo update` is refused. The places come from the workspace, which
+  Microsoft says uses the same kind of free data: not more precise, only asked elsewhere. An address seen for the first
+  time has no place for up to 30 seconds. The owner of a network is shown only if a person copies DB-IP's *ASN* file
+  to `/opt/intrusion-sentinel/geo/` by hand.
+- **The server's exact place.** The marker is at the city of the Azure region, from a table in the toolkit. A region
+  that is not in the table has no marker.
+
+- **The name of an address (reverse DNS).** It is not looked up in the mode: the question would reach name servers
+  that the owner of the address runs. To have it back, knowing that, set `Investigation__ReverseDnsInAzureOnly=true`
+  in `/etc/intrusion-sentinel/site.env`.
+
+**What the mode promises, in exact words.** The toolkit's server calls no service outside Microsoft's. It does not
+promise that no packet leaves the machine: the guardians installed beside the server (the egress filter's lists,
+CrowdSec, Suricata's rules) have their own updates, which the mode does not touch. The
+[reference](reference.md#7-the-azure-only-mode-optional) has the whole table.
+
+**The permission for Microsoft's threat intelligence.** It is an application permission of Microsoft Graph,
+`ThreatIntelligence.Read.All`. The server never gives it to itself: an administrator of Entra ID gives it to the
+machine's identity, once. Microsoft says that these APIs need a Microsoft Defender XDR or Microsoft Sentinel licence,
+and that they are not available in the US Government and China clouds.
+
+A managed identity has no page in the portal where a permission can be ticked: it is given with an app role
+assignment. From a computer where you are signed in with `az` as that administrator:
+
+```bash
+# 1. The identity's principal id (its object id, not its client id)
+az identity show --resource-group CHANGE-group --name CHANGE-identity --query principalId --output tsv
+
+# 2. Microsoft Graph in your directory: its object id, and the id of the permission
+az ad sp show --id 00000003-0000-0000-c000-000000000000 --query id --output tsv
+az ad sp show --id 00000003-0000-0000-c000-000000000000 \
+  --query "appRoles[?value=='ThreatIntelligence.Read.All'].id" --output tsv
+
+# 3. Give it
+az rest --method POST \
+  --uri "https://graph.microsoft.com/v1.0/servicePrincipals/CHANGE-identity-principal-id/appRoleAssignments" \
+  --body '{"principalId":"CHANGE-identity-principal-id","resourceId":"CHANGE-graph-object-id","appRoleId":"CHANGE-permission-id"}'
+```
+
+With the machine's own (system-assigned) identity, its principal id is in the machine's **Identity** page in the
+portal. The permission takes some minutes to count. Until then the dossier says
+`reputation: Microsoft Graph refused (give the machine's identity the permission ThreatIntelligence.Read.All…)`; it
+asks again at the next dossier, with no restart.
+
+> **Not tried on a real directory.** These commands, and the reading of Microsoft Graph's answers, were written from
+> Microsoft's documentation and its examples. The documentation lists the reputation and the registration among the
+> methods of an IP address, but no real answer for an address was ever seen: if Microsoft answers "not found", the
+> dossier says that Microsoft has no record. The places from the workspace were not tried against a real workspace
+> either. Tell us what you see.
 
 ## When an alert arrives
 

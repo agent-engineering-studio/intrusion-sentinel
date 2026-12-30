@@ -102,6 +102,25 @@ deploy/linux/xrc-perimeter  # new: on | off | status
 
 [contracts/settings.md](./contracts/settings.md): the settings, the two commands, the Teams payload, the queries and calls.
 
+## Callers
+
+Every place of the server that sends something out, read on 2026-12-30 (task T001), and what the mode does with it.
+
+| Caller | To | In the mode |
+|---|---|---|
+| `TelegramAlertSender` | Telegram | Not built: the token is ignored at start-up. Its client is behind `PerimeterHandler` anyway |
+| `TeamsAlertSender` | the Teams workflow (Microsoft) | As before, behind `PerimeterHandler` |
+| `InvestigationService` (RDAP, CrowdSec CTI, AbuseIPDB, GreyNoise) | outside services | Not asked; the client is behind `PerimeterHandler` and follows no redirect |
+| `InvestigationService` (reverse DNS) | the machine's resolver | As before. It is not in the spec's list: on an Azure machine the resolver is Azure's. `INVESTIGATION_REVERSE_DNS=off` turns it off |
+| `ActionWatcher` (AbuseIPDB report) | outside service | Refused when asked, and not filed when approved before the mode |
+| `HttpSiteLocation` | services that locate the server | Not registered: `MetadataSiteLocation` reads the machine's metadata |
+| `GeoDatabaseLoader` | nothing (reads a file) | Only the owners of the networks are read. The download is `xrc-geo update`, refused in the mode |
+| `LogAnalyticsClient`, `WorkspacePlaces` | the workspace (Microsoft) | The logs as before; also the places |
+| `GraphIntelligence` | Microsoft Graph | Only in the mode |
+| `MachineRoles`, the OpenID Connect handler (spec 005) | Azure Resource Manager, Microsoft's sign-in | As before: Microsoft's |
+| Azure Monitor exporter | Application Insights (Microsoft) | As before, when a connection string is set |
+| `AgentWorker` (agent mode), `BlobByteLogStore` (collector mode) | the customer's own collector and storage | Not changed: they are other modes of the server, not the watch on an Azure machine |
+
 ## Order of work
 
 1. Teams channel (User Story 1): pure payload and address check, sender, the channels together, `xrc-alerts teams`, the logs.

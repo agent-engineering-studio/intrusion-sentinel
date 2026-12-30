@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# xrc-perimeter: the Azure-only mode of the toolkit, installed by install.sh. With it on, the toolkit's server calls no
+# service outside Microsoft's: no Telegram, no public registry (RDAP), no reputation service (CrowdSec CTI, AbuseIPDB,
+# GreyNoise), no service that locates the server, no download of the file of places, no report to the abuse database,
+# no reverse DNS lookup of an attacker's address. Their keys, if set, are read and ignored. The alerts go to Microsoft
+# Teams only; the places of the addresses come from your own Log Analytics workspace; the dossier's registration and
+# reputation from Microsoft's threat intelligence.
+#
+#   xrc-perimeter on [--workspace <workspace id>] [--identity <client id>]
+#                          turns the mode on for every service of the toolkit on this machine and restarts them.
+#                          The workspace and the identity are taken from the watch of Azure on this machine when there
+#                          is one; give them to choose another, or when there is none. Without a workspace the map shows
+#                          the addresses with no place
+#   xrc-perimeter off      turns the mode off: everything works as before it
+#   xrc-perimeter status   whether the mode is on in the settings and in each running service, and what it refuses
+#
+# It is about the toolkit's server. The guardians installed beside it (the egress filter's lists, CrowdSec) have their
+# own updates, which this does not change: docs/reference.md lists them.
+# What a person still gives by hand, once: the permission ThreatIntelligence.Read.All of Microsoft Graph to the
+# machine's identity (docs/azure.md). Without it the dossier says that the owner and the reputation are not available.
+# Run as root.
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export LC_ALL=C.UTF-8
+
+if [[ $EUID -ne 0 ]]; then exec sudo -- "$0" "$@"; fi
+
+ETC_DIR=/etc/intrusion-sentinel
+ENV_FILE=$ETC_DIR/perimeter.env
+SERVICE=intrusion-sentinel
+USER_NAME=intrusion-sentinel
+REFUSED="telegram, rdap, crowdsec-cti, abuseipdb, greynoise, site-location, geo-download, abuse-report"
+GUID='^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
+# The setting as systemd and the server read it: capitals and quotes allowed.
+ON_RE='^Perimeter__AzureOnly="?[Tt][Rr][Uu][Ee]"?[[:space:]]*$'
+
+usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; }
+
+is_on() { grep -Eq "$ON_RE" "$ENV_FILE" 2>/dev/null; }
+
+# Whether a running unit was started with the mode on: read from the process itself, not from the file.
+unit_on() {
+  local pid
+  pid="$(systemctl show -p MainPID --value "$1" 2>/dev/null)"
+  [[ "$pid" =~ ^[1-9][0-9]*$ && -r "/proc/$pid/environ" ]] || return 1
+  tr '\0' '\n' < "/proc/$pid/environ" | grep -Eq "$ON_RE"
+}
+
+# The first value of a setting in the files of the watches of Azure on this machine.
+from_watch() {
+  local f
+  for f in "$ETC_DIR/azure.env" "$ETC_DIR"/azure.d/*.env; do
+    [[ -f "$f" ]] || continue
+    sed -n "s/^$1=\\([0-9a-fA-F-]\\{36\\}\\)\$/\\1/p" "$f" | head -1
+  done | head -1
+}
+
+kept() { sed -n "s/^$1=\\([0-9a-fA-F-]\\{36\\}\\)\$/\\1/p" "$ENV_FILE" 2>/dev/null | head -1; }
+
+# Every unit of the toolkit that is running: the watch of the machine and each watch of Azure.
+units() {
+  systemctl list-units --type=service --state=active --no-legend --plain "$SERVICE.service" "$SERVICE-azure.service" "$SERVICE-azure@*.service" | awk '{ print $1 }'
+}
+
+# Restarts the units named, and says no when one of them is not running a moment later.
+restart_these() {
+  local unit failed=0
+  for unit in "$@"; do
+    systemctl restart "$unit" || failed=1
+  done
+  sleep 3
+  for unit in "$@"; do
+    systemctl is-active --quiet "$unit" || failed=1
+  done
+  return $failed
+}
+
+on() {
+  local workspace="" identity=""
+  while [[ $# -gt 0 ]]; do
+    [[ $# -ge 2 ]] || { usage >&2; exit 2; }
+    case "$1" in
+      --workspace) workspace="$2"; shift 2 ;;
+      --identity) identity="$2"; shift 2 ;;
+      *) usage >&2; exit 2 ;;
+    esac
+  done
+  # Given now, or the one already chosen, or the one of the watch of Azure on this machine.
+  [[ -n "$workspace" ]] || workspace="$(kept Perimeter__WorkspaceId)"
+  [[ -n "$workspace" ]] || workspace="$(from_watch Azure__WorkspaceId)"
+  [[ -n "$identity" ]] || identity="$(kept Perimeter__ManagedIdentityClientId)"
+  [[ -n "$identity" ]] || identity="$(from_watch Azure__ManagedIdentityClientId)"
+  if [[ -n "$workspace" && ! "$workspace" =~ $GUID ]]; then echo "xrc-perimeter: --workspace is not the id of a workspace. Nothing changed." >&2; exit 1; fi
+  if [[ -n "$identity" && ! "$identity" =~ $GUID ]]; then echo "xrc-perimeter: --identity is not the client id of an identity. Nothing changed." >&2; exit 1; fi
+
+  local before="" unit running=()
+  mapfile -t running < <(units)
+  [[ ! -f "$ENV_FILE" ]] || before="$(cat "$ENV_FILE")"
+  ( umask 027
+    { echo "# Written by xrc-perimeter: the Azure-only mode, read by every service of the toolkit on this machine."
+      echo "Perimeter__AzureOnly=true"
+      [[ -z "$workspace" ]] || echo "Perimeter__WorkspaceId=$workspace"
+      [[ -z "$identity" ]] || echo "Perimeter__ManagedIdentityClientId=$identity"
+    } > "$ENV_FILE" )
+  chgrp "$USER_NAME" "$ENV_FILE" && chmod 0640 "$ENV_FILE"
+
+  local failed=""
+  if [[ ${#running[@]} -gt 0 ]]; then
+    restart_these "${running[@]}" || failed="a service did not start with the mode on"
+    # Started, but without the mode: an old unit file that does not read the setting (run install.sh of this version).
+    if [[ -z "$failed" ]]; then
+      for unit in "${running[@]}"; do
+        unit_on "$unit" || failed="$unit started without the mode: its unit file does not read $ENV_FILE (install this version again)"
+      done
+    fi
+  fi
+  if [[ -n "$failed" ]]; then
+    if [[ -n "$before" ]]; then printf '%s\n' "$before" > "$ENV_FILE"; else rm -f "$ENV_FILE"; fi
+    restart_these "${running[@]}" || true
+    echo "xrc-perimeter: $failed: put back what there was. See: sudo journalctl -u $SERVICE -n 30" >&2
+    exit 1
+  fi
+
+  echo "azure-only: on. Refused: $REFUSED"
+  if [[ ${#running[@]} -eq 0 ]]; then echo "  no service of the toolkit is running: the mode holds from their next start"
+  else echo "  in force in: ${running[*]}"; fi
+  if [[ -n "$workspace" ]]; then echo "  places of the addresses: asked to the workspace $workspace"
+  else echo "  places of the addresses: none (no workspace: give one with xrc-perimeter on --workspace <id>)"; fi
+  echo "  owner and reputation of an address: Microsoft's threat intelligence, once the machine's identity has the"
+  echo "  permission ThreatIntelligence.Read.All of Microsoft Graph (a person gives it: docs/azure.md)"
+  # Last, and on the error output: it is the line a person must not miss.
+  if grep -q '^Alerts__Teams__WorkflowUrl=.' "$ETC_DIR/alerts.env" 2>/dev/null; then echo "  alerts: Microsoft Teams"
+  else echo "  ALERTS OFF: Telegram is not used in this mode and Teams is not set. NOBODY WILL BE WARNED until: sudo xrc-alerts teams" >&2; fi
+}
+
+off() {
+  if [[ ! -f "$ENV_FILE" ]]; then echo "azure-only: already off"; return 0; fi
+  local running=()
+  mapfile -t running < <(units)
+  rm -f "$ENV_FILE"
+  if [[ ${#running[@]} -gt 0 ]]; then
+    restart_these "${running[@]}" || { echo "xrc-perimeter: a service did not start. See: sudo journalctl -u $SERVICE -n 30" >&2; exit 1; }
+  fi
+  echo "azure-only: off. Everything works as before it."
+}
+
+status() {
+  local unit
+  if is_on; then
+    echo "azure-only: on in the settings. Refused: $REFUSED"
+    sed -n 's/^Perimeter__WorkspaceId=/  places asked to the workspace: /p; s/^Perimeter__ManagedIdentityClientId=/  with the identity: /p' "$ENV_FILE"
+  else
+    echo "azure-only: off in the settings"
+  fi
+  for unit in $(units); do
+    if unit_on "$unit"; then echo "  $unit: running with the mode on"; else echo "  $unit: running with the mode OFF"; fi
+  done
+}
+
+case "${1:-}" in
+  on) shift; on "$@" ;;
+  off) [[ $# -eq 1 ]] || { usage >&2; exit 2; }; off ;;
+  status) status ;;
+  -h|--help|help|"") usage ;;
+  *) usage >&2; exit 2 ;;
+esac

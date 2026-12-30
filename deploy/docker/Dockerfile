@@ -62,7 +62,7 @@ RUN install -d /opt/intrusion-sentinel/package \
  && for u in falco-modern-bpf.service; do systemctl list-unit-files "$u" >/dev/null 2>&1 && systemctl enable "$u" || true; done \
  && rm -f /etc/nginx/sentinel-dashboard/tls.key /etc/nginx/sentinel-dashboard/tls.crt \
       /etc/nginx/sentinel-dashboard/htpasswd /etc/nginx/sentinel-dashboard/key.conf \
-      /etc/intrusion-sentinel/dashboard.env /etc/intrusion-sentinel/env \
+      /etc/intrusion-sentinel/dashboard.env /etc/intrusion-sentinel/env /etc/intrusion-sentinel/page-users \
       /etc/crowdsec/local_api_credentials.yaml /etc/crowdsec/online_api_credentials.yaml \
  && rm -rf /tmp/package.tar.gz /var/lib/apt/lists/*
 

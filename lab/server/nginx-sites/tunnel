@@ -37,8 +37,9 @@ server {
 }
 
 # The monitoring page for the Dev Tunnel's second port (and localhost:8089), from the tunnel container only. As on a
-# customer's server (dashboard.sh): the Mappa tab is public, the other tabs (the SOC advice, the host status, the Dev
-# Tunnel controls and the test key) ask for the user and password of lab/.env (DASHBOARD_USER, DASHBOARD_PASSWORD).
+# customer's server (dashboard.sh): everyone signs in with the user and password of lab/.env (DASHBOARD_USER,
+# DASHBOARD_PASSWORD), an administrator; the SOC advice, the host status, the Dev Tunnel controls and the test key are
+# the administrator's part.
 # Read only: the page's own key (written by install.sh) is added here, and only GET reaches the API.
 server {
     listen 8093;
@@ -55,29 +56,37 @@ server {
     location = / { proxy_pass http://127.0.0.1:8470; }
     location = /index.html { proxy_pass http://127.0.0.1:8470; }
     location = /sentinel-logo.svg { proxy_pass http://127.0.0.1:8470; }
-    location = /logo { proxy_pass http://127.0.0.1:8470; }
-    location = /brand { proxy_pass http://127.0.0.1:8470; }
     location /vendor/ { proxy_pass http://127.0.0.1:8470; }
-    # Public, read only: what the Mappa tab shows.
-    location ~ ^/api/(summary|banned|site)$ {
-        limit_except GET { deny all; }
-        # As dashboard.sh does: this route is open, so the summary leaves out what a visitor must not read.
-        proxy_set_header X-Xrc-Public-View 1;
+    # The sign-in and the sign-out, as dashboard.sh does: with the page's key, the server lets a person sign in.
+    location /auth/ {
+        limit_except GET POST { deny all; }
+        client_max_body_size 64k;
         include /etc/nginx/sentinel-dashboard/key.conf;
+        proxy_set_header X-Real-IP $remote_addr;
         proxy_pass http://127.0.0.1:8470;
     }
+    # Asked by this site only, for the Dev Tunnel controls below: is the person at the browser an administrator of the page?
+    location = /_page_admin {
+        internal;
+        include /etc/nginx/sentinel-dashboard/key.conf;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_pass http://127.0.0.1:8470/auth/admin;
+    }
     # The Dev Tunnel controls (Microsoft login, create, the test key) live on the Stato server tab: driven through the
-    # lab's tunnel container. Lab only — a real server has no tunnel container, so these paths simply do not answer.
-    location /api/tunnel/ {
-        auth_basic "Intrusion Sentinel";
-        auth_basic_user_file /etc/nginx/sentinel-dashboard/htpasswd;
+    # lab's tunnel container, for an administrator of the page only. Lab only — a real server has no tunnel container,
+    # so these paths simply do not answer.
+    # "^~": this prefix wins over the pattern below, which would send these paths to the toolkit.
+    location ^~ /api/tunnel/ {
+        auth_request /_page_admin;
         proxy_pass http://10.77.0.30:8092/;
     }
-    location /api/ {
+    # What the page reads, and the installation's name and logo: the server answers by who signed in.
+    location ~ ^/(api/|brand$|logo$) {
         limit_except GET { deny all; }
-        auth_basic "Intrusion Sentinel";
-        auth_basic_user_file /etc/nginx/sentinel-dashboard/htpasswd;
         include /etc/nginx/sentinel-dashboard/key.conf;
+        proxy_set_header X-Real-IP $remote_addr;
         proxy_pass http://127.0.0.1:8470;
     }
     location / { return 404; }

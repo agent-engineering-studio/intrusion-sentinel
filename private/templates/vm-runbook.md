@@ -99,6 +99,17 @@ Urls=http://127.0.0.1:8473
 
 Add the approved hosts after the first `azure check`, comparing them with a clean copy of the configuration.
 
+Two more commands on the machine, when the organisation asks for them:
+
+```bash
+sudo xrc-page entra          # people sign in to the monitoring page with Microsoft Entra ID (xrc-page entra off to go back)
+sudo xrc-perimeter on        # the Azure-only mode: nothing is sent outside Microsoft's services (xrc-perimeter status, off)
+```
+
+Both are in [docs/azure.md](../../docs/azure.md). The first needs an application registered in Entra ID and the role
+Reader on the machine for its identity; the second needs the alerts on Teams, and the permission
+`ThreatIntelligence.Read.All` of Microsoft Graph for the identity.
+
 ## To remember
 
 - Connect the MCP server first to the assistant on your own computers. Connect it to the application it watches only

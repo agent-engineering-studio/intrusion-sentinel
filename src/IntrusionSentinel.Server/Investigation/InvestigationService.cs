@@ -35,6 +35,10 @@ public sealed class InvestigationOptions
     /// <summary>GreyNoise community key (free: https://viz.greynoise.io/account).</summary>
     public string? GreyNoiseKey { get; set; }
 
+    /// <summary>In the Azure-only mode the name is not looked up, unless a person turns this on: the question goes to the
+    /// machine's resolver, which then asks name servers that the owner of the address runs.</summary>
+    public bool ReverseDnsInAzureOnly { get; set; }
+
     public int TimeoutSeconds { get; set; } = 6;
 
     /// <summary>How long an outside answer is reused for the same address.</summary>
@@ -44,14 +48,18 @@ public sealed class InvestigationOptions
 }
 
 /// <summary>Builds the dossier of an address: the logs (<see cref="IntrusionQueries"/>) plus the outside sources, in parallel, cached.</summary>
-public sealed class InvestigationService(InvestigationOptions options, HttpClient http, TimeProvider clock, ILogger<InvestigationService> logger)
+public sealed class InvestigationService(InvestigationOptions options, HttpClient http, TimeProvider clock, ILogger<InvestigationService> logger,
+    Perimeter.PerimeterOptions? perimeter = null, Perimeter.IMicrosoftIntelligence? microsoft = null)
 {
+    private bool AzureOnly => perimeter?.AzureOnly == true;
+
     private readonly ConcurrentDictionary<string, (DateTimeOffset At, object? Value)> _cache = new();
 
     /// <summary>Own client, no logging handlers: the reputation keys travel in headers and must never reach a log.</summary>
-    public static HttpClient CreateClient()
+    public static HttpClient CreateClient(Perimeter.PerimeterOptions? perimeter = null)
     {
-        var client = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = true, MaxAutomaticRedirections = 3 });
+        // In the Azure-only mode a host that is not Microsoft's is refused here, whoever asks, and no redirect is followed.
+        var client = new HttpClient(Perimeter.PerimeterHandler.Over(perimeter ?? new Perimeter.PerimeterOptions(), redirects: true));
         client.DefaultRequestHeaders.UserAgent.ParseAdd("intrusion-sentinel");
         return client;
     }
@@ -80,6 +88,23 @@ public sealed class InvestigationService(InvestigationOptions options, HttpClien
         }
         else if (!outside)
             notes.Add("outside: not asked (outside=false)");
+        else if (AzureOnly)
+        {
+            // Nothing leaves Microsoft's services: no public registry and no reputation service, even with their keys set.
+            // The registration and the reputation come from Microsoft's own intelligence, when the machine's identity may
+            // read it; when it may not, the notes say what is missing and nothing else is asked in its place.
+            if (options.ReverseDns && options.ReverseDnsInAzureOnly) rdns = await Cached($"rdns:{ip}", () => ReverseDnsAsync(ip, ct));
+            else notes.Add($"reverse DNS: off ({Core.Perimeter.OutsidePolicy.Mode}: the lookup would reach name servers of the address's own network; Investigation:ReverseDnsInAzureOnly turns it on)");
+            if (microsoft is null)
+                notes.Add($"registry and reputation: off ({Core.Perimeter.OutsidePolicy.Mode}, and Microsoft's intelligence is not set up on this server)");
+            else if (await CachedAnswer($"microsoft:{ip}", () => microsoft.AskAsync(ip, ct)) is { } answer)
+            {
+                registry = answer.Registry;
+                if (answer.Reputation is { } entry) reputation.Add(entry);
+                notes.AddRange(answer.Notes);
+            }
+            notes.Add($"outside: only Microsoft's services were asked ({Core.Perimeter.OutsidePolicy.Mode}: RDAP and the reputation services are off, their keys ignored)");
+        }
         else
         {
             var rdnsTask = options.ReverseDns ? Cached($"rdns:{ip}", () => ReverseDnsAsync(ip, ct)) : Task.FromResult<string?>(null);
@@ -104,6 +129,22 @@ public sealed class InvestigationService(InvestigationOptions options, HttpClien
         }
 
         return InvestigationBuilder.Build(detail, ip, location, actor, rdns, registry, reputation, notes, now);
+    }
+
+    // Microsoft's answer for an address, remembered for as long as it says.
+    private async Task<Perimeter.MicrosoftAnswer?> CachedAnswer(string key, Func<Task<Perimeter.MicrosoftAnswer>> fetch)
+    {
+        var now = clock.GetUtcNow();
+        if (_cache.TryGetValue(key, out var hit) && now - hit.At < TimeSpan.FromHours(Math.Max(options.CacheHours, 0)))
+            return (Perimeter.MicrosoftAnswer?)hit.Value;
+        var value = await fetch();
+        // Kept as long as the answer says: a whole one or "Microsoft has no record" for the usual time, a refusal for a
+        // few minutes (the permission may be given meanwhile, but every dossier must not ask Graph twice), no answer not at all.
+        var whole = TimeSpan.FromHours(Math.Max(options.CacheHours, 0));
+        var keep = value.KeepFor ?? whole;
+        if (keep > TimeSpan.Zero) _cache[key] = (now - (whole > keep ? whole - keep : TimeSpan.Zero), value);
+        if (_cache.Count > 5000) foreach (var old in _cache.Where(c => now - c.Value.At > whole).Select(c => c.Key).ToList()) _cache.TryRemove(old, out _);
+        return value;
     }
 
     private async Task<T?> Cached<T>(string key, Func<Task<T?>> fetch)

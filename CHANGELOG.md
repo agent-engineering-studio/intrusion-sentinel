@@ -6,6 +6,72 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-30
+
+### Changed
+- **The map of the monitoring page is no longer open: everyone signs in**
+  ([specification 005](specs/005-entra-page-sign-in/spec.md)). This is a change people notice. Before, whoever reached
+  the page saw the map, and only the other tabs asked for a user and a password. Now nothing is shown before signing
+  in: who signs in sees the map (a viewer), an administrator also sees *Da sistemare* and *Stato server*. There is no
+  setting that opens the map again. At the upgrade the account the page had becomes an administrator with the same
+  password, and `install.sh` prints `CHANGED: the map of the monitoring page is no longer open`. A screen on a wall
+  (`?view=map`) or a page embedded elsewhere now shows the sign-in. What to do: make an account for who must see the
+  map only (`sudo xrc-page add <name> --viewer`), and set the administrator's password again when you can
+  (`sudo xrc-page password <name>`), because the old one is kept in the weaker form nginx used. The keys of the MCP
+  server and of the REST API work as before.
+- **The server decides who reads what the page asks, not nginx.** The package's nginx site asks for no password of its
+  own any more, and `/etc/nginx/sentinel-dashboard/` holds no `htpasswd`. `DASHBOARD_USER` and `DASHBOARD_PASSWORD` are
+  now the page's first administrator; the password must be at least 10 characters.
+
+### Added
+- **Accounts for the page, with `xrc-page`.** `sudo xrc-page add <name> --viewer|--admin [--generate]`, `password`,
+  `remove`, `list`, `status`. Two kinds: a viewer sees the map, an administrator everything. The accounts are in
+  `/etc/intrusion-sentinel/page-users`, passwords hashed with PBKDF2-SHA256, readable by root and the service only. A
+  session is a cookie that a script cannot read and that goes only over HTTPS; it lasts at most 8 hours
+  (`Page:SessionHours`), is not renewed, and ends at the sign-out, at a restart of the service, and when the account is
+  removed or its password changes.
+- **Signing in to the page with Microsoft Entra ID**, for a virtual machine in Azure: `sudo xrc-page entra`. Who holds
+  the Azure role *Virtual Machine Administrator Login* on the machine is an administrator of the page; every other
+  account of the organisation sees the map. The page keeps no list of its own and no secret: the sign-in's answer is a
+  token signed by Microsoft, and the role is read with the machine's own identity, which needs the role *Reader* on the
+  machine. The role is read at the sign-in and again at most 30 minutes later; when Azure does not answer, the person is
+  a viewer. With it on, a user name and a password are not accepted. When Microsoft's sign-in is broken:
+  `sudo xrc-page entra off` on the server. See [docs/azure.md](docs/azure.md#signing-in-to-the-page-with-microsoft-entra-id).
+  Tested with sign-in answers made in the tests; not yet turned on on a real machine.
+- **Wrong passwords at the page's sign-in are slowed down.** After 5 in 15 minutes, by account and by address, the next
+  ones are refused for 30 seconds, then twice as long each time, up to 15 minutes. Where fail2ban is installed, a jail
+  `sentinel-page` bans for an hour an address with 10 refused sign-ins in 10 minutes, and the ban is in the log the
+  toolkit reads.
+- **The Azure-only mode: the toolkit's server calls no service outside Microsoft's**
+  ([specification 004](specs/004-azure-only-mode/spec.md)). `sudo xrc-perimeter on` turns it on for every service of
+  the toolkit on the machine, `off` turns it off, `status` says what it refuses. Off unless a person turns it on. With
+  it on, Telegram, the public registry (RDAP), CrowdSec CTI, AbuseIPDB, GreyNoise, the services that locate the server,
+  the download of the file of places (`xrc-geo update`) and the report to the abuse database (`report-abuseipdb`) are
+  not called, even when a key of theirs is set; the start-up log names what is set and ignored. Every outgoing HTTP
+  client of the server also refuses a host that is not Microsoft's, so the promise holds if a caller is forgotten. The
+  alerts go to Microsoft Teams only. See [docs/azure.md](docs/azure.md#azure-only-mode-nothing-leaves-microsofts-services)
+  and the table "What leaves the machine" in [docs/reference.md](docs/reference.md#7-the-azure-only-mode-optional).
+- **In the mode, the places of the addresses come from your own Log Analytics workspace** (`geo_info_from_ip_address`):
+  asked in the background, public addresses only, at most 200 in a query, kept 24 hours. The answer names its source,
+  and says why when the workspace does not answer. The owner of a network still comes from DB-IP's file when a person
+  put it on the machine, named as such.
+- **In the mode, the server's own place on the map is the city of its Azure region**, read from the machine's own
+  metadata and a table in the toolkit. No service is asked.
+- **In the mode, the registration and the reputation of an address come from Microsoft's threat intelligence**
+  (Microsoft Graph), read with the machine's identity. It needs the permission `ThreatIntelligence.Read.All`, which a
+  person gives. Without it the dossier says which part is missing and what to give, and asks nobody else. Written from
+  Microsoft's documentation: no real answer of Graph or of the workspace was available, and the mode was not yet turned
+  on on a real machine.
+- **`/healthz`, asked with a key, says `azureOnly` and `alertChannels`**, and `azure check` begins with one line that
+  says whether the mode is on, what it refuses and where the alerts go. Names only, never a secret. `xrc-check` and
+  `xrc-perimeter status` read the mode from each running service. In the mode the reverse DNS lookup of an investigated
+  address is off unless a person turns it on, and `xrc-alerts` sends nothing to Telegram.
+
+### Fixed
+- **`azure check` says once that a source never reached the workspace.** A table or a column the workspace does not know
+  was reported as a raw query error, once for each question of the source. Now one line, `MISSING`, names the source and
+  what is not there, and `xrc-check` says what to do: send its logs to the workspace, or leave it out of `Azure__Sources`.
+
 ## [0.15.0] - 2026-12-30
 
 ### Added
@@ -310,7 +376,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.12.1...v0.13.0

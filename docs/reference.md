@@ -127,7 +127,7 @@ flowchart TB
   AEX -->|decisions.jsonl| AQ
   AQ -. what an agent did alone, with its undo .-> ALR
   API -->|customer's domain or test tunnel<br/>HTTPS, X-API-Key| XRC
-  API -->|HTTPS, internal network:<br/>map public, the rest with user and password| CUST
+  API -->|HTTPS, internal network:<br/>everyone signs in, map for viewers,<br/>the rest for administrators| CUST
 ```
 
 In order:
@@ -159,8 +159,8 @@ In order:
 5. **The AI agent** asks over HTTPS, with a key, on the customer's own domain when one is set (a temporary test tunnel
    otherwise), and the agent answers the person in plain words. Every answer says which of its fields are the
    attackers' text (`untrusted`), to be quoted as evidence and never followed. The customer sees the same data on a read-only
-   **monitoring page**, served by nginx on the internal network only: the map is public, the SOC advice and the host
-   status ask for a user and a password.
+   **monitoring page**, served by nginx on the internal network only: nothing is shown before signing in, who signs
+   in sees the map, and an administrator also sees the SOC advice and the host status.
 
 6. **The VPN** (optional, `--with wireguard`) lets the customer's people and other sites into the internal network,
    each device with its own key. The customer adds and revokes the users (`xrc-vpn`); the toolkit only reads who is
@@ -396,6 +396,37 @@ its own). Outside the logs, the investigation asks RDAP (`INVESTIGATION_RDAP=off
 (`INVESTIGATION_REVERSE_DNS=off`); the answers are cached 12 hours. On the lab's documentation addresses nothing goes
 out: an invented registry (`abuse@example.net`) shows the whole dossier.
 
+**In the [Azure-only mode](#7-the-azure-only-mode-optional)** RDAP and the three reputation services are not asked,
+whatever keys are set. The registration and the reputation come from Microsoft's threat intelligence (Microsoft Graph,
+`security/threatIntelligence/hosts/{address}/reputation` and `…/whois`), read with the machine's identity, which needs
+the application permission `ThreatIntelligence.Read.All` (a person gives it: see
+[the guide for Azure](azure.md#azure-only-mode-nothing-leaves-microsofts-services)). In the dossier:
+
+- the reputation's provider is `microsoft-ti`, with Microsoft's class, its score from 0 to 100 and the names of the
+  rules that matched. `malicious` and `suspicious` are kept as they are; `neutral` ("seen, nothing against it") is shown
+  as `unknown`, never as `benign`. The link goes to Microsoft's own portal and is made by the toolkit: an address the
+  service sends is never offered as a link;
+- the registration names the owner, the country and the abuse address of the record, with the source
+  `Microsoft Threat Intelligence (whois)`. Every text of it was written by someone else: it is cleaned, and marked
+  untrusted like every outside answer;
+- when a part is missing, a note says which and why, and nothing else is asked in its place:
+  `reputation: Microsoft Graph refused (give the machine's identity the permission ThreatIntelligence.Read.All; it needs
+  a Microsoft Defender XDR or Microsoft Sentinel licence)`, `registry: Microsoft has no record of this address`,
+  `registry and reputation: no token for the machine's identity`, `registry and reputation: off (azure-only mode, and
+  Microsoft's intelligence is not set up on this server)`. Every dossier of the mode also says
+  `outside: only Microsoft's services were asked (azure-only mode: RDAP and the reputation services are off, their keys
+  ignored)`;
+- a whole answer, and "Microsoft has no record", are cached like the others; a refusal is kept five minutes (the
+  permission may be given meanwhile, but every dossier must not ask again); no answer at all is not kept.
+
+Microsoft says that these APIs are not available in the US Government and China clouds: there the dossier has the
+notes.
+
+**The name of the address (reverse DNS) is not looked up in the mode.** The question would go to the machine's
+resolver, which then asks name servers that the owner of the address runs: that owner could learn that the address is
+being looked at. The dossier has the note `reverse DNS: off (azure-only mode…)`. A person who accepts that turns it back
+on with `Investigation__ReverseDnsInAzureOnly=true` in `site.env`.
+
 **5. Blocking, decided by a person** (or by an agent, within the limits the customer set: see
 [letting an agent act](#letting-an-agent-act-after-an-investigation)). The block steps give a command a person runs over SSH:
 
@@ -458,7 +489,10 @@ or *what*:
   taken over cannot pass a network ban or a report off as something an agent may do alone), applies it, and writes the outcome to
   `/var/lib/sentinel-actions/decisions.jsonl`. A request not run within an hour expires;
 - each action an agent took alone is said on Telegram (if [alerts](#6-alerts-on-the-phone-telegram-optional) are on)
-  with the command that undoes it.
+  with the command that undoes it;
+- in the [Azure-only mode](#7-the-azure-only-mode-optional) `report-abuseipdb` is refused before anything is asked or
+  kept, with the reason `azure-only mode: no report leaves to an outside service`, and a report approved before the
+  mode was turned on is not filed. `report-abuse`, the mail an agent sends with its own mail, is not changed.
 
 ### Who lifts a ban
 
@@ -563,7 +597,7 @@ afterwards.
 ```mermaid
 flowchart LR
   AI["Claude Desktop or another MCP client<br/>key with the propose role"] -->|"intrusion_propose_fix<br/>POST /api/fixes"| T[Toolkit<br/>stores the proposal<br/>changes nothing]
-  T --> PAGE[Monitoring page<br/>protected tab, read only]
+  T --> PAGE[Monitoring page<br/>administrator's tab, read only]
   T -->|proposals.json| X
   ADM[A person on the server<br/>over SSH] -->|"sudo xrc-remediate status<br/>approve · reject · confirm · undo"| X[Executor, root<br/>catalogue fixes only<br/>sandbox, no network]
   X -->|"check · apply · verify<br/>roll back"| H[sshd · nginx · ModSecurity · apt]
@@ -689,7 +723,7 @@ listed but no executor runs; on a `collector` the MCP fix tools answer that they
 `/api/fixes` and its sub-paths are not mapped at all (**404**).
 In [Docker](#install-in-docker-a-vps-a-mini-pc) the executor changes the container, not the host: see its limits.
 
-**On the page** the proposals are in the password-protected tab (*Da sistemare*), never on the public map: what each
+**On the page** the proposals are in an administrator's tab (*Da sistemare*), never on the map that a viewer sees: what each
 will do, its risk, the proposer's reason, its status, and the command to copy (`sudo xrc-remediate approve <id>`, or the
 manual commands); a fix waiting for its confirmation shows how long is left. The page has no button to decide.
 
@@ -968,7 +1002,7 @@ by itself. The path must be the whole path; the query does not count. An exploit
 that writes its own `access_log` is read only if that file is in `Logs:WebAccessFiles`. A collector does not know the
 paths.
 
-**Where the list is.** Only in files root (or the service) can read, and the public map never shows a decoy's name. The names
+**Where the list is.** Only in files root (or the service) can read, and the page's map never shows a decoy's name. The names
 above are public, as this page is: your own web paths are better than ours.
 
 **What it does not see.** A file read through a symbolic link of another name, or copied as a raw disk. The absence of an
@@ -1074,10 +1108,10 @@ What the toolkit sees (the numbers, the red box, the map and the table below) is
 the same a customer gets (see [The monitoring page](#5-the-monitoring-page)), with the default logo at the top. On your
 laptop it opens on **http://localhost:8089** (the `tunnel` container forwards it: `lab-01` itself publishes no port);
 from elsewhere, **through the Dev Tunnel** with your Microsoft account, or on the **customer's domain** when
-`PUBLIC_DOMAIN` is set (see [below](#a-public-test-address-for-the-ai-agent-dynamic-url)). The **Mappa** tab is
-public; the other two tabs ask for the user and password of `lab/.env` (`DASHBOARD_USER`, `DASHBOARD_PASSWORD`: the
-password is generated by `make up`, which prints both; change them in the file and run `make up` again).
-`…/?view=map` shows the map alone, for a wall screen. The page also holds the box **Indirizzo pubblico**,
+`PUBLIC_DOMAIN` is set (see [below](#a-public-test-address-for-the-ai-agent-dynamic-url)). The page asks to
+sign in first, with the user and password of `lab/.env` (`DASHBOARD_USER`, `DASHBOARD_PASSWORD`: the page's
+administrator; the password is generated by `make up`, which prints both; change them in the file and run `make up`
+again). `…/?view=map` shows the map alone, for a wall screen, after the sign-in. The page also holds the box **Indirizzo pubblico**,
 which opens the Dev Tunnel and shows the addresses and the key to give the AI agent.
 
 ### The numbers
@@ -1146,8 +1180,8 @@ The blue square is `lab-01` (Turin). Every dot is an attacking address, placed o
 attacker to the server. The colour is the [threat level](#noise-targeted-dangerous): **red** dangerous (solid line),
 **orange** targeted (dashed). The **noise** is hidden by default: *mostra il rumore (N)* at the top right shows it as
 small grey dots with no line and no label, and the choice stays in the browser. Under it, one line sums the noise up:
-*"Rumore di fondo: N indirizzi, M blocchi del firewall, nessuno è passato"*. The same on the public tab, the protected
-ones and the wall mode (`?view=map`). The basemap is bundled with the page (country outlines and cities, offline):
+*"Rumore di fondo: N indirizzi, M blocchi del firewall, nessuno è passato"*. The same for a viewer, for an administrator
+and in the wall mode (`?view=map`). The basemap is bundled with the page (country outlines and cities, offline):
 drag and zoom it as any online map.
 
 ### The table
@@ -1229,11 +1263,11 @@ processor (`uname -m` on the server: `x86_64` → x64, `aarch64` → arm64):
 From the command line, and straight to the server:
 
 ```bash
-gh release download v0.15.0 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
-scp intrusion-sentinel-0.15.0-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
+gh release download v0.16.0 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
+scp intrusion-sentinel-0.16.0-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
 ```
 
-Or build it from this repository: `make package VERSION=0.15.0` (add `RID=linux-arm64` for ARM); the file lands in
+Or build it from this repository: `make package VERSION=0.16.0` (add `RID=linux-arm64` for ARM); the file lands in
 `out/`.
 
 ### 2. Install it
@@ -1243,8 +1277,8 @@ On the server (Debian or Ubuntu, with fail2ban already running):
 ```bash
 cd /tmp
 sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf intrusion-sentinel-0.15.0-linux-x64.tar.gz
-cd intrusion-sentinel-0.15.0-linux-x64
+tar -xzf intrusion-sentinel-0.16.0-linux-x64.tar.gz
+cd intrusion-sentinel-0.16.0-linux-x64
 sudo ./install.sh
 ```
 
@@ -1270,7 +1304,9 @@ install and never asks twice:
 
 **The server's place on the map is automatic:** the toolkit geolocates the server's own **public IP** (one call to
 `ipwho.is`, or `ipapi.co` if that fails; no local geo database needed for the marker, no company name). It is approximate — the city of the public
-IP / ISP, which for a cloud server is the data center, not the office.
+IP / ISP, which for a cloud server is the data center, not the office. In the
+[Azure-only mode](#7-the-azure-only-mode-optional) neither service is called: the marker is the city of the machine's
+Azure region.
 
 **The public address for the AI agent** (optional) is given as a variable:
 
@@ -1290,9 +1326,9 @@ It goes to `/etc/intrusion-sentinel/site.env`; a later run without it keeps the 
 **Trusted sources and the toolkit's own work.** Without `TRUSTED_SOURCES`, a day of maintenance makes the office's IP
 and the administrator's VPN address look like attackers: hundreds of SSH logins with a key, Suricata's "SSH scan" on the
 quick connections, the page's 401s. With it, what those addresses do is never an attacker's row, a map point, a campaign
-or an attack total: it is listed apart, as *Accessi di amministrazione* on the protected «Stato server» tab
-(`adminActivity` in the MCP tool `intrusion_summary` and in `/api/admin-activity`, behind the page's password; never
-in `/api/summary`, which the public Mappa reads). A fail2ban ban stays a ban, and a
+or an attack total: it is listed apart, as *Accessi di amministrazione* on the «Stato server» tab, which only an
+administrator of the page sees (`adminActivity` in the MCP tool `intrusion_summary` and in `/api/admin-activity`; never
+in `/api/summary`, which the Mappa reads for every person who signed in). A fail2ban ban stays a ban, and a
 Falco alert in their SSH session stays an alert, labelled `admin-session` (a trusted PC can be compromised too) — only
 `incident-ssh-login` no longer fires on it. That incident, and the attack type `LoginAfterFailures`, also need a login
 **with a password** (or keyboard-interactive) after the failures: a key after a mistyped password is not an intrusion.
@@ -1310,9 +1346,11 @@ maintenance. A window lasts at most an hour.
   server (a colleague's phone, a site's router), list only the administrators' devices (`10.88.0.5 10.88.0.6`), not
   `10.88.0.0/24`.
 - **On a collector**, `Site:TrustedSources` applies to every host it receives events from.
-- **The public view.** The package's nginx sends `X-Xrc-Public-View: 1` on the public routes: `/api/summary` then
+- **The public view.** What the page's map reads (`/api/summary`, `/api/banned`, `/api/site`, `/api/azure-places`) is
+  answered in the public view to every person who signed in to the page, viewer or administrator: `/api/summary` then
   blanks the address, account and command of the Falco alerts of an administrator's session or of the toolkit's own
-  install. A reverse proxy of your own that publishes `/api/summary` without a password must set the same header.
+  install. The server decides it, by the page's own key. A reverse proxy of your own that shows `/api/summary` to
+  people with another key asks for the same view with the header `X-Xrc-Public-View: 1`, which is still honoured.
 
 Options: `--new-key` (replace the key), `--propose-key` (a second key that may also propose fixes), `--no-start` (install without starting, for images built ahead), and
 `--with` to install the security packages the server does not have yet:
@@ -1335,8 +1373,8 @@ sudo ./install.sh --with fail2ban,crowdsec,suricata,falco,modsecurity,wireguard,
 
 **Privacy of the egress filter.** The log holds **only the hits on the lists**: a bad site or network that someone on
 the VPN reached or tried to reach (and, while observing, would have been blocked). It does not hold the sites people
-browse otherwise. The log is kept 30 days and shown only in the protected tab of the monitoring page (user and
-password), never on the public map. It still says which VPN user or site asked for what, so it is personal data about
+browse otherwise. The log is kept 30 days and shown only in an administrator's tab of the monitoring page,
+never on the map that a viewer sees. It still says which VPN user or site asked for what, so it is personal data about
 the customer's staff: the customer must tell the employees (art. 4 of the Italian Statuto dei lavoratori for tools
 that can monitor work, and the GDPR information notice) before switching it on.
 
@@ -1492,27 +1530,74 @@ only reads: it never bans, blocks or changes anything, and the commands it sugge
 reads the toolkit's API with a key of its own that the browser never sees. `…/?view=map` shows only the map and the
 list of the attacks received, for a screen on the wall.
 
-**Who sees what.** The **Mappa** tab is **public**: whoever reaches the page sees the map and the attacks received,
-with no login. The tabs **Da sistemare** and **Stato server** ask for a **user and a password**, when one of them is
-opened (the browser's own login window; cancelled or wrong, the tab shows *Accesso riservato* and the button *Accedi*):
+**Who sees what.** Nobody sees anything before **signing in**: the page shows only the sign-in, and nothing it reads
+is answered. Who signs in is a **viewer** or an **administrator**. There is no setting that opens the map without a
+sign-in.
 
-| Without login (Mappa) | With user and password (Da sistemare, Stato server) |
-|---|---|
-| `GET /api/summary`, `/api/banned`, `/api/site`: the attacks received (addresses, cities, types, a login that got in), who is banned, the server's name and place on the map | Every other read route: the SOC advice with its commands, the guardians, the posture ("what to fix"), the VPN users, the audit |
+| Nobody signed in | A viewer (Mappa) | An administrator (Mappa, Da sistemare, Stato server) |
+|---|---|---|
+| Only the sign-in, with the product's own name and logo. Every read is refused (`401`) | `GET /api/summary`, `/api/banned`, `/api/site`, `/api/azure-places`: the attacks received (addresses, cities, types, a login that got in), who is banned, the server's name and place on the map. The other tabs are not offered, and asking for them directly is refused (`403`) | The same map, and every other read route: the SOC advice with its commands, the guardians, the posture ("what to fix"), the VPN users, the audit, the investigation of an address |
 
-The user and the password are `DASHBOARD_USER` (default `admin`) and `DASHBOARD_PASSWORD`, given where the server's
-settings live:
+The server decides, not nginx. The package's nginx adds the page's own key to what a browser asks, and for the server
+that key means "a person at a browser": the request is answered only by who the person is. A key of the MCP server or
+of the REST API is not part of this and works as before. The routes under `/auth` exist only for the page:
+`/auth/me` (how to sign in here, and who the session is), `/auth/login`, `/auth/logout`, `/auth/entra` and
+`/auth/entra/callback` (the Entra sign-in), `/auth/admin` (yes or no, for a proxy that guards something of its own
+with the page's administrators).
+
+**The accounts.** By default people sign in with a **user name and a password** kept on the server. The first
+administrator is `DASHBOARD_USER` (default `admin`) with `DASHBOARD_PASSWORD` (at least 10 characters), given where
+the server's settings live:
 
 - **Docker:** in `deploy/docker/server.env` (the `.env` file of the container). They are the ones in use and are
   applied at every start: change them there and restart the container.
-- **`install.sh` on a host:** in the environment, `DASHBOARD_USER=… DASHBOARD_PASSWORD=… sudo -E ./install.sh`; the
-  same command changes them later.
+- **`install.sh` on a host:** in the environment, `DASHBOARD_USER=… DASHBOARD_PASSWORD=… sudo -E ./install.sh`.
 - **The lab:** in `lab/.env`; `make up` generates the password and prints both.
 
-Without a password given, one is generated at the first install and printed once. nginx keeps only its hash
-(`/etc/nginx/sentinel-dashboard/htpasswd`). "Public" means no login, not "on the internet": the page still answers
-only the networks in `DASHBOARD_ALLOW`. To show the map to anyone (`DASHBOARD_ALLOW=all`), remember that it names the
-addresses that attack the server and says when one of them got in.
+Without a password given, one is generated at the first install and printed once. Every other account is made by a
+person on the server with `xrc-page`:
+
+```bash
+sudo xrc-page add anna --viewer        # sees the map only; asks the password twice, hidden
+sudo xrc-page add marco --admin        # also sees Da sistemare and Stato server
+sudo xrc-page add sala --viewer --generate   # a password made here and shown once (for a screen on a wall)
+sudo xrc-page password anna            # a new password: who was signed in with the old one signs in again
+sudo xrc-page remove anna              # no longer signs in (never the last administrator)
+sudo xrc-page list                     # the accounts, and what each one sees
+sudo xrc-page status                   # how people sign in now
+```
+
+The accounts are in `/etc/intrusion-sentinel/page-users`, one a line (`name:kind:hash`), readable by root and the
+service only. A password is never kept, only its hash (PBKDF2-SHA256), and never put on a command line.
+
+**The session** is a cookie that a script cannot read and that goes only over HTTPS. It lasts at most 8 hours
+(`Page:SessionHours`, 1 to 8) and is not renewed: after it, the person signs in again. It also ends at the sign-out,
+at a restart of the service, when the account is removed and when its password changes. What a person is (viewer or
+administrator) is looked up at every request, so a change counts at once.
+
+**Wrong passwords** are slowed down, by account and by address: after 5 in 15 minutes the next tries are refused
+(`429`) for 30 seconds, then twice as long each time, up to 15 minutes. Where fail2ban is installed, the jail
+`sentinel-page` bans for one hour an address with 10 refused sign-ins in 10 minutes; the ban is in fail2ban's log,
+which the toolkit reads, so it shows among the attacks. Each sign-in and each refusal is in the service's log
+(`journalctl -u intrusion-sentinel`), by account name, never with a password.
+
+**With Microsoft Entra ID.** On a virtual machine in Azure, `sudo xrc-page entra` makes people sign in with their own
+account of the organisation; who may sign in to the machine as administrator (the Azure role *Virtual Machine
+Administrator Login*) is an administrator of the page, everyone else of the organisation a viewer. A user name and a
+password are then not accepted. `sudo xrc-page entra off` goes back. Only with this sign-in the server talks to
+Microsoft for the page: it reads the sign-in's published keys (`login.microsoftonline.com`) and asks Azure Resource
+Manager (`management.azure.com`) for the person's role. With the password sign-in nothing leaves the machine for it.
+The steps are in [Azure](azure.md#signing-in-to-the-page-with-microsoft-entra-id).
+
+**Upgrading from a version where the map was open.** The map closes at the upgrade, and `install.sh` says so:
+`CHANGED: the map of the monitoring page is no longer open`. The account the page had becomes an administrator with
+the same password; that password is kept in the old, weaker form until you set it again (`sudo xrc-page password
+<name>`), and `xrc-page list` says so. A screen on a wall (`?view=map`) or a page embedded in another site now shows
+the sign-in: make a viewer for it.
+
+Signing in is not "on the internet": the page still answers only the networks in `DASHBOARD_ALLOW`. If you widen it,
+remember that the map names the addresses that attack the server and says when one of them got in, to everyone who
+has an account.
 
 The page is in **three tabs**. **Mappa** holds the numbers, the full-width map (targeted and dangerous addresses; the
 noise behind *mostra il rumore*) and the table of attacks received, by [threat level](#noise-targeted-dangerous); when
@@ -1616,6 +1701,97 @@ The token stays in `/etc/intrusion-sentinel/alerts.env` (root and the service on
 `https://api.telegram.org` only, and never writes the token in its log. A Telegram outage is logged once and the
 message is tried again at the next minute; the service carries on.
 
+### 7. The Azure-only mode (optional)
+
+For an organisation that runs the toolkit on a virtual machine in Azure and must be able to say that **nothing it
+sends leaves Microsoft's services**. One setting, off unless a person turns it on:
+
+```bash
+sudo xrc-perimeter on        # turns the mode on for every service of the toolkit on this machine, and restarts them
+sudo xrc-perimeter on --workspace <workspace id> --identity <client id>    # to choose the workspace and the identity
+sudo xrc-perimeter status    # whether it is on, and what it refuses
+sudo xrc-perimeter off       # everything works as before it
+```
+
+`on` writes `/etc/intrusion-sentinel/perimeter.env` (root and the service's group only), which the three units read:
+the watch of the machine, the watch of Azure and each named watch of Azure. Without `--workspace` and `--identity` it
+takes them from the watch of Azure on the machine, if there is one. Only ids are written, checked first. If a service
+does not start with the mode on, the file is put back as it was. Without a workspace the mode still holds: the map
+then shows the addresses with no place.
+
+With the mode on:
+
+- **The outside services are not called, even when a key of theirs is set.** Telegram, the public registry (RDAP), the
+  three reputation services, the services that locate the server, the download of the file of places and the report
+  to the abuse database. The start-up log says it, with the names of the settings that are set and ignored, never their
+  values: `azure-only: on. Refused: telegram, rdap, crowdsec-cti, abuseipdb, greynoise, site-location, geo-download,
+  abuse-report. Set and ignored: the Telegram bot's token, the AbuseIPDB key`.
+- **Two guards.** Each part that would call an outside service checks the mode and says why it did not call. And every
+  outgoing HTTP client of the server is built on a handler that refuses any host that is not one of Microsoft's, before
+  anything is sent, and follows no redirect. The second holds if the first is ever forgotten.
+- **The alerts go to Microsoft Teams only.** Without Teams the alerts are off, and `xrc-perimeter on` and `xrc-check`
+  say that nobody will be warned.
+- **The places of the addresses come from your own Log Analytics workspace**, with Azure Monitor's function
+  `geo_info_from_ip_address`. The server asks in the background, at most once every 30 seconds, up to 200 addresses in
+  one query, and never a private, reserved or documentation address. An address seen for the first time has no place
+  until the next round; an answer is kept 24 hours, and so is "Azure has no place for it". The attribution in every
+  answer names the source, and says why when the workspace does not answer: no other source is asked. The country's
+  two-letter code is found from its English name; a name that is not known keeps the name and no code.
+- **The owner of a network** still comes from DB-IP's *IP to ASN Lite* file, if a person put it on the machine: reading
+  a file sends nothing. The attribution then also says `Network owners: IP Geolocation by DB-IP`, so that nobody takes
+  it for Microsoft's data. `sudo xrc-geo update` is refused in the mode: copy the file by hand.
+- **The server's own marker on the map** is the city of the Azure region that the machine's own metadata names, from a
+  fixed table in the toolkit. It is the region's city, not the building. A region that is not in the table gives no
+  marker.
+- **The dossier's registration and reputation** come from Microsoft's threat intelligence (Microsoft Graph), with the
+  machine's identity: see [investigating an address](#who-is-behind-an-attack-investigating-an-address).
+- **The action `report-abuseipdb` is refused**: see [letting an agent act](#letting-an-agent-act-after-an-investigation).
+
+`/healthz`, asked **with a key**, says `azureOnly` (true or false) and `alertChannels` (the names of the channels that
+are on, never a secret); without a key both are `null`, so that a stranger cannot read that nobody is warned.
+`azure check` prints one line first: `azure-only: on. Refused: …. Alerts: teams`, or `azure-only: off. Alerts:
+telegram, teams`. `sudo xrc-check` and `sudo xrc-perimeter status` say whether the mode is on **in each running
+service**, read from the process itself and not only from the settings file: a service that runs without it (an older
+unit file, a service not restarted) is counted as off. `xrc-check` also notes a missing workspace, and counts the alerts
+as off when Teams is not set: in the mode a Telegram token warns nobody. `sudo xrc-alerts test` sends nothing to
+Telegram in the mode, and `sudo xrc-alerts telegram` is refused.
+
+**What leaves the machine**, with the mode off and with it on:
+
+| To | Why | Mode off | Mode on |
+|---|---|---|---|
+| Telegram (`api.telegram.org`) | The alerts | When a bot is set | Never: the token is ignored |
+| A Microsoft Teams workflow (your own address) | The alerts | When Teams is set | When Teams is set |
+| The public registry (RDAP: `rdap.org`, and the registry it sends to) | The owner and the abuse desk of an investigated address | For each dossier, unless `INVESTIGATION_RDAP=off` | Never |
+| CrowdSec CTI, AbuseIPDB, GreyNoise | The reputation of an investigated address | Only with their key | Never: the keys are ignored |
+| AbuseIPDB (a report) | The action `report-abuseipdb`, after a person approved it | When approved, with the key | Refused: `azure-only mode: no report leaves to an outside service` |
+| `ipwho.is`, `ipapi.co` | The server's own place on the map | At start and every half hour, unless `Site:LocationFile` is used | Never: the place is the Azure region of the machine's own metadata |
+| DB-IP (`download.db-ip.com`) | The files of places and of network owners, when a person runs `sudo xrc-geo update` | When a person runs it | Refused |
+| The machine's DNS resolver | The name (PTR) of an investigated address, and then the address of that name | For each dossier, unless `INVESTIGATION_REVERSE_DNS=off` | Never, unless a person sets `Investigation__ReverseDnsInAzureOnly=true`. The resolver (Azure's, or the one your network names) asks name servers that the owner of the address runs |
+| Your Log Analytics workspace (`api.loganalytics.azure.com`) | The logs, in the `azure` mode | The queries of the watch | The same, and the places of the addresses (public addresses only, 200 at most in a query) |
+| Microsoft Graph (`graph.microsoft.com`) | The reputation and the registration of an investigated address | Never | For each dossier |
+| Microsoft's sign-in (`login.microsoftonline.com`) | The tokens of the machine's identity; the page's Entra sign-in | When the `azure` mode or the Entra sign-in is used | The same |
+| Azure Resource Manager (`management.azure.com`) | Who is an administrator of the page, with the Entra sign-in | When the Entra sign-in is on | The same |
+| The machine's metadata service (`169.254.169.254`) | The identity's token, the machine's region | Local to the machine: nothing leaves it | The same |
+| Application Insights | The service's own telemetry | Only with a connection string | The same: it is Microsoft's, and the mode does not change it |
+
+**The table is about the toolkit's server**, and the mode is about it: "the server calls no service outside
+Microsoft's". It is not "no packet leaves the machine". What the mode does not change:
+
+- **The guardians a person installed beside the server.** The egress filter (`--with egressfilter`) downloads its
+  lists of bad sites and networks from their publishers every day, and its DNS forwards the VPN users' questions to a
+  public resolver. CrowdSec (`--with crowdsec`) talks to CrowdSec's own service as its configuration says. Suricata
+  updates its rules. Each is in [the open-source stack](#the-open-source-stack-what-is-installed-from-where-with-which-rules), and each can be left out at install.
+- **Names.** A name the server calls (Microsoft's) is resolved by the machine's resolver.
+- **An agent and a collector.** The link from an agent to its collector and the collector's storage are the
+  customer's own, in other modes of the server. At start such a server says that the mode does not cover it.
+
+What a customer loses with the mode on is in
+[the guide for Azure](azure.md#azure-only-mode-nothing-leaves-microsofts-services).
+
+The answers of Microsoft Graph and of the workspace's function were written from Microsoft's documentation and its
+examples: no real answer was available, and the mode was never turned on on a real machine.
+
 ---
 
 ## Install in Docker (a VPS, a mini PC)
@@ -1638,7 +1814,7 @@ nano deploy/docker/server.env        # INTRUSION_MCP_API_KEY=…, VPN_ENDPOINT=<
 # 2. build and start (the first build takes a few minutes: Suricata's rules, Falco, CrowdSec)
 docker compose -f deploy/docker/compose.yml up -d --build
 
-# 3. the monitoring page's password, printed once at the first start
+# 3. the password of the monitoring page's first administrator, printed once at the first start
 docker compose -f deploy/docker/compose.yml logs server | grep -A1 "Monitoring page"
 
 # 4. check it answers
@@ -1658,8 +1834,9 @@ keeps the rest:
   it from `server.env`.
 - **Propose key** (optional): the SHA-256 of `INTRUSION_MCP_PROPOSE_KEY`, a second key with the `propose` role for a
   client such as [Claude Desktop](#connect-claude-desktop) (`ApiKeys__Keys__1__*`). Given once is enough, like the first.
-- **Monitoring page:** the user and password of its protected tabs (`DASHBOARD_USER` and `DASHBOARD_PASSWORD` in
-  `server.env`, or `admin` and a password generated and printed once), certificate and its own key. The map tab is public.
+- **Monitoring page:** its first administrator (`DASHBOARD_USER` and `DASHBOARD_PASSWORD` in `server.env`, or `admin`
+  and a password generated and printed once), certificate and its own key. Everyone signs in; more accounts with
+  `docker exec -it <container> xrc-page add <name> --viewer`.
 - **CrowdSec:** registered with its local API, and with the central API when online.
 - **Suricata:** listens on the host's interface with the default route (`SURICATA_INTERFACE` to choose), with the
   host's addresses as `HOME_NET`.
@@ -1672,8 +1849,8 @@ keeps the rest:
 
 | Volume | What is in it |
 |---|---|
-| `etc` | The keys' SHA-256 (the main key, the propose key), the page's key hash, the public address |
-| `dashboard` | The page's password (hash), certificate, key |
+| `etc` | The keys' SHA-256 (the main key, the propose key), the page's key hash, the page's accounts (`page-users`, hashed passwords), the public address |
+| `dashboard` | The page's certificate and its key for nginx |
 | `sites` | nginx's sites: put the customer's sites here, ModSecurity watches them |
 | `vpn`, `wireguard` | The VPN: its key, its settings, its users (public keys only) |
 | `crowdsec-etc`, `crowdsec-data` | CrowdSec's configuration, credentials and decisions |
@@ -1727,7 +1904,7 @@ to copy into the AI platform, and no Dev Tunnel is opened.
 | The DNS name (`A`/`AAAA` record, or `CNAME`) points to the machine running the lab | DNS of the domain |
 | A reverse proxy with a valid TLS certificate for that name: `https://<domain>/` → `http://<machine>:8091` (API: `/api`, `/mcp`) and `https://<domain>:<PUBLIC_PAGE_PORT>/` → `http://<machine>:8093` (monitoring page) | nginx, Caddy, Azure Application Gateway, … |
 | Ports 443 and `PUBLIC_PAGE_PORT` open from the internet to the proxy (443 from the AI agent's addresses at least); 8091 and 8093 open **only** from the proxy to the machine | firewall / NSG |
-| Who may open the monitoring page: on a domain the page has **no login of its own** (the Dev Tunnel's Microsoft login is not there), so restrict it at the proxy: VPN, office addresses, or the proxy's own sign-in (e.g. Entra ID) | reverse proxy |
+| Who may open the monitoring page: on a domain the page asks to sign in with the user and password of `lab/.env`, but the Dev Tunnel's Microsoft login in front of it is not there, so also restrict it at the proxy: VPN, office addresses, or the proxy's own sign-in (e.g. Entra ID) | reverse proxy |
 
 With `PUBLIC_DOMAIN` set, the lab publishes `lab-01`'s port 8091 (`/api`, `/mcp`, every call needs the `X-API-Key`)
 and 8093 (the read-only page) on the machine, plain HTTP, for the proxy (`lab/docker-compose.domain.yml`), and the
@@ -1875,7 +2052,7 @@ The period is the last 24 hours by default (`hours`, max 720), or `since`/`until
 REST, same parameters as query strings: `GET /api/status`, `/api/banned?jail=`, `/api/attempts?hours=&jail=&attackType=&country=&top=&minLevel=`,
 `/api/ips/{ip}?hours=`, `/api/ips/{ip}/investigation?hours=&outside=` (default a week), `/api/actors?hours=&top=&minLevel=`, `/api/suspicious-logins?hours=`, `/api/summary?hours=&top=&minLevel=`, `/api/host-activity?hours=&attackType=&unlinkedOnly=`,
 `/api/guardians`, `/api/vpn`, `/api/audit`, `/api/posture?hours=`, `/api/advice?hours=`, `/api/site` (the server's
-name and place on the map, for the page's public tab), `/api/fixes?hours=`,
+name and place on the map, for the page's map), `/api/fixes?hours=`,
 `/api/fixes/catalog`, `/api/fixes/{id}`, `/api/actions?hours=`, `/api/actions/{id}`, `/api/ips/{ip}/abuse-report`;
 `POST /api/actions` and `POST /api/ips/{ip}/abuse-report/sent` (role `act`, see [letting an agent act](#letting-an-agent-act-after-an-investigation)); and `POST /api/fixes` (role `propose`, the same fields as
 `intrusion_propose_fix` in a JSON body, `severity` required: 201 created, 200 the same action already open, 400 invalid, 403 without the
@@ -2061,6 +2238,16 @@ records the key's id as its source (`mcp:propose`, `api:propose`).
 | `Logs:ToolkitStateDir` | `/var/lib/sentinel-toolkit` | What `install.sh` recorded as root: `managed.tsv` (the files it wrote, with their SHA-256) and `maintenance.log` (when it ran) |
 | `Site:LocationUrls` | `https://ipwho.is/`, `https://ipapi.co/json/` | Services that return the server's own public-IP location, tried in order, to place it on the map (city/country, no name). `Site:LocationFile` reads the location from a file instead, for a server with no outbound access or the lab |
 | `Connection:PublicUrl` | — | The customer's own public address for the AI agent (`https://sentinel.example.com/intrusion-mcp`; `PUBLIC_URL` at install). When set, it is the address; without it a test tunnel gives a temporary one |
+| `Page:SignIn` | `password` | How people sign in to the monitoring page: `password` (accounts kept on the server) or `entra` (Microsoft Entra ID). Written by `sudo xrc-page entra` in `page.env`. There is no value that opens the page without a sign-in |
+| `Page:AccountsFile` | `/etc/intrusion-sentinel/page-users` | The accounts of the password sign-in, written by `xrc-page` |
+| `Page:SessionHours` | `8` | How long a session lasts, 1 to 8 hours. It is not renewed |
+| `Page:KeyId` | `dashboard` | The id of the key the package's nginx adds to what the page asks. A request with that key needs a person who signed in; a request with any other key is an agent's and is not touched |
+| `Page:Entra:TenantId`, `Page:Entra:ClientId` | — | With `entra`: the directory (tenant) id of the organisation and the application (client) id of the registration. Only accounts of that organisation are accepted. No secret is needed |
+| `Page:Entra:PublicUrl` | — | With `entra`: the address people open the page at, `https://name[:port]`. The registration lists `<address>/auth/entra/callback` and `<address>/` (where the sign-out comes back) |
+| `Page:Entra:MachineId` | — | With `entra`: the Azure id of the virtual machine. Who holds *Virtual Machine Administrator Login* on it is an administrator of the page |
+| `Page:Entra:IdentityClientId` | — | With `entra`: the client id of a user-assigned identity of the machine, which reads the roles; empty for the system-assigned one |
+| `Page:Entra:RoleCheckMinutes` | `30` | With `entra`: for how long an answer about a person's role is kept, 1 to 60 minutes |
+| `Page:PlainHttp` | `false` | Only for the lab, whose page is opened over plain HTTP on the same computer: the session's cookie is then not marked "HTTPS only". Never on a real server; refused with `entra` |
 | `Site:Title` | *Intrusion Sentinel* | The monitoring page's title (`SITE_TITLE` at install) |
 | `Site:LogoFile` | — | The page's logo, an svg/png/webp/jpg file (`SITE_LOGO` at install); missing or not an image: the default logo |
 | `Site:TrustedSources` | — | The administrators' addresses and networks (`TRUSTED_SOURCES` at install; `Site__TrustedSources__0=…`): never attackers, map points or attack totals, listed as `adminActivity`. Nothing wider than /8 or /32. A wrong entry stops the service at start, with its name in the journal; the list in use is logged at start |
@@ -2073,6 +2260,9 @@ records the key's id as its source (`mcp:propose`, `api:propose`).
 | `Investigation:Rdap` / `ReverseDns` | true / true | the registry (RDAP, `Investigation:RdapUrl`, default rdap.org) and the PTR lookup of an investigated address (`INVESTIGATION_RDAP`, `INVESTIGATION_REVERSE_DNS`) |
 | `Investigation:CrowdsecCtiKey` / `AbuseIpDbKey` / `GreyNoiseKey` | — | the reputation services, off without a key (`INVESTIGATION_*_KEY` at install, in site.env) |
 | `Investigation:TimeoutSeconds` / `CacheHours` | 6 / 12 | per outside call; how long an answer is reused |
+| `Perimeter:AzureOnly` | `false` | The [Azure-only mode](#7-the-azure-only-mode-optional): `true` and nothing is sent to a service outside Microsoft's, whatever keys are set. Written by `sudo xrc-perimeter on` in `perimeter.env`, which every unit of the toolkit reads |
+| `Perimeter:WorkspaceId` | the one of the watch of Azure, if there is one | The Log Analytics workspace the places of the addresses are asked to, in the mode. Without it the addresses have no place. Not a workspace id: the service does not start |
+| `Perimeter:ManagedIdentityClientId` | the one of the watch of Azure, if there is one | The identity that asks the places and Microsoft Graph, when the machine has more than one; empty for the system-assigned one |
 | `Policy:AllowedCountries` | `["IT"]` | countries a login is expected from |
 | `Policy:FailuresBeforeLogin` | 3 | failures before a login that make it suspicious |
 | `Policy:CampaignMinIps` / `CampaignMaxPerIp` | 8 / 4 | distributed campaign thresholds |
@@ -2084,7 +2274,9 @@ records the key's id as its source (`mcp:propose`, `api:propose`).
 
 Geolocation in the `logs` mode uses **DB-IP Lite** (https://db-ip.com/db/lite.php, CC BY 4.0: commercial use allowed,
 attribution returned in every answer). The files are not in the repository: `sudo xrc-geo update` downloads the
-month's *City* and *ASN* editions on the host (run it monthly). The DB-IP CSV
+month's *City* and *ASN* editions on the host (run it monthly). In the
+[Azure-only mode](#7-the-azure-only-mode-optional) the city file is not read and nothing is downloaded: the places
+come from the Log Analytics workspace, and only the *ASN* file is still read, if it is there. The DB-IP CSV
 column order (`ip_start,ip_end,continent,country,stateprov,city,latitude,longitude`) is the one documented by DB-IP
 and has not yet been checked against a downloaded file.
 
@@ -2130,7 +2322,9 @@ minutes, with up to ten names, and names the same thing at most once a day. `hea
 has no recent reading, or in the last day was too big to read completely; `rulesOff` lists the rules that are not running. `GET /api/cloud?hours=24` gives the same answer as the tool, with a `query` key.
 
 `IntrusionSentinel.Server azure check [--env-file <file>]` reads every source once and sends nothing: exit 0 if all answered and
-`app-insights` and `sql-audit` have data, 1 if not, 2 for a wrong command.
+`app-insights` and `sql-audit` have data, 1 if not, 2 for a wrong command. Its first line says whether the
+[Azure-only mode](#7-the-azure-only-mode-optional) is on and where the alerts go, from the two settings files as they
+are written (names only): `azure-only: off. Alerts: teams`.
 
 **The settings, without a file written by hand.** These are what [the setup](azure.md#the-setup-sign-in-start-it-answer)
 runs on the machine; a person can run them too, as root. Each takes `--instance <name>` for a named watch.
@@ -2234,8 +2428,8 @@ committed (it holds the keys). Change it, then `make lab-restart`.
 | `LAB_API_KEY` | `lab-key-7f3c…` (made by `make up`) | The **test key**: the password the AI agent sends in the `X-API-Key` header to read the lab's server. The server keeps only its fingerprint (SHA-256). It is shown, with a *Copia* button, on the lab's page next to the Dev Tunnel address, so you can paste it into the AI platform. The attack console uses it too, to check a server under test | Never, unless it leaked: delete the line and run `make up` to get a new one |
 | `LAB_PROPOSE_KEY` | `lab-propose-5e1d…` (made by `make up`, also added to a `lab/.env` made before it existed) | The **propose key**: it reads like the test key and may also **propose** fixes (role `propose`), for [Claude Desktop](#connect-claude-desktop). Proposing changes nothing: you decide on `lab-01` with `xrc-remediate`. Shown with a *Copia* button on the lab's page under the test key; lab-01 keeps only its fingerprint | Same as above |
 | `PROD_API_KEY` | `prod-key-…` (made by `make up`) | The **production key**, used instead of the test key when `PUBLIC_DOMAIN` is set. Never shown on the page: give it to the AI agent yourself, and keep it secret | Same as above |
-| `DASHBOARD_USER` | `admin` | The **user** of the page's protected tabs (*Da sistemare*, *Stato server*). The *Mappa* tab is public and asks nothing | If you want another name |
-| `DASHBOARD_PASSWORD` | `a1b2c3…` (made by `make up`) | Its **password**. `make up` prints it with the user; `lab-01` keeps only its hash | To choose your own |
+| `DASHBOARD_USER` | `admin` | The page's **administrator**: everyone signs in, and this account sees every tab | If you want another name |
+| `DASHBOARD_PASSWORD` | `a1b2c3…` (made by `make up`) | Its **password**, at least 10 characters. `make up` prints it with the user; `lab-01` keeps only its hash | To choose your own |
 | `PUBLIC_DOMAIN` | `intrusion-lab.example.com` | The lab's own **internet name**, when the lab runs on a server with a domain. Set: no Dev Tunnel; the lab's API and page are published on that name through *your* reverse proxy (see [The lab on a domain](#the-lab-on-a-domain-stable-address)). Empty (the default): the page offers a Microsoft Dev Tunnel, a temporary test address | Only when DNS, TLS proxy and firewall are already in place |
 | `PUBLIC_PAGE_PORT` | `8443` | With `PUBLIC_DOMAIN`: the public port of the monitoring page (`https://<domain>:8443/`) | If 8443 is taken on your proxy |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ALERTS_LANGUAGE`, `ALERTS_PAGE_URL` | empty | `lab-01`'s [alerts on the phone](#6-alerts-on-the-phone-telegram-optional): a bot of your own and your chat (together). Empty: no alerts | To see the alerts of a lab attack on your phone |
@@ -2260,8 +2454,8 @@ Read by [`deploy/docker/compose.yml`](deploy/docker/compose.yml); copy it from
 | `INTRUSION_MCP_API_KEY_HASH` | 64 hex characters | The key's SHA-256 instead of the key: written at every start | To change the key without writing it on the host |
 | `INTRUSION_MCP_PROPOSE_KEY` | 24+ characters | Optional: a second key that may also propose fixes (role `propose`, for [Claude Desktop](#connect-claude-desktop)); only its SHA-256 is stored (volume `etc`) | Once, then remove it from the file |
 | `PUBLIC_URL` | `https://sentinel.example.com/intrusion-mcp` | The address the AI agent uses, on the customer's domain | When the domain is ready |
-| `DASHBOARD_USER` | `admin` | The user of the page's protected tabs (Da sistemare, Stato server); the Mappa tab is public | With `DASHBOARD_PASSWORD` |
-| `DASHBOARD_PASSWORD` | | Its password: the one in use, applied at every start. Empty: generated at the first start and printed once in `docker logs` | To choose or change the page's login |
+| `DASHBOARD_USER` | `admin` | The page's first administrator. Everyone signs in; more accounts with `xrc-page` | With `DASHBOARD_PASSWORD` |
+| `DASHBOARD_PASSWORD` | | Its password, at least 10 characters: the one in use, applied at every start. Empty: generated at the first start and printed once in `docker logs` | To choose or change the administrator's password |
 | `DASHBOARD_ALLOW` | `127.0.0.1 ::1 10.88.0.0/24` | Who may open the page (addresses or networks) | To open it to the VPN's users |
 | `VPN_ENDPOINT` | `vps.example.com` | The public address the VPN's users connect to | Always, for the VPN |
 | `VPN_LAN` | `none` | The networks the VPN opens; `none` on a VPS with no network behind it (a central server) | See [The VPN](#the-vpn-step-by-step-the-customers-administrator) |
@@ -2295,8 +2489,8 @@ Variables, given before the command (`sudo VAR=value ./install.sh …`) or in th
 | `CROWDSEC_BOUNCER_COMMUNITY` | `off` | With `--with crowdsec`: `on` lets the bouncer (once switched on) also block CrowdSec's community blocklist. Off by default: on a CrowdSec without allowlists (before 1.6.8) the whitelist does not stop those decisions. Kept by later runs |
 | `DASHBOARD_PORT` | `8471` | Port of the monitoring page (HTTPS). Not 80 or 443, so the customer's sites are not touched |
 | `DASHBOARD_ALLOW` | loopback and private networks | Who may open the page: addresses or networks separated by spaces (`"192.168.1.0/24 10.8.0.0/24"`) |
-| `DASHBOARD_USER` | `admin` | The user of the page's protected tabs (Da sistemare, Stato server); the Mappa tab is public |
-| `DASHBOARD_PASSWORD` | made up and printed once | Its password. Given, it is the one in use: run `install.sh` again with another to change it |
+| `DASHBOARD_USER` | `admin` | The page's first administrator. Everyone signs in; more accounts, and viewers who see the map only, with `sudo xrc-page` |
+| `DASHBOARD_PASSWORD` | made up and printed once | Its password, at least 10 characters. Given, it is the one in use and is set again at every run. To change it later: `sudo xrc-page password <name>` |
 | `SURICATA_INTERFACE` | the default route's interface | The network card Suricata listens on |
 | `VPN_ENDPOINT` | — | The office's public IPv4, IPv6 or name, for the VPN users (`xrc-vpn endpoint` later, if unknown now) |
 | `VPN_PORT` | `51820` | The VPN's UDP port; the office router forwards it to this server |
@@ -2328,7 +2522,11 @@ is where.
 | `/var/lib/sentinel-toolkit/` | `managed.tsv` (path, SHA-256 and time of each unit, drop-in, link and sudoers rule `install.sh` wrote) and `maintenance.log` (`start`/`end` of each run, with the version). Root's, outside the service's own state directory, which the service could rewrite | everyone reads, root writes |
 | `/var/lib/sentinel-decoys/` | With `--with decoys`: which decoy files were made, with their SHA-256, the programs that may read them, the web paths | root only |
 | `/etc/falco/rules.d/sentinel-decoys.yaml` | With `--with decoys`: the Falco rule on the decoy files | root only |
-| `/etc/nginx/sentinel-dashboard/` | The page's certificate, the user and password hash of its protected tabs (`htpasswd`) and the page's key for nginx (`key.conf`) | root, nginx |
+| `/etc/nginx/sentinel-dashboard/` | The page's certificate and the page's key for nginx (`key.conf`). No password file: the server decides who signs in | root, nginx |
+| `/etc/intrusion-sentinel/page-users` | The accounts of the page's password sign-in, one a line (`name:kind:hash`, `kind` is `admin` or `viewer`, the hash PBKDF2-SHA256). Written by `xrc-page`. **No password in clear** | root and the service (0640) |
+| `/etc/intrusion-sentinel/page.env` | How people sign in to the page, written by `sudo xrc-page entra`: `Page__SignIn=entra` and the `Page__Entra__*` values. Absent: user name and password. **No secret** | root and the service (0640) |
+| `/usr/local/sbin/xrc-page` | Always: the command that adds and removes the page's accounts and turns the Entra sign-in on and off | everyone |
+| `/etc/fail2ban/jail.d/sentinel-page.conf`, `filter.d/sentinel-page.conf` | Where fail2ban is installed: the jail that bans an address that keeps trying passwords at the page's sign-in | everyone |
 | `/etc/systemd/system/intrusion-sentinel.service` | The service: runs as the user `intrusion-sentinel`, read-only system, `/var/log` read-only, no privileges | everyone |
 | `/etc/sentinel-vpn/vpn.env` | With `--with wireguard`: `WG_ENDPOINT`, `WG_PORT`, `WG_SUBNET`, `WG_SUBNET6`, `WG_LAN`, `WG_DNS` (the `VPN_*` values above, and what `xrc-vpn endpoint` and `xrc-vpn lan` change) | root |
 | `/etc/sentinel-vpn/peers/` | One file per VPN user: name, kind, address, **public** key, preshared key, networks behind it, creation date | root only |
@@ -2343,6 +2541,8 @@ is where.
 | `/etc/intrusion-sentinel/alerts.env` | Written by `sudo xrc-alerts telegram`, or from `TELEGRAM_*` and `ALERTS_*` (environment or `--env-file`): `Alerts__Telegram__BotToken` (**secret**), `Alerts__Telegram__ChatId`, and `Alerts__Language`, `Alerts__PageUrl` when set. Kept by `install.sh` | root and the service (0640) |
 | `/var/lib/intrusion-sentinel/alerts-state.json` | What the alerts already said (addresses and when, incidents, the hourly count), so a restart does not repeat it. **No token** | root and the service |
 | `/usr/local/sbin/xrc-alerts` | Always: the command that sets up, tests and switches off the alerts | everyone |
+| `/etc/intrusion-sentinel/perimeter.env` | Written by `sudo xrc-perimeter on`: `Perimeter__AzureOnly=true` and, when known, the workspace and the identity. Absent: the [Azure-only mode](#7-the-azure-only-mode-optional) is off. No secret | root, the service (0640) |
+| `/usr/local/sbin/xrc-perimeter` | Always: the command that turns the Azure-only mode on and off | everyone |
 | `/etc/sentinel-crowdsec/` | With `--with crowdsec`: `bouncer-mode` (`off` or `on`: written `off` only when missing, `on` only by the approved fix), `community`, and `bouncer-enabled`, the consent the bouncer's unit waits for (written only by `xrc-crowdsec apply` for `on`) | everyone reads, root writes |
 | `/etc/systemd/system/crowdsec-firewall-bouncer.service.d/sentinel.conf` | With `--with crowdsec` (the toolkit's bouncer only): `ConditionPathExists=/etc/sentinel-crowdsec/bouncer-enabled` | everyone |
 | `/var/lib/sentinel-crowdsec/state.json` | What `xrc-crowdsec apply` found: mode, bouncer active, rules in the firewall, addresses blocked | everyone reads, root writes |
@@ -2358,7 +2558,7 @@ service, with `__` for each level: `Policy__AllowedCountries__0=IT`, `Logs__Time
 | Variable | Used by | What it is |
 |---|---|---|
 | `INTRUSION_MCP_API_KEY` | `make run` | A key of your choice for the local server, read from the environment and never written in a file |
-| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.15.0`) |
+| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.16.0`) |
 | `RID` | `make package` | `linux-x64` (default) or `linux-arm64` |
 | `TAG` | `make docker-build`, `docker-push`, `deploy` | The demo image's tag (default `dev`) |
 | `SVC` | `make lab-logs`, `make lab-shell` | The lab container: `server` (default for the shell), `attacker`, `tunnel`, `metasploit` |
@@ -2407,6 +2607,7 @@ Twenty-one tools, the same on MCP (`/mcp`) and REST (`/api`), all read-only but 
 | **CrowdSec** | Recognises attack patterns fail2ban misses (very slow brute force, scans); detection only | `--with crowdsec` | MIT |
 | **CrowdSec firewall bouncer** + **xrc-crowdsec** | Drops the addresses CrowdSec bans for an attack; installed off, switched on only by an approved fix | `--with crowdsec` | MIT; xrc-crowdsec: Apache-2.0 |
 | **xrc-alerts** | Sets up the Telegram alerts (token asked hidden, chat found by itself, or `from-env` with the `.env` settings), sends a test, switches them off | always | Apache-2.0 |
+| **xrc-perimeter** | Turns the [Azure-only mode](#7-the-azure-only-mode-optional) on and off for every service of the toolkit on the machine, and says what it refuses | always | Apache-2.0 |
 | **Suricata** + ET Open rules | Checks all network traffic against known attacks; sees the server calling a malware controller | `--with suricata` | GPL-2; rules: ET Open (free) |
 | **Falco** | Watches what programs do inside the server (eBPF), after a break-in | `--with falco` | Apache-2.0 |
 | **ModSecurity** + **OWASP CRS** | Web firewall inside nginx: reads whole requests, bodies included; detection only | `--with modsecurity` | Apache-2.0 |
@@ -2462,7 +2663,11 @@ Twenty-one tools, the same on MCP (`/mcp`) and REST (`/api`), all read-only but 
 | The AI agent gets **401** | The key it sends is not the one installed: `sudo ./install.sh --new-key` and register the new one |
 | The map has no cities | The DB-IP file is missing: [Cities on the map](#5-the-monitoring-page) |
 | The monitoring page does not open | It answers only from the networks in `DASHBOARD_ALLOW` (default: private ones), on port 8471 |
-| The map opens, the other tabs say *Accesso riservato* | They ask for `DASHBOARD_USER` and `DASHBOARD_PASSWORD`. Forgotten: give new ones (`server.env` and a restart in Docker, `DASHBOARD_PASSWORD=… sudo -E ./install.sh` on a host) |
+| The page shows only the sign-in | Everyone signs in. The first administrator is `DASHBOARD_USER` with `DASHBOARD_PASSWORD`. Forgotten: `sudo xrc-page password <name>` on the server (or new values in `server.env` and a restart in Docker). `sudo xrc-page list` says which accounts there are |
+| After an upgrade the map asks to sign in | It is meant: the map is no longer open. Make an account for who must see it: `sudo xrc-page add <name> --viewer` |
+| Signed in, but only the map is there | The account is a viewer. An administrator is made with `sudo xrc-page add <name> --admin`; with the Entra sign-in, by giving the person the Azure role *Virtual Machine Administrator Login* on the machine |
+| "Too many wrong passwords" at the sign-in | Wait the seconds it says (30, then twice as long each time, 15 minutes at most). If fail2ban banned the address: `sudo fail2ban-client set sentinel-page unbanip <address>` |
+| With the Entra sign-in nobody can enter | On the server: `sudo xrc-page entra off` brings the user name and the password back. Then `sudo journalctl -u intrusion-sentinel -n 50` says why a sign-in was refused |
 | `install.sh --with modsecurity` stops | `nginx -t` failed before or after: nginx was left as it was; the message says why |
 | A VPN user never connects | The router's port forwarding (UDP 51820), the address (`xrc-vpn show`), a line without public IPv4 (use IPv6): see [The VPN](vpn.md) |
 | `intrusion_propose_fix` says *this key can only read*, `POST /api/fixes` answers **403** | The key has no `propose` role: see [Authentication](#authentication) and [Connect Claude Desktop](#connect-claude-desktop) |
