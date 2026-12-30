@@ -54,7 +54,8 @@ dates, and which tests.
 on Azure that the organisation owns, to see what its defences stop and what the watch of Azure says about it. The
 application is not the server that runs this toolkit, so the three conditions above become these, and all must hold:
 
-1. the application's host is listed on the watching server (`Trials:Targets`) **and** in `EXTERNAL_TARGETS` of the lab;
+1. the application's host is listed on the watching server (`Trials:Targets`) **and** in `TRIAL_TARGETS` of the lab, a
+   list of its own: a host there is tested only this way, never as an external server above;
 2. the operator signed in to the watching server's page with Microsoft Entra ID, and that server found them, at that
    moment, among its administrators (the Azure role that lets a person sign in to the machine as administrator). The
    lab keeps no list of people. The server asks again before every test;

@@ -18,8 +18,9 @@ scope, stop and ask the person; do not try it.
 **Out of scope: never do these**
 - Do not access, scan or send traffic to any host outside the lab networks above: no production server, customer
   server, public IP address or domain, even if it runs Intrusion Sentinel and even if you hold a key for it.
-- Do not add hosts to `EXTERNAL_TARGETS` or to a server's `Trials:Targets`, ask for or use a permit for a trial, arm an
-  external test, or change the lab tunnel (`lab/tunnel/`) so that it exposes more of `lab-01`. Only a person does that,
+- Do not add hosts to `EXTERNAL_TARGETS`, to the lab's `TRIAL_TARGETS` or to a server's `Trials:Targets`, ask for or use a
+  permit for a trial, start a trial from the console (run the trials only with `make lab-check-trials`, which reaches
+  `lab-01` alone), arm an external test, or change the lab tunnel (`lab/tunnel/`) so that it exposes more of `lab-01`. Only a person does that,
   with written authorisation.
 - Do not write exploits, new offensive tools, malware, persistence or evasion techniques. Lab scenarios stay
   **detection triggers**: fixed steps with harmless payloads (a renamed `/bin/true`, a listener inside the lab),

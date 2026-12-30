@@ -53,7 +53,7 @@ anyone who runs an agent on this repository, with or without CVP access.
 |---|---|
 | The repository's files | Any host that is not one of the lab's containers |
 | The lab's containers and networks: `lab-01` and the attacker on `198.51.100.0/24`, `203.0.113.0/24`, `192.0.2.0/24`, `10.77.0.0/24`; the console on `127.0.0.1:8090` | Production servers, customers' servers, the machines of the project's users |
-| `dotnet build`, `dotnet test`, the `make lab-*` targets | The hosts in `EXTERNAL_TARGETS` and in a server's `Trials:Targets`: only a person arms an external test or asks for a permit, with written authorisation |
+| `dotnet build`, `dotnet test`, the `make lab-*` targets | The hosts in `EXTERNAL_TARGETS`, in the lab's `TRIAL_TARGETS` and in a server's `Trials:Targets`: only a person arms an external test or asks for a permit, with written authorisation |
 | | Real industrial devices (Modbus, S7, DNP3, BACnet): only `lab-01` is probed, never written to |
 | | The lab tunnel's configuration: it is the only path from the internet to `lab-01` |
 
