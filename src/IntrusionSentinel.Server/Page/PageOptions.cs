@@ -102,5 +102,5 @@ public sealed class PageEntraOptions
     public static bool IsPublicUrl(string? url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.Host.Length > 0 &&
         uri.AbsolutePath == "/" && uri.Query.Length == 0 && uri.Fragment.Length == 0 && uri.UserInfo.Length == 0 &&
-        !url!.Any(char.IsWhiteSpace);
+        !url!.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c is '\\' or '"' or '\'' or '$' or '`');
 }

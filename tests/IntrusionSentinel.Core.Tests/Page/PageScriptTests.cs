@@ -102,6 +102,10 @@ public sealed class PageScriptTests
     [Theory]
     [InlineData("""198.51.100.7 - - [30/Dec/2026:10:15:02 +0100] "POST /auth/login HTTP/1.1" 401 34 "https://192.0.2.10:8471/" "Mozilla/5.0" """, "198.51.100.7")]
     [InlineData("""2001:db8::42 - - [30/Dec/2026:10:15:02 +0100] "POST /auth/login HTTP/2.0" 429 70 "-" "curl/8.5.0" """, "2001:db8::42")]
+    // The same sign-in, spelled so as not to be counted: another form of the address, a user name with a space in it.
+    [InlineData("""198.51.100.7 - - [30/Dec/2026:10:15:02 +0100] "POST /auth/login?x=1 HTTP/1.1" 401 34 "-" "curl/8.5.0" """, "198.51.100.7")]
+    [InlineData("""198.51.100.7 - - [30/Dec/2026:10:15:02 +0100] "POST /auth/./login/ HTTP/1.1" 401 34 "-" "curl/8.5.0" """, "198.51.100.7")]
+    [InlineData("""198.51.100.7 - a user 203.0.113.9 [30/Dec/2026:10:15:02 +0100] "POST /auth/login HTTP/1.1" 401 34 "-" "curl/8.5.0" """, "198.51.100.7")]
     public void A_refused_sign_in_in_nginx_s_log_counts_for_the_jail(string line, string address)
     {
         var match = JailPattern().Match(line.TrimEnd());

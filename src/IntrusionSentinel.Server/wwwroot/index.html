@@ -1736,7 +1736,7 @@ $("signin-form").addEventListener("submit", async (e) => {
   } catch { $("signin-error").textContent = t("signInDown"); }
 });
 $("signout").addEventListener("click", async () => {
-  const r = await fetch("auth/logout", { method: "POST" }).then(r => r.json()).catch(() => ({}));
+  const r = await fetch("auth/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then(r => r.json()).catch(() => ({}));
   // Only Microsoft's own sign-out, when the server names it: never another address.
   if (typeof r.next === "string" && r.next.startsWith("https://login.microsoftonline.com/")) location.href = r.next;
   else location.reload();

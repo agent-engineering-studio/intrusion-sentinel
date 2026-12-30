@@ -317,6 +317,8 @@ else
 }
 if (server.IsCollector) app.MapIngest();
 
+if (!server.IsAzure && page.PlainHttp)
+    app.Logger.LogWarning("Page: Page:PlainHttp is on: the session's cookie is not kept to HTTPS. This is for a lab opened on the same computer, never for a real server: remove the setting");
 if (!server.IsAzure)
     app.Logger.LogInformation("Page: people sign in with {SignIn}; a session lasts {Hours} hour(s)",
         page.IsEntra ? "Microsoft Entra ID" : "a user name and a password", page.Session.TotalHours);

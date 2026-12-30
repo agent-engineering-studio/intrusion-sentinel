@@ -10,6 +10,8 @@ namespace IntrusionSentinel.Server.Page;
 public sealed class PageAccountsFile(string path, ILogger<PageAccountsFile>? logger = null)
 {
     private const long MaxBytes = 256 * 1024;
+    private const long GraceMilliseconds = 5000;
+    private long? _failingSince;
     private readonly Lock _lock = new();
     private (DateTime Written, long Length) _seen = (DateTime.MinValue, -1);
     private IReadOnlyList<PageAccount> _accounts = [];
@@ -35,6 +37,10 @@ public sealed class PageAccountsFile(string path, ILogger<PageAccountsFile>? log
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                // While xrc-page writes the file there is a moment in which it cannot be read: for a few seconds what was
+                // read before still holds, so nobody is signed out by a change of another account. After that, nobody enters.
+                _failingSince ??= Environment.TickCount64;
+                if (Environment.TickCount64 - _failingSince < GraceMilliseconds) return _accounts;
                 logger?.LogWarning("Page: the accounts file {Path} cannot be read ({Reason}): nobody can sign in", path, ex.GetType().Name);
                 return Keep((DateTime.MinValue, -1), []);
             }
@@ -43,6 +49,7 @@ public sealed class PageAccountsFile(string path, ILogger<PageAccountsFile>? log
 
     private IReadOnlyList<PageAccount> Keep((DateTime, long) seen, IReadOnlyList<PageAccount> accounts)
     {
+        if (seen.Item2 >= 0) _failingSince = null;
         _seen = seen;
         return _accounts = accounts;
     }

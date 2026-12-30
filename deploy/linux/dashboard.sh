@@ -83,8 +83,10 @@ dashboard_jail() {
   [[ -f "$DASHBOARD_LOG" ]] || { install -d /var/log/nginx; install -m 0640 -o www-data -g adm /dev/null "$DASHBOARD_LOG" 2>/dev/null || : > "$DASHBOARD_LOG"; }
   cat > /etc/fail2ban/filter.d/sentinel-page.conf <<'FILTER'
 # Written by intrusion-sentinel: a sign-in to the monitoring page that was refused (wrong name or password, or too many).
+# On this site only the sign-in takes a POST, so any refused POST is one, however its address is spelled. The address at
+# the start of the line is the one nginx saw: nothing a client writes later in the line can put another one there.
 [Definition]
-failregex = ^<HOST> \S+ \S+ \[[^\]]+\] "POST /auth/login HTTP/[0-9.]+" (?:401|429)\s
+failregex = ^<HOST> \S+ .* \[[^\]]+\] "POST \S+ HTTP/[0-9.]+" (?:401|429)\s
 ignoreregex =
 FILTER
   cat > /etc/fail2ban/jail.d/sentinel-page.conf <<JAIL

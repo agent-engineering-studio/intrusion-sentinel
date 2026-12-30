@@ -82,7 +82,9 @@ public static partial class PageAccounts
     public static bool Verify(string password, string hash)
     {
         if (password.Length > MaxPassword) return false;
-        if (hash.StartsWith(Apr1.Prefix, StringComparison.Ordinal)) return Apr1.Verify(password, hash);
+        // The old form is quick to check: the slow check is done too and thrown away, so that the account an upgrade kept
+        // does not answer faster than a name that does not exist.
+        if (hash.StartsWith(Apr1.Prefix, StringComparison.Ordinal)) return Verify(password, Nobody) | Apr1.Verify(password, hash);
         var parts = hash.Split('$');
         if (parts.Length != 4 || parts[0] != Pbkdf2 || !int.TryParse(parts[1], out var rounds) || rounds is < 1 or > MaxRounds) return false;
         try

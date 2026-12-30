@@ -157,6 +157,13 @@ public static class PageSignIn
                 ctx.ProtocolMessage.RedirectUri = entra.RedirectUri;
                 return Task.CompletedTask;
             };
+            o.Events.OnMessageReceived = async ctx =>
+            {
+                // An answer is taken only through the page's own site. This runs before the server has looked at the key,
+                // so the key is looked at here; anything else is left to the routes, which have none for it.
+                var key = await ctx.HttpContext.AuthenticateAsync(ApiKeyAuthenticationHandler.SchemeName);
+                if (!key.Succeeded || key.Principal?.FindFirst(KeyClaims.AgentId)?.Value != options.KeyId) ctx.SkipHandler();
+            };
             o.Events.OnTokenValidated = ctx =>
             {
                 var token = ctx.Principal;
@@ -271,7 +278,8 @@ public static class PageSignIn
             var typed = body.Name?.Trim() ?? "";
             // What was typed is text from outside: logged only when it is a name the file could hold.
             var name = PageAccounts.IsName(typed) ? typed : "(not a name)";
-            var wait = throttle.Wait(name, address, now);
+            // Counted now, in the same step that checks the wait: guesses sent all at once are looked at one by one.
+            var wait = throttle.Begin(name, address, now);
             if (wait > TimeSpan.Zero)
             {
                 log.LogWarning("Page: sign-in refused for {Account} from {Address}: too many wrong passwords, wait {Seconds}s", name, address, (int)wait.TotalSeconds);
@@ -284,7 +292,6 @@ public static class PageSignIn
             var right = PageAccounts.Verify(body.Password ?? "", account?.Hash ?? PageAccounts.Nobody) && account is not null;
             if (!right)
             {
-                throttle.Failed(name, address, now);
                 log.LogWarning("Page: sign-in refused for {Account} from {Address}: wrong name or password", name, address);
                 return Results.Json(new { error = "wrong name or password" }, statusCode: StatusCodes.Status401Unauthorized);
             }
@@ -303,6 +310,8 @@ public static class PageSignIn
         {
             http.Response.Headers.CacheControl = "no-store";
             if (!people.FromPage(http)) return Results.NotFound();
+            // Only the page's own request (JSON, which a form on another site cannot send): nobody else signs a person out.
+            if (!http.Request.HasJsonContentType()) return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
             var person = await people.PersonAsync(http);
             await http.SignOutAsync(CookieScheme);
             if (person is not null) Log(http).LogInformation("Page: {Account} signed out", person.Name);

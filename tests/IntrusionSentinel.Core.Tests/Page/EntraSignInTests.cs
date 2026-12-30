@@ -289,12 +289,25 @@ public sealed class EntraSignInTests : IDisposable
     {
         using var browser = await SignedIn(Anna, "anna@example.org");
 
-        using var signOut = await browser.PostAsync("/auth/logout", null);
+        using var signOut = await browser.PostAsync("/auth/logout", new StringContent("{}", Encoding.UTF8, "application/json"));
         var body = await signOut.Content.ReadAsStringAsync();
 
         Assert.Contains($"https://login.microsoftonline.com/{Tenant}/oauth2/v2.0/logout?post_logout_redirect_uri={Uri.EscapeDataString(PublicUrl + "/")}", body);
         using var after = await browser.GetAsync("/api/summary");
         Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_answer_is_taken_only_through_the_page_s_own_site()
+    {
+        using var browser = Browser();
+        var (state, nonce, _) = await Start(browser);
+        // The same good answer, sent straight to the server without the page's key.
+        using var direct = _app.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+        using var answer = await Answer(direct, Token(nonce), state);
+        Assert.Equal(HttpStatusCode.NotFound, answer.StatusCode);
+        Assert.False(answer.Headers.Contains("Set-Cookie"));
+        Assert.Empty(_roles.Asked);
     }
 
     [Fact]

@@ -31,5 +31,5 @@ Tests come with every task that says "Tests, then". `[P]` marks a task that touc
 ## Phase 5: Polish
 
 - [x] T013 [P] `docs/reference.md`, `docs/install.md`, `docs/azure.md`, `README.md`, `CHANGELOG.md` (FR-020, FR-021)
-- [ ] T014 `dotnet test IntrusionSentinel.slnx` with no warning; the diff to `safety-reviewer`, and what it finds corrected
+- [x] T014 `dotnet test IntrusionSentinel.slnx` with no warning; the diff to `safety-reviewer`, and what it finds corrected
 - [ ] T015 A person turns the Entra sign-in on on a real machine and signs in as viewer and as administrator

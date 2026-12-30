@@ -202,7 +202,7 @@ public sealed class PageGateTests : IDisposable
     {
         using var browser = await SignedIn("anna", AdminPassword);
         using (var before = await browser.GetAsync("/api/guardians")) Assert.Equal(HttpStatusCode.OK, before.StatusCode);
-        using (var signOut = await browser.PostAsync("/auth/logout", null)) Assert.Equal(HttpStatusCode.OK, signOut.StatusCode);
+        using (var signOut = await browser.PostAsync("/auth/logout", new StringContent("{}", Encoding.UTF8, "application/json"))) Assert.Equal(HttpStatusCode.OK, signOut.StatusCode);
         using (var after = await browser.GetAsync("/api/guardians")) Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
 
         using var second = await SignedIn("anna", AdminPassword);
@@ -210,6 +210,31 @@ public sealed class PageGateTests : IDisposable
         using (var still = await second.GetAsync("/api/guardians")) Assert.Equal(HttpStatusCode.OK, still.StatusCode);
         _clock.Advance(TimeSpan.FromHours(0.2));
         using (var late = await second.GetAsync("/api/guardians")) Assert.Equal(HttpStatusCode.Unauthorized, late.StatusCode);
+    }
+
+    [Fact]
+    public async Task Another_site_cannot_sign_a_person_out()
+    {
+        using var browser = await SignedIn("anna", AdminPassword);
+        // What a form on another site can send: no JSON.
+        using var forged = await browser.PostAsync("/auth/logout", new FormUrlEncodedContent([]));
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, forged.StatusCode);
+        Assert.False(forged.Headers.Contains("Set-Cookie"));
+        using var still = await browser.GetAsync("/api/guardians");
+        Assert.Equal(HttpStatusCode.OK, still.StatusCode);
+    }
+
+    [Fact]
+    public async Task Guesses_sent_all_at_once_are_not_all_looked_at()
+    {
+        using var browser = Browser("203.0.113.80");
+        var answers = await Task.WhenAll(Enumerable.Range(0, 40).Select(_ => SignIn(browser, "anna", "non-e-questa")));
+        Assert.Equal(5, answers.Count(a => a.StatusCode == HttpStatusCode.Unauthorized));
+        Assert.Equal(35, answers.Count(a => a.StatusCode == HttpStatusCode.TooManyRequests));
+        foreach (var a in answers) a.Dispose();
+        // The person who knows the password still enters from another address.
+        using var anna = await SignIn(Browser("192.0.2.33"), "anna", AdminPassword);
+        Assert.Equal(HttpStatusCode.OK, anna.StatusCode);
     }
 
     [Fact]
@@ -262,7 +287,7 @@ public sealed class PageGateTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, wrongPassword.StatusCode);
         Assert.Equal(await wrongPassword.Content.ReadAsStringAsync(), await wrongName.Content.ReadAsStringAsync());
 
-        for (var i = 0; i < 3; i++) (await SignIn(browser, "anna", "non-e-questa")).Dispose();
+        for (var i = 0; i < 4; i++) (await SignIn(browser, "anna", "non-e-questa")).Dispose();
         using var slowed = await SignIn(browser, "anna", AdminPassword);
         Assert.Equal(HttpStatusCode.TooManyRequests, slowed.StatusCode);
         Assert.Equal("30", slowed.Headers.GetValues("Retry-After").Single());
