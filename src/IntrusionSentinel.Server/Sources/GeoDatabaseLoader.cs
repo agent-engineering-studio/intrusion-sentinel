@@ -57,6 +57,10 @@ public static class GeoDatabaseLoader
         return sibling;
     }
 
+    /// <summary>Only the owners of the networks, from the file a person put on the machine: for the Azure-only mode, where the
+    /// places come from the workspace. Reading the file sends nothing anywhere.</summary>
+    public static AsnRangeTable? Owners(GeoOptions options, ILogger logger) => LoadOwners(AsnPath(options, logger), logger);
+
     private static AsnRangeTable? LoadOwners(string? path, ILogger logger)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;

@@ -456,6 +456,100 @@ reads each watch.
 
 Not shown: what the application calls (a host that is not approved): it is not where an attempt came from.
 
+## Azure-only mode: nothing leaves Microsoft's services
+
+**When to use it.** When the toolkit runs on a virtual machine in Azure and your organisation, or its customer, must
+be able to say that nothing the toolkit sends goes to a service outside Microsoft's. Without the mode the toolkit asks
+a few public services: who owns an address, its reputation, where the server is, and Telegram for the alerts. With it,
+none of them is called, even when a key of theirs is set. It is off unless a person turns it on, and one command
+turns it off again.
+
+**The steps**, on the machine:
+
+1. **Put the alerts on Teams**: `sudo xrc-alerts teams`, as in [step 7](#7-start-it-with-the-alerts-on-your-phone).
+   Telegram is not used in the mode: without Teams nobody is warned.
+2. **Turn the mode on**: `sudo xrc-perimeter on`. It takes the workspace and the identity from the watch of Azure on
+   the machine, writes `/etc/intrusion-sentinel/perimeter.env`, restarts every service of the toolkit and prints what
+   is now refused. To name another workspace or identity: `--workspace <workspace id>`, `--identity <client id>`.
+3. **Give the machine's identity the permission to read Microsoft's threat intelligence** (below). Without it the mode
+   still holds; the dossier of an address then says that the owner and the reputation are not available.
+4. **Check**: `sudo xrc-check` says that the mode is on, and says so if the alerts are off or no workspace is named.
+   `sudo xrc-perimeter status` repeats what is refused.
+
+To go back: `sudo xrc-perimeter off`.
+
+**What changes.**
+
+| | Without the mode | With the mode |
+|---|---|---|
+| Alerts | Telegram, Teams, or both | Teams only |
+| Where an address is | A file of places kept on the machine (DB-IP) | Your own Log Analytics workspace (`geo_info_from_ip_address`) |
+| Where the server is on the map | A service that sees its public address | The city of the machine's Azure region |
+| Who owns an address, where abuse goes | The public registry (RDAP) | Microsoft's threat intelligence |
+| The reputation of an address | CrowdSec CTI, AbuseIPDB, GreyNoise, with their keys | Microsoft's threat intelligence |
+| A report to AbuseIPDB | When a person approves it | Refused |
+
+The whole table of what leaves the machine, destination by destination, is in
+[the reference](reference.md#7-the-azure-only-mode-optional).
+
+**What you lose with the mode on.**
+
+- **Telegram.** The alerts go to Teams or nowhere.
+- **The abuse contacts of the registry, when Microsoft has no record.** The public registry almost always names an
+  abuse desk for an address. Microsoft's record may name none, or there may be no record: the draft of the abuse report
+  then has no recipient, and a person finds it by hand.
+- **The three reputation services.** One source, Microsoft's, in their place. It says `malicious`, `suspicious`,
+  `neutral` or `unknown`; "neutral" is shown as unknown, never as "known to be good".
+- **The download of the file of places.** `sudo xrc-geo update` is refused. The places come from the workspace, which
+  Microsoft says uses the same kind of free data: not more precise, only asked elsewhere. An address seen for the first
+  time has no place for up to 30 seconds. The owner of a network is shown only if a person copies DB-IP's *ASN* file
+  to `/opt/intrusion-sentinel/geo/` by hand.
+- **The server's exact place.** The marker is at the city of the Azure region, from a table in the toolkit. A region
+  that is not in the table has no marker.
+
+- **The name of an address (reverse DNS).** It is not looked up in the mode: the question would reach name servers
+  that the owner of the address runs. To have it back, knowing that, set `Investigation__ReverseDnsInAzureOnly=true`
+  in `/etc/intrusion-sentinel/site.env`.
+
+**What the mode promises, in exact words.** The toolkit's server calls no service outside Microsoft's. It does not
+promise that no packet leaves the machine: the guardians installed beside the server (the egress filter's lists,
+CrowdSec, Suricata's rules) have their own updates, which the mode does not touch. The
+[reference](reference.md#7-the-azure-only-mode-optional) has the whole table.
+
+**The permission for Microsoft's threat intelligence.** It is an application permission of Microsoft Graph,
+`ThreatIntelligence.Read.All`. The server never gives it to itself: an administrator of Entra ID gives it to the
+machine's identity, once. Microsoft says that these APIs need a Microsoft Defender XDR or Microsoft Sentinel licence,
+and that they are not available in the US Government and China clouds.
+
+A managed identity has no page in the portal where a permission can be ticked: it is given with an app role
+assignment. From a computer where you are signed in with `az` as that administrator:
+
+```bash
+# 1. The identity's principal id (its object id, not its client id)
+az identity show --resource-group CHANGE-group --name CHANGE-identity --query principalId --output tsv
+
+# 2. Microsoft Graph in your directory: its object id, and the id of the permission
+az ad sp show --id 00000003-0000-0000-c000-000000000000 --query id --output tsv
+az ad sp show --id 00000003-0000-0000-c000-000000000000 \
+  --query "appRoles[?value=='ThreatIntelligence.Read.All'].id" --output tsv
+
+# 3. Give it
+az rest --method POST \
+  --uri "https://graph.microsoft.com/v1.0/servicePrincipals/CHANGE-identity-principal-id/appRoleAssignments" \
+  --body '{"principalId":"CHANGE-identity-principal-id","resourceId":"CHANGE-graph-object-id","appRoleId":"CHANGE-permission-id"}'
+```
+
+With the machine's own (system-assigned) identity, its principal id is in the machine's **Identity** page in the
+portal. The permission takes some minutes to count. Until then the dossier says
+`reputation: Microsoft Graph refused (give the machine's identity the permission ThreatIntelligence.Read.All…)`; it
+asks again at the next dossier, with no restart.
+
+> **Not tried on a real directory.** These commands, and the reading of Microsoft Graph's answers, were written from
+> Microsoft's documentation and its examples. The documentation lists the reputation and the registration among the
+> methods of an IP address, but no real answer for an address was ever seen: if Microsoft answers "not found", the
+> dossier says that Microsoft has no record. The places from the workspace were not tried against a real workspace
+> either. Tell us what you see.
+
 ## When an alert arrives
 
 Do not open or test the host in the message: it may be the attacker's. What to do, in order:

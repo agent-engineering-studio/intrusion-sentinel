@@ -396,6 +396,37 @@ its own). Outside the logs, the investigation asks RDAP (`INVESTIGATION_RDAP=off
 (`INVESTIGATION_REVERSE_DNS=off`); the answers are cached 12 hours. On the lab's documentation addresses nothing goes
 out: an invented registry (`abuse@example.net`) shows the whole dossier.
 
+**In the [Azure-only mode](#7-the-azure-only-mode-optional)** RDAP and the three reputation services are not asked,
+whatever keys are set. The registration and the reputation come from Microsoft's threat intelligence (Microsoft Graph,
+`security/threatIntelligence/hosts/{address}/reputation` and `…/whois`), read with the machine's identity, which needs
+the application permission `ThreatIntelligence.Read.All` (a person gives it: see
+[the guide for Azure](azure.md#azure-only-mode-nothing-leaves-microsofts-services)). In the dossier:
+
+- the reputation's provider is `microsoft-ti`, with Microsoft's class, its score from 0 to 100 and the names of the
+  rules that matched. `malicious` and `suspicious` are kept as they are; `neutral` ("seen, nothing against it") is shown
+  as `unknown`, never as `benign`. The link goes to Microsoft's own portal and is made by the toolkit: an address the
+  service sends is never offered as a link;
+- the registration names the owner, the country and the abuse address of the record, with the source
+  `Microsoft Threat Intelligence (whois)`. Every text of it was written by someone else: it is cleaned, and marked
+  untrusted like every outside answer;
+- when a part is missing, a note says which and why, and nothing else is asked in its place:
+  `reputation: Microsoft Graph refused (give the machine's identity the permission ThreatIntelligence.Read.All; it needs
+  a Microsoft Defender XDR or Microsoft Sentinel licence)`, `registry: Microsoft has no record of this address`,
+  `registry and reputation: no token for the machine's identity`, `registry and reputation: off (azure-only mode, and
+  Microsoft's intelligence is not set up on this server)`. Every dossier of the mode also says
+  `outside: only Microsoft's services were asked (azure-only mode: RDAP and the reputation services are off, their keys
+  ignored)`;
+- a whole answer, and "Microsoft has no record", are cached like the others; a refusal is kept five minutes (the
+  permission may be given meanwhile, but every dossier must not ask again); no answer at all is not kept.
+
+Microsoft says that these APIs are not available in the US Government and China clouds: there the dossier has the
+notes.
+
+**The name of the address (reverse DNS) is not looked up in the mode.** The question would go to the machine's
+resolver, which then asks name servers that the owner of the address runs: that owner could learn that the address is
+being looked at. The dossier has the note `reverse DNS: off (azure-only mode…)`. A person who accepts that turns it back
+on with `Investigation__ReverseDnsInAzureOnly=true` in `site.env`.
+
 **5. Blocking, decided by a person** (or by an agent, within the limits the customer set: see
 [letting an agent act](#letting-an-agent-act-after-an-investigation)). The block steps give a command a person runs over SSH:
 
@@ -458,7 +489,10 @@ or *what*:
   taken over cannot pass a network ban or a report off as something an agent may do alone), applies it, and writes the outcome to
   `/var/lib/sentinel-actions/decisions.jsonl`. A request not run within an hour expires;
 - each action an agent took alone is said on Telegram (if [alerts](#6-alerts-on-the-phone-telegram-optional) are on)
-  with the command that undoes it.
+  with the command that undoes it;
+- in the [Azure-only mode](#7-the-azure-only-mode-optional) `report-abuseipdb` is refused before anything is asked or
+  kept, with the reason `azure-only mode: no report leaves to an outside service`, and a report approved before the
+  mode was turned on is not filed. `report-abuse`, the mail an agent sends with its own mail, is not changed.
 
 ### Who lifts a ban
 
@@ -1270,7 +1304,9 @@ install and never asks twice:
 
 **The server's place on the map is automatic:** the toolkit geolocates the server's own **public IP** (one call to
 `ipwho.is`, or `ipapi.co` if that fails; no local geo database needed for the marker, no company name). It is approximate — the city of the public
-IP / ISP, which for a cloud server is the data center, not the office.
+IP / ISP, which for a cloud server is the data center, not the office. In the
+[Azure-only mode](#7-the-azure-only-mode-optional) neither service is called: the marker is the city of the machine's
+Azure region.
 
 **The public address for the AI agent** (optional) is given as a variable:
 
@@ -1664,6 +1700,97 @@ in `lab/.env` (`make lab-up`).
 The token stays in `/etc/intrusion-sentinel/alerts.env` (root and the service only); the service reaches
 `https://api.telegram.org` only, and never writes the token in its log. A Telegram outage is logged once and the
 message is tried again at the next minute; the service carries on.
+
+### 7. The Azure-only mode (optional)
+
+For an organisation that runs the toolkit on a virtual machine in Azure and must be able to say that **nothing it
+sends leaves Microsoft's services**. One setting, off unless a person turns it on:
+
+```bash
+sudo xrc-perimeter on        # turns the mode on for every service of the toolkit on this machine, and restarts them
+sudo xrc-perimeter on --workspace <workspace id> --identity <client id>    # to choose the workspace and the identity
+sudo xrc-perimeter status    # whether it is on, and what it refuses
+sudo xrc-perimeter off       # everything works as before it
+```
+
+`on` writes `/etc/intrusion-sentinel/perimeter.env` (root and the service's group only), which the three units read:
+the watch of the machine, the watch of Azure and each named watch of Azure. Without `--workspace` and `--identity` it
+takes them from the watch of Azure on the machine, if there is one. Only ids are written, checked first. If a service
+does not start with the mode on, the file is put back as it was. Without a workspace the mode still holds: the map
+then shows the addresses with no place.
+
+With the mode on:
+
+- **The outside services are not called, even when a key of theirs is set.** Telegram, the public registry (RDAP), the
+  three reputation services, the services that locate the server, the download of the file of places and the report
+  to the abuse database. The start-up log says it, with the names of the settings that are set and ignored, never their
+  values: `azure-only: on. Refused: telegram, rdap, crowdsec-cti, abuseipdb, greynoise, site-location, geo-download,
+  abuse-report. Set and ignored: the Telegram bot's token, the AbuseIPDB key`.
+- **Two guards.** Each part that would call an outside service checks the mode and says why it did not call. And every
+  outgoing HTTP client of the server is built on a handler that refuses any host that is not one of Microsoft's, before
+  anything is sent, and follows no redirect. The second holds if the first is ever forgotten.
+- **The alerts go to Microsoft Teams only.** Without Teams the alerts are off, and `xrc-perimeter on` and `xrc-check`
+  say that nobody will be warned.
+- **The places of the addresses come from your own Log Analytics workspace**, with Azure Monitor's function
+  `geo_info_from_ip_address`. The server asks in the background, at most once every 30 seconds, up to 200 addresses in
+  one query, and never a private, reserved or documentation address. An address seen for the first time has no place
+  until the next round; an answer is kept 24 hours, and so is "Azure has no place for it". The attribution in every
+  answer names the source, and says why when the workspace does not answer: no other source is asked. The country's
+  two-letter code is found from its English name; a name that is not known keeps the name and no code.
+- **The owner of a network** still comes from DB-IP's *IP to ASN Lite* file, if a person put it on the machine: reading
+  a file sends nothing. The attribution then also says `Network owners: IP Geolocation by DB-IP`, so that nobody takes
+  it for Microsoft's data. `sudo xrc-geo update` is refused in the mode: copy the file by hand.
+- **The server's own marker on the map** is the city of the Azure region that the machine's own metadata names, from a
+  fixed table in the toolkit. It is the region's city, not the building. A region that is not in the table gives no
+  marker.
+- **The dossier's registration and reputation** come from Microsoft's threat intelligence (Microsoft Graph), with the
+  machine's identity: see [investigating an address](#who-is-behind-an-attack-investigating-an-address).
+- **The action `report-abuseipdb` is refused**: see [letting an agent act](#letting-an-agent-act-after-an-investigation).
+
+`/healthz`, asked **with a key**, says `azureOnly` (true or false) and `alertChannels` (the names of the channels that
+are on, never a secret); without a key both are `null`, so that a stranger cannot read that nobody is warned.
+`azure check` prints one line first: `azure-only: on. Refused: …. Alerts: teams`, or `azure-only: off. Alerts:
+telegram, teams`. `sudo xrc-check` and `sudo xrc-perimeter status` say whether the mode is on **in each running
+service**, read from the process itself and not only from the settings file: a service that runs without it (an older
+unit file, a service not restarted) is counted as off. `xrc-check` also notes a missing workspace, and counts the alerts
+as off when Teams is not set: in the mode a Telegram token warns nobody. `sudo xrc-alerts test` sends nothing to
+Telegram in the mode, and `sudo xrc-alerts telegram` is refused.
+
+**What leaves the machine**, with the mode off and with it on:
+
+| To | Why | Mode off | Mode on |
+|---|---|---|---|
+| Telegram (`api.telegram.org`) | The alerts | When a bot is set | Never: the token is ignored |
+| A Microsoft Teams workflow (your own address) | The alerts | When Teams is set | When Teams is set |
+| The public registry (RDAP: `rdap.org`, and the registry it sends to) | The owner and the abuse desk of an investigated address | For each dossier, unless `INVESTIGATION_RDAP=off` | Never |
+| CrowdSec CTI, AbuseIPDB, GreyNoise | The reputation of an investigated address | Only with their key | Never: the keys are ignored |
+| AbuseIPDB (a report) | The action `report-abuseipdb`, after a person approved it | When approved, with the key | Refused: `azure-only mode: no report leaves to an outside service` |
+| `ipwho.is`, `ipapi.co` | The server's own place on the map | At start and every half hour, unless `Site:LocationFile` is used | Never: the place is the Azure region of the machine's own metadata |
+| DB-IP (`download.db-ip.com`) | The files of places and of network owners, when a person runs `sudo xrc-geo update` | When a person runs it | Refused |
+| The machine's DNS resolver | The name (PTR) of an investigated address, and then the address of that name | For each dossier, unless `INVESTIGATION_REVERSE_DNS=off` | Never, unless a person sets `Investigation__ReverseDnsInAzureOnly=true`. The resolver (Azure's, or the one your network names) asks name servers that the owner of the address runs |
+| Your Log Analytics workspace (`api.loganalytics.azure.com`) | The logs, in the `azure` mode | The queries of the watch | The same, and the places of the addresses (public addresses only, 200 at most in a query) |
+| Microsoft Graph (`graph.microsoft.com`) | The reputation and the registration of an investigated address | Never | For each dossier |
+| Microsoft's sign-in (`login.microsoftonline.com`) | The tokens of the machine's identity; the page's Entra sign-in | When the `azure` mode or the Entra sign-in is used | The same |
+| Azure Resource Manager (`management.azure.com`) | Who is an administrator of the page, with the Entra sign-in | When the Entra sign-in is on | The same |
+| The machine's metadata service (`169.254.169.254`) | The identity's token, the machine's region | Local to the machine: nothing leaves it | The same |
+| Application Insights | The service's own telemetry | Only with a connection string | The same: it is Microsoft's, and the mode does not change it |
+
+**The table is about the toolkit's server**, and the mode is about it: "the server calls no service outside
+Microsoft's". It is not "no packet leaves the machine". What the mode does not change:
+
+- **The guardians a person installed beside the server.** The egress filter (`--with egressfilter`) downloads its
+  lists of bad sites and networks from their publishers every day, and its DNS forwards the VPN users' questions to a
+  public resolver. CrowdSec (`--with crowdsec`) talks to CrowdSec's own service as its configuration says. Suricata
+  updates its rules. Each is in [the open-source stack](#the-open-source-stack-what-is-installed-from-where-with-which-rules), and each can be left out at install.
+- **Names.** A name the server calls (Microsoft's) is resolved by the machine's resolver.
+- **An agent and a collector.** The link from an agent to its collector and the collector's storage are the
+  customer's own, in other modes of the server. At start such a server says that the mode does not cover it.
+
+What a customer loses with the mode on is in
+[the guide for Azure](azure.md#azure-only-mode-nothing-leaves-microsofts-services).
+
+The answers of Microsoft Graph and of the workspace's function were written from Microsoft's documentation and its
+examples: no real answer was available, and the mode was never turned on on a real machine.
 
 ---
 
@@ -2133,6 +2260,9 @@ records the key's id as its source (`mcp:propose`, `api:propose`).
 | `Investigation:Rdap` / `ReverseDns` | true / true | the registry (RDAP, `Investigation:RdapUrl`, default rdap.org) and the PTR lookup of an investigated address (`INVESTIGATION_RDAP`, `INVESTIGATION_REVERSE_DNS`) |
 | `Investigation:CrowdsecCtiKey` / `AbuseIpDbKey` / `GreyNoiseKey` | — | the reputation services, off without a key (`INVESTIGATION_*_KEY` at install, in site.env) |
 | `Investigation:TimeoutSeconds` / `CacheHours` | 6 / 12 | per outside call; how long an answer is reused |
+| `Perimeter:AzureOnly` | `false` | The [Azure-only mode](#7-the-azure-only-mode-optional): `true` and nothing is sent to a service outside Microsoft's, whatever keys are set. Written by `sudo xrc-perimeter on` in `perimeter.env`, which every unit of the toolkit reads |
+| `Perimeter:WorkspaceId` | the one of the watch of Azure, if there is one | The Log Analytics workspace the places of the addresses are asked to, in the mode. Without it the addresses have no place. Not a workspace id: the service does not start |
+| `Perimeter:ManagedIdentityClientId` | the one of the watch of Azure, if there is one | The identity that asks the places and Microsoft Graph, when the machine has more than one; empty for the system-assigned one |
 | `Policy:AllowedCountries` | `["IT"]` | countries a login is expected from |
 | `Policy:FailuresBeforeLogin` | 3 | failures before a login that make it suspicious |
 | `Policy:CampaignMinIps` / `CampaignMaxPerIp` | 8 / 4 | distributed campaign thresholds |
@@ -2144,7 +2274,9 @@ records the key's id as its source (`mcp:propose`, `api:propose`).
 
 Geolocation in the `logs` mode uses **DB-IP Lite** (https://db-ip.com/db/lite.php, CC BY 4.0: commercial use allowed,
 attribution returned in every answer). The files are not in the repository: `sudo xrc-geo update` downloads the
-month's *City* and *ASN* editions on the host (run it monthly). The DB-IP CSV
+month's *City* and *ASN* editions on the host (run it monthly). In the
+[Azure-only mode](#7-the-azure-only-mode-optional) the city file is not read and nothing is downloaded: the places
+come from the Log Analytics workspace, and only the *ASN* file is still read, if it is there. The DB-IP CSV
 column order (`ip_start,ip_end,continent,country,stateprov,city,latitude,longitude`) is the one documented by DB-IP
 and has not yet been checked against a downloaded file.
 
@@ -2190,7 +2322,9 @@ minutes, with up to ten names, and names the same thing at most once a day. `hea
 has no recent reading, or in the last day was too big to read completely; `rulesOff` lists the rules that are not running. `GET /api/cloud?hours=24` gives the same answer as the tool, with a `query` key.
 
 `IntrusionSentinel.Server azure check [--env-file <file>]` reads every source once and sends nothing: exit 0 if all answered and
-`app-insights` and `sql-audit` have data, 1 if not, 2 for a wrong command.
+`app-insights` and `sql-audit` have data, 1 if not, 2 for a wrong command. Its first line says whether the
+[Azure-only mode](#7-the-azure-only-mode-optional) is on and where the alerts go, from the two settings files as they
+are written (names only): `azure-only: off. Alerts: teams`.
 
 **The settings, without a file written by hand.** These are what [the setup](azure.md#the-setup-sign-in-start-it-answer)
 runs on the machine; a person can run them too, as root. Each takes `--instance <name>` for a named watch.
@@ -2407,6 +2541,8 @@ is where.
 | `/etc/intrusion-sentinel/alerts.env` | Written by `sudo xrc-alerts telegram`, or from `TELEGRAM_*` and `ALERTS_*` (environment or `--env-file`): `Alerts__Telegram__BotToken` (**secret**), `Alerts__Telegram__ChatId`, and `Alerts__Language`, `Alerts__PageUrl` when set. Kept by `install.sh` | root and the service (0640) |
 | `/var/lib/intrusion-sentinel/alerts-state.json` | What the alerts already said (addresses and when, incidents, the hourly count), so a restart does not repeat it. **No token** | root and the service |
 | `/usr/local/sbin/xrc-alerts` | Always: the command that sets up, tests and switches off the alerts | everyone |
+| `/etc/intrusion-sentinel/perimeter.env` | Written by `sudo xrc-perimeter on`: `Perimeter__AzureOnly=true` and, when known, the workspace and the identity. Absent: the [Azure-only mode](#7-the-azure-only-mode-optional) is off. No secret | root, the service (0640) |
+| `/usr/local/sbin/xrc-perimeter` | Always: the command that turns the Azure-only mode on and off | everyone |
 | `/etc/sentinel-crowdsec/` | With `--with crowdsec`: `bouncer-mode` (`off` or `on`: written `off` only when missing, `on` only by the approved fix), `community`, and `bouncer-enabled`, the consent the bouncer's unit waits for (written only by `xrc-crowdsec apply` for `on`) | everyone reads, root writes |
 | `/etc/systemd/system/crowdsec-firewall-bouncer.service.d/sentinel.conf` | With `--with crowdsec` (the toolkit's bouncer only): `ConditionPathExists=/etc/sentinel-crowdsec/bouncer-enabled` | everyone |
 | `/var/lib/sentinel-crowdsec/state.json` | What `xrc-crowdsec apply` found: mode, bouncer active, rules in the firewall, addresses blocked | everyone reads, root writes |
@@ -2471,6 +2607,7 @@ Twenty-one tools, the same on MCP (`/mcp`) and REST (`/api`), all read-only but 
 | **CrowdSec** | Recognises attack patterns fail2ban misses (very slow brute force, scans); detection only | `--with crowdsec` | MIT |
 | **CrowdSec firewall bouncer** + **xrc-crowdsec** | Drops the addresses CrowdSec bans for an attack; installed off, switched on only by an approved fix | `--with crowdsec` | MIT; xrc-crowdsec: Apache-2.0 |
 | **xrc-alerts** | Sets up the Telegram alerts (token asked hidden, chat found by itself, or `from-env` with the `.env` settings), sends a test, switches them off | always | Apache-2.0 |
+| **xrc-perimeter** | Turns the [Azure-only mode](#7-the-azure-only-mode-optional) on and off for every service of the toolkit on the machine, and says what it refuses | always | Apache-2.0 |
 | **Suricata** + ET Open rules | Checks all network traffic against known attacks; sees the server calling a malware controller | `--with suricata` | GPL-2; rules: ET Open (free) |
 | **Falco** | Watches what programs do inside the server (eBPF), after a break-in | `--with falco` | Apache-2.0 |
 | **ModSecurity** + **OWASP CRS** | Web firewall inside nginx: reads whole requests, bodies included; detection only | `--with modsecurity` | Apache-2.0 |

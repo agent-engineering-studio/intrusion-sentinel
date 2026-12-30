@@ -374,6 +374,9 @@ fi
 # CrowdSec is installed, by the program just installed (xrc-crowdsec whitelist), with the service's own checks.
 crowdsec_whitelist || true
 
+# The Azure-only mode: the command is always there; the mode is off until a person turns it on.
+install -m 0755 "$HERE/xrc-perimeter" /usr/local/sbin/xrc-perimeter
+if [[ -f "$ETC_DIR/perimeter.env" ]]; then chgrp "$USER_NAME" "$ETC_DIR/perimeter.env" && chmod 0640 "$ETC_DIR/perimeter.env"; echo "azure-only mode: $ETC_DIR/perimeter.env kept"; fi
 # Who signs in to the monitoring page, and how: the command is there before the page's accounts are made.
 install -m 0755 "$HERE/xrc-page" /usr/local/sbin/xrc-page
 [[ $DASHBOARD -eq 1 ]] && dashboard_setup

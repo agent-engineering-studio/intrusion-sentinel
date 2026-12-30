@@ -12,7 +12,7 @@ namespace IntrusionSentinel.Server.Actions;
 /// already use (the executor has no network and no key); the outcome is recorded as an event. Nothing else is sent.
 /// </summary>
 public sealed class ActionWatcher(ActionService actions, IntrusionQueries queries, InvestigationOptions investigation, AlertOptions alerts,
-    IAlertSender sender, HttpClient http, TimeProvider clock, ILogger<ActionWatcher> log) : BackgroundService
+    IAlertSender sender, HttpClient http, TimeProvider clock, ILogger<ActionWatcher> log, bool azureOnly = false) : BackgroundService
 {
     public const string AbuseIpDbUrl = "https://api.abuseipdb.com/api/v2/report";
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(15);
@@ -73,6 +73,12 @@ public sealed class ActionWatcher(ActionService actions, IntrusionQueries querie
 
     private async Task FileAbuseIpDbAsync(ActionView v, DateTimeOffset now, CancellationToken ct)
     {
+        // A report approved before the mode was turned on: it is not filed.
+        if (azureOnly)
+        {
+            actions.Record(new ActionEvent(v.Id, ActionStatuses.Failed, "toolkit", now, ActionService.AzureOnlyRefusal));
+            return;
+        }
         if (string.IsNullOrWhiteSpace(investigation.AbuseIpDbKey))
         {
             actions.Record(new ActionEvent(v.Id, ActionStatuses.Failed, "toolkit", now, "no AbuseIPDB key on this server"));

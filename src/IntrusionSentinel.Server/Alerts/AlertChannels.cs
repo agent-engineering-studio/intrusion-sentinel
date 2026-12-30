@@ -76,8 +76,11 @@ public sealed class AlertChannels(IReadOnlyList<(string Name, IAlertSender Sende
     /// The channels that are on in <paramref name="options"/>, each with its own HTTP client. <paramref name="handler"/>
     /// is for the tests only: the real clients follow no redirect, which a handler given here would have to do itself.
     /// </summary>
-    public static AlertChannels From(AlertOptions options, Func<HttpMessageHandler?>? handler = null, Action<string, string>? onRefused = null)
+    public static AlertChannels From(AlertOptions options, Func<HttpMessageHandler?>? handler = null, Action<string, string>? onRefused = null,
+        Perimeter.PerimeterOptions? perimeter = null)
     {
+        // The real clients are built on the perimeter's handler: in the Azure-only mode a host that is not Microsoft's is refused.
+        if (handler is null && perimeter is not null) handler = () => Perimeter.PerimeterHandler.Over(perimeter);
         var list = new List<(string, IAlertSender)>();
         if (options.TelegramOn)
         {

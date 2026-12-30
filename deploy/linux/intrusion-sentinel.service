@@ -27,6 +27,9 @@ EnvironmentFile=-/etc/intrusion-sentinel/site.env
 # Alerts__Language, Alerts__PageUrl): written by xrc-alerts, root and the service's group only (0640); optional, no
 # file = no alerts.
 EnvironmentFile=-/etc/intrusion-sentinel/alerts.env
+# The Azure-only mode (Perimeter__AzureOnly and the workspace the places are asked to): written by xrc-perimeter, read by
+# every unit of the toolkit; no file = the mode is off.
+EnvironmentFile=-/etc/intrusion-sentinel/perimeter.env
 Restart=on-failure
 RestartSec=5
 

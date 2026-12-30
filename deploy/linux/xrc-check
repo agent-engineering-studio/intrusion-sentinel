@@ -58,11 +58,16 @@ fi
 
 # ---- the alerts ----
 channels=""
+# The Azure-only mode does not use Telegram: there a token that is set warns nobody.
+AZURE_ONLY=0
+grep -Eq '^Perimeter__AzureOnly="?[Tt][Rr][Uu][Ee]"?[[:space:]]*$' "$ETC_DIR/perimeter.env" 2>/dev/null && AZURE_ONLY=1
 if [[ -f "$ETC_DIR/alerts.env" ]]; then
-  grep -q '^Alerts__Telegram__BotToken=.' "$ETC_DIR/alerts.env" && channels="Telegram"
+  [[ $AZURE_ONLY -eq 0 ]] && grep -q '^Alerts__Telegram__BotToken=.' "$ETC_DIR/alerts.env" && channels="Telegram"
   grep -q '^Alerts__Teams__WorkflowUrl=.' "$ETC_DIR/alerts.env" && channels="${channels:+$channels, }Teams"
 fi
-if [[ -z "$channels" ]]; then
+if [[ -z "$channels" && $AZURE_ONLY -eq 1 ]]; then
+  off "the alerts" "the Azure-only mode does not use Telegram, and Teams is not set: NOBODY WILL BE WARNED" "sudo xrc-alerts teams"
+elif [[ -z "$channels" ]]; then
   off "the alerts" "no channel is set: nobody will be warned" "sudo xrc-alerts teams, or sudo xrc-alerts telegram"
 else
   ok "the alerts: $channels"
@@ -158,6 +163,19 @@ if [[ -d /etc/nginx/sentinel-dashboard ]]; then
       ok "the page's sign-in: user name and password ($(grep -c . <<< "$accounts") account(s))"
     fi
   fi
+fi
+
+# The Azure-only mode: said every time, from the running services themselves and not only from the settings file.
+if [[ $AZURE_ONLY -eq 1 ]]; then
+  for unit in $(systemctl list-units --type=service --state=active --no-legend --plain "$SERVICE.service" "$SERVICE-azure.service" "$SERVICE-azure@*.service" 2>/dev/null | awk '{ print $1 }'); do
+    pid="$(systemctl show -p MainPID --value "$unit" 2>/dev/null)"
+    if [[ "$pid" =~ ^[1-9][0-9]*$ ]] && tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -Eq '^Perimeter__AzureOnly="?[Tt][Rr][Uu][Ee]"?[[:space:]]*$'; then
+      ok "azure-only mode: on in $unit (it calls no service outside Microsoft's)"
+    else
+      off "azure-only mode in $unit" "the settings say on, but this service runs without it" "sudo xrc-perimeter on (after installing this version: an older unit file does not read the setting)"
+    fi
+  done
+  grep -q '^Perimeter__WorkspaceId=.' "$ETC_DIR/perimeter.env" || note "azure-only mode" "no workspace for the places: the map shows the addresses with no place (sudo xrc-perimeter on --workspace <id>)"
 fi
 
 if [[ $OFF -eq 0 ]]; then echo "WHOLE: everything that should be on is on."; exit 0; fi

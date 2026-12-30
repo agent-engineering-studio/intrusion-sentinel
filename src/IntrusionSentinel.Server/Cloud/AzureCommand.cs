@@ -28,8 +28,34 @@ public static class AzureCommand
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { output.WriteLine($"{file} cannot be read ({ex.GetType().Name})"); return 1; }
         catch (InvalidOperationException ex) { output.WriteLine(ex.Message); return 1; }
+        output.WriteLine(PerimeterLine(Lines(PerimeterEnvFile), Lines(Alerts.AlertsCommand.DefaultEnvFile)));
         var client = new LogAnalyticsClient(LogAnalyticsClient.CreateHttp(), LogAnalyticsClient.CreateCredential(options), options);
         return CheckAsync(options, client, output, TimeProvider.System).GetAwaiter().GetResult();
+    }
+
+    public const string PerimeterEnvFile = "/etc/intrusion-sentinel/perimeter.env";
+
+    private static string[] Lines(string file)
+    {
+        try { return File.Exists(file) ? File.ReadAllLines(file) : []; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    /// <summary>One line of the check: whether the Azure-only mode is on, what it refuses, and where the alerts go. From the
+    /// two settings files as they are written; only names, never a value.</summary>
+    internal static string PerimeterLine(IEnumerable<string> perimeter, IEnumerable<string> alerts)
+    {
+        var on = perimeter.Select(l => l.Trim()).Any(l => l.StartsWith("Perimeter__AzureOnly=", StringComparison.Ordinal) &&
+            string.Equals(l["Perimeter__AzureOnly=".Length..].Trim().Trim('"', '\''), "true", StringComparison.OrdinalIgnoreCase));
+        var set = alerts.Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split('=', 2)).Where(p => p.Length == 2 && p[1].Trim().Length > 0)
+            .Select(p => p[0]).ToHashSet(StringComparer.Ordinal);
+        var channels = new List<string>();
+        if (!on && set.Contains("Alerts__Telegram__BotToken") && set.Contains("Alerts__Telegram__ChatId")) channels.Add("telegram");
+        if (set.Contains("Alerts__Teams__WorkflowUrl")) channels.Add("teams");
+        var where = channels.Count > 0 ? string.Join(", ", channels) : "none";
+        return on
+            ? $"azure-only: on. Refused: {string.Join(", ", Core.Perimeter.OutsidePolicy.Refused(true))}. Alerts: {where}"
+            : $"azure-only: off. Alerts: {where}";
     }
 
     internal static async Task<int> CheckAsync(AzureOptions options, ILogAnalytics logs, TextWriter output, TimeProvider clock)

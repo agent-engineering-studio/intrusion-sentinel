@@ -78,7 +78,19 @@ public static class AlertsCommand
         }
     }
 
-    internal static int Run(string[] args, TextWriter output, Func<AlertOptions, AlertChannels> channelsFor)
+    /// <summary>Whether the file of the mode says that it is on, as systemd would read it (quotes and capitals allowed).</summary>
+    public static bool AzureOnly(string perimeterFile)
+    {
+        try
+        {
+            return File.Exists(perimeterFile) && File.ReadLines(perimeterFile).Select(l => l.Trim()).Any(l =>
+                l.StartsWith("Perimeter__AzureOnly=", StringComparison.Ordinal) &&
+                string.Equals(l["Perimeter__AzureOnly=".Length..].Trim().Trim('"', '\''), "true", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    internal static int Run(string[] args, TextWriter output, Func<AlertOptions, AlertChannels> channelsFor, bool? azureOnly = null)
     {
         if (args is not ["test", .. var rest]) { output.WriteLine(Usage); return 2; }
         var file = DefaultEnvFile;
@@ -91,6 +103,18 @@ public static class AlertsCommand
         {
             output.WriteLine($"{file} non si legge ({ex.GetType().Name}): configura gli avvisi con sudo xrc-alerts telegram, o sudo xrc-alerts teams");
             return 1;
+        }
+        // The Azure-only mode: the service ignores Telegram, so the test must not send there either, or a person would
+        // believe that Telegram warns them.
+        if (azureOnly ?? AzureOnly(Cloud.AzureCommand.PerimeterEnvFile))
+        {
+            if (options.TelegramOn) output.WriteLine("Telegram: non usato nella modalità solo-Azure (azure-only mode): il suo token è ignorato. Nessun messaggio inviato a Telegram.");
+            options.Telegram = new TelegramOptions();
+            if (!options.Enabled)
+            {
+                output.WriteLine("Avvisi SPENTI: nella modalità solo-Azure serve Teams (sudo xrc-alerts teams). Nessuno viene avvisato.");
+                return 1;
+            }
         }
         if (!options.Enabled)
         {

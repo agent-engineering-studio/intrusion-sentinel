@@ -29,6 +29,7 @@ using IntrusionSentinel.Server.Crowdsec;
 using IntrusionSentinel.Server.Egress;
 using IntrusionSentinel.Server.Fixes;
 using IntrusionSentinel.Server.Page;
+using IntrusionSentinel.Server.Perimeter;
 using IntrusionSentinel.Server.Remediation;
 using IntrusionSentinel.Server.Sources;
 using IntrusionSentinel.Server.Tools;
@@ -58,6 +59,9 @@ server.Validate();
 // The agent runs on the customer's host and only sends: no web server, no port.
 if (server.IsAgent)
 {
+    // An agent sends its host's logs to the collector a person named: the Azure-only mode does not apply to it.
+    if (builder.Configuration.GetValue<bool>("Perimeter:AzureOnly"))
+        Console.Error.WriteLine("warning: azure-only: this is an agent: it sends to the collector named in Agent:CollectorUrl whatever the mode says.");
     var agentHost = Host.CreateApplicationBuilder(args);
     var agent = agentHost.Configuration.GetSection(AgentOptions.SectionName).Get<AgentOptions>() ?? new AgentOptions();
     agent.Validate();
@@ -69,6 +73,17 @@ if (server.IsAgent)
     return 0;
 }
 
+// The Azure-only mode (sudo xrc-perimeter): one setting for every unit of the toolkit on the machine. With it on, nothing
+// is sent to a service outside Microsoft, whatever keys are set.
+var perimeter = builder.Configuration.GetSection(PerimeterOptions.SectionName).Get<PerimeterOptions>() ?? new PerimeterOptions();
+try { perimeter.Validate(); }
+catch (InvalidOperationException ex)
+{
+    Console.Error.WriteLine($"error: {ex.Message}");
+    return 1;
+}
+builder.Services.AddSingleton(perimeter);
+var ignored = new List<string>();
 var policy = builder.Configuration.GetSection(IntrusionPolicy.SectionName).Get<IntrusionPolicy>() ?? new IntrusionPolicy();
 builder.Services.AddSingleton(server);
 builder.Services.AddSingleton(policy);
@@ -152,7 +167,7 @@ if (server.IsAzure)
         return 1;
     }
     builder.Services.AddCloudWatch(azure);
-    AddAlerts(builder);
+    AddAlerts(builder, perimeter, ignored);
 }
 else if (server.IsSimulated)
 {
@@ -192,7 +207,27 @@ else
         sp.GetRequiredService<IToolkitRecords>()));
     // Documentation addresses (RFC 5737) never reach a real host from the internet: they are the Docker lab's attackers,
     // and get the invented places of the simulated mode, so the lab's map has cities. Every other address: DB-IP.
-    builder.Services.AddSingleton<IGeoLocator>(sp => new DocumentationAwareGeo(GeoDatabaseLoader.Load(geoOptions, sp.GetRequiredService<ILoggerFactory>().CreateLogger("Geo"))));
+    builder.Services.AddSingleton<IGeoLocator>(sp =>
+    {
+        var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger("Geo");
+        if (!perimeter.AzureOnly) return new DocumentationAwareGeo(GeoDatabaseLoader.Load(geoOptions, log));
+        // Azure-only: the places from the customer's own workspace, never from a file of places or an outside service.
+        // The file of the networks' owners, if a person put it on the machine, is still read: reading sends nothing.
+        IGeoLocator places;
+        if (perimeter.PlacesOn)
+        {
+            var workspace = new AzureOptions { WorkspaceId = perimeter.WorkspaceId!.Trim(), ManagedIdentityClientId = perimeter.ManagedIdentityClientId };
+            places = new WorkspacePlaces(new LogAnalyticsClient(LogAnalyticsClient.CreateHttp(), LogAnalyticsClient.CreateCredential(workspace), workspace),
+                sp.GetRequiredService<TimeProvider>(), log);
+        }
+        else
+        {
+            log.LogWarning("azure-only: no workspace is named (Perimeter:WorkspaceId), so the addresses are shown without a place. Name one with sudo xrc-perimeter on");
+            places = new PlacesOff("no workspace is named for the places (sudo xrc-perimeter on)");
+        }
+        var owners = GeoDatabaseLoader.Owners(geoOptions, log);
+        return new DocumentationAwareGeo(owners is null ? places : new OwnerAwareGeo(places, owners, "Network owners: " + GeoDatabaseLoader.DbIpAttribution));
+    });
 }
 if (!server.IsAzure) builder.Services.AddSingleton<QueryScope>();
 // The guardians, the VPN, the posture and the advice are about the host the server runs on: a collector has none of it.
@@ -200,7 +235,12 @@ if (!server.IsCollector && !server.IsAzure)
 {
     builder.Services.AddSingleton<IntrusionQueries>();
     builder.Services.AddSingleton(builder.Configuration.GetSection(SiteOptions.SectionName).Get<SiteOptions>() ?? new SiteOptions());
-    builder.Services.AddSingleton<ISiteLocation, HttpSiteLocation>();
+    // The server's own place: asked to a service that sees its public address, or, in the Azure-only mode, read from the
+    // machine's own metadata (its Azure region), which leaves nothing.
+    if (perimeter.AzureOnly)
+        builder.Services.AddSingleton<ISiteLocation>(sp => new MetadataSiteLocation(
+            new HttpClient(PerimeterHandler.Over(perimeter, proxy: false)) { Timeout = TimeSpan.FromSeconds(8) }, sp.GetRequiredService<ILoggerFactory>().CreateLogger("Site")));
+    else builder.Services.AddSingleton<ISiteLocation, HttpSiteLocation>();
     builder.Services.AddSingleton<GuardQueries>();
     builder.Services.AddSingleton(sp => new IntrusionSentinel.Server.Cloud.AzurePlacesReader(sp.GetRequiredService<TimeProvider>(),
         builder.Configuration["Page:AzureStateRoot"] is { Length: > 0 } root ? root : IntrusionSentinel.Server.Cloud.AzurePlacesReader.DefaultRoot));
@@ -217,15 +257,30 @@ if (!server.IsCollector && !server.IsAzure)
             now => guard.Posture(now, queries.Resolve(now, GuardQueries.DefaultPostureHours, null, null)).Findings,
             sp.GetRequiredService<ILogger<FixQueries>>());
     });
-    AddAlerts(builder);
+    AddAlerts(builder, perimeter, ignored);
     builder.Services.AddHostedService(AlertService.Create);
 }
 if (!server.IsAzure)
 {
     // Investigations: the logs plus public sources (RDAP, optional reputation services), only on request, cached.
-    builder.Services.AddSingleton(builder.Configuration.GetSection(InvestigationOptions.SectionName).Get<InvestigationOptions>() ?? new InvestigationOptions());
-    builder.Services.AddSingleton(sp => new InvestigationService(sp.GetRequiredService<InvestigationOptions>(), InvestigationService.CreateClient(),
-        sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<InvestigationService>>()));
+    var investigation = builder.Configuration.GetSection(InvestigationOptions.SectionName).Get<InvestigationOptions>() ?? new InvestigationOptions();
+    builder.Services.AddSingleton(investigation);
+    if (perimeter.AzureOnly)
+    {
+        if (investigation.Rdap) ignored.Add("the public registry (RDAP)");
+        if (investigation.ReverseDns && !investigation.ReverseDnsInAzureOnly) ignored.Add("the reverse DNS lookup");
+        if (!string.IsNullOrWhiteSpace(investigation.CrowdsecCtiKey)) ignored.Add("the CrowdSec CTI key");
+        if (!string.IsNullOrWhiteSpace(investigation.AbuseIpDbKey)) ignored.Add("the AbuseIPDB key");
+        if (!string.IsNullOrWhiteSpace(investigation.GreyNoiseKey)) ignored.Add("the GreyNoise key");
+    }
+    // In the Azure-only mode the registration and the reputation come from Microsoft's own intelligence, with the
+    // machine's identity; a person gives it the permission (docs/azure.md). Without it the dossier says what is missing.
+    builder.Services.AddSingleton(sp => new InvestigationService(investigation, InvestigationService.CreateClient(perimeter),
+        sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<InvestigationService>>(), perimeter,
+        perimeter.AzureOnly
+            ? new GraphIntelligence(new HttpClient(PerimeterHandler.Over(perimeter)) { Timeout = TimeSpan.FromSeconds(15) }, GraphIntelligence.IdentityToken(perimeter),
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger("Investigation"))
+            : null));
     builder.Services.AddScoped<IntrusionTools>();
 }
 // The agents' actions: accepted and kept here, applied by the root executor (always the highest level: evidence and a
@@ -235,10 +290,10 @@ if (!server.IsCollector && !server.IsAzure)
     var actionOptions = builder.Configuration.GetSection(ActionOptions.SectionName).Get<ActionOptions>() ?? new ActionOptions();
     builder.Services.AddSingleton(actionOptions);
     builder.Services.AddSingleton(sp => new ActionService(actionOptions, sp.GetRequiredService<InvestigationService>(),
-        sp.GetRequiredService<InvestigationOptions>(), sp.GetRequiredService<ILogger<ActionService>>(), sp.GetService<ISiteLocation>()));
+        sp.GetRequiredService<InvestigationOptions>(), sp.GetRequiredService<ILogger<ActionService>>(), sp.GetService<ISiteLocation>(), perimeter.AzureOnly));
     builder.Services.AddHostedService(sp => new ActionWatcher(sp.GetRequiredService<ActionService>(), sp.GetRequiredService<IntrusionQueries>(),
         sp.GetRequiredService<InvestigationOptions>(), sp.GetRequiredService<AlertOptions>(), sp.GetRequiredService<IAlertSender>(),
-        InvestigationService.CreateClient(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<ActionWatcher>>()));
+        InvestigationService.CreateClient(perimeter), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<ActionWatcher>>(), perimeter.AzureOnly));
 }
 
 // Stateless HTTP transport: nothing is kept between calls, so the Container App scales to zero.
@@ -284,8 +339,10 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 // Readiness: 503 without a key, since every call would be refused. Says the mode, never a key.
-app.MapGet("/healthz", (IOptionsMonitor<ApiKeyOptions> keys, IOptionsMonitor<CollectorOptions> hosts) =>
+app.MapGet("/healthz", (HttpContext http, IOptionsMonitor<ApiKeyOptions> keys, IOptionsMonitor<CollectorOptions> hosts) =>
 {
+    // The mode and where the alerts go are said only to who holds a key: "nobody is warned" is not for a stranger to read.
+    var known = http.User.Identity?.IsAuthenticated == true;
     var ready = keys.CurrentValue.ActiveKeys().Any();
     return Results.Json(new
     {
@@ -293,6 +350,9 @@ app.MapGet("/healthz", (IOptionsMonitor<ApiKeyOptions> keys, IOptionsMonitor<Col
         config = ready ? "ok" : "no API key configured (ApiKeys:Hash)",
         mode = server.Mode.ToLowerInvariant(),
         agents = server.IsCollector ? hosts.CurrentValue.ActiveHosts().Count() : (int?)null,
+        // The Azure-only mode, and where the alerts go: names only, never a secret.
+        azureOnly = known ? perimeter.AzureOnly : (bool?)null,
+        alertChannels = known ? app.Services.GetService<AlertOptions>()?.Channels ?? [] : null,
         time = DateTimeOffset.UtcNow,
     }, statusCode: ready ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
 }).AllowAnonymous();
@@ -322,6 +382,14 @@ if (!server.IsAzure && page.PlainHttp)
 if (!server.IsAzure)
     app.Logger.LogInformation("Page: people sign in with {SignIn}; a session lasts {Hours} hour(s)",
         page.IsEntra ? "Microsoft Entra ID" : "a user name and a password", page.Session.TotalHours);
+// Said at every start: whether the Azure-only mode is on, what it refuses, and which settings it ignores (their names,
+// never their values).
+// The mode is about the watch of a machine and of Azure. A collector keeps what agents send in the storage a person chose,
+// which the mode does not check: said, so that "on" is not read as more than it is.
+if (perimeter.AzureOnly && server.IsCollector)
+    app.Logger.LogWarning("azure-only: this server is a collector: the mode does not check where its storage is (Collector:BlobConnectionString), which a person chose");
+if (!perimeter.AzureOnly) app.Logger.LogInformation("azure-only: off");
+else app.Logger.LogWarning("{Perimeter}. Set and ignored: {Ignored}", perimeter.Describe(), ignored.Count == 0 ? "nothing" : string.Join(", ", ignored.Distinct()));
 app.Logger.LogInformation("Intrusion MCP server: mode {Mode}, {Keys} read key(s), {Agents} agent key(s)",
     server.Mode, app.Services.GetRequiredService<IOptionsMonitor<ApiKeyOptions>>().CurrentValue.ActiveKeys().Count(),
     app.Services.GetRequiredService<IOptionsMonitor<CollectorOptions>>().CurrentValue.ActiveHosts().Count());
@@ -330,7 +398,7 @@ app.Run();
 return 0;
 
 // The sender and its settings, for the host's alerts and for those of the azure mode.
-static void AddAlerts(WebApplicationBuilder builder)
+static void AddAlerts(WebApplicationBuilder builder, PerimeterOptions perimeter, List<string> ignored)
 {
     // Alerts on the phone (Telegram, Microsoft Teams) when something dangerous appears: off until xrc-alerts configures a
     // channel. Their own HttpClients, not the factory's: its logging handlers write the request URL, and Telegram's has the
@@ -347,8 +415,16 @@ static void AddAlerts(WebApplicationBuilder builder)
         IntrusionSentinel.Core.Perimeter.TeamsMessage.IsWorkflowAddress(alerts.Teams.WorkflowUrl, out var why);
         Console.Error.WriteLine($"warning: the Teams channel is off: {why}. Set it again with sudo xrc-alerts teams.");
     }
+    // Azure-only: Telegram is outside Microsoft's services. Its token is read and ignored; without Teams the alerts are off.
+    if (perimeter.AzureOnly && (!string.IsNullOrWhiteSpace(alerts.Telegram.BotToken) || !string.IsNullOrWhiteSpace(alerts.Telegram.ChatId)))
+    {
+        ignored.Add("the Telegram bot's token");
+        alerts.Telegram = new TelegramOptions();
+    }
+    if (perimeter.AzureOnly && !alerts.Enabled)
+        Console.Error.WriteLine("warning: azure-only: Telegram is not used in this mode and Microsoft Teams is not set: NOBODY WILL BE WARNED. Set it with sudo xrc-alerts teams.");
     builder.Services.AddSingleton(alerts);
-    builder.Services.AddSingleton<IAlertSender>(sp => AlertChannels.From(alerts, onRefused: (channel, error) =>
+    builder.Services.AddSingleton<IAlertSender>(sp => AlertChannels.From(alerts, perimeter: perimeter, onRefused: (channel, error) =>
         sp.GetRequiredService<ILoggerFactory>().CreateLogger("Alerts").LogWarning("Alerts: {Channel} did not take a message ({Error}); another channel did", channel, alerts.Scrub(error))));
 }
 

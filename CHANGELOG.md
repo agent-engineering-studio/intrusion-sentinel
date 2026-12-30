@@ -40,6 +40,30 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
   ones are refused for 30 seconds, then twice as long each time, up to 15 minutes. Where fail2ban is installed, a jail
   `sentinel-page` bans for an hour an address with 10 refused sign-ins in 10 minutes, and the ban is in the log the
   toolkit reads.
+- **The Azure-only mode: the toolkit's server calls no service outside Microsoft's**
+  ([specification 004](specs/004-azure-only-mode/spec.md)). `sudo xrc-perimeter on` turns it on for every service of
+  the toolkit on the machine, `off` turns it off, `status` says what it refuses. Off unless a person turns it on. With
+  it on, Telegram, the public registry (RDAP), CrowdSec CTI, AbuseIPDB, GreyNoise, the services that locate the server,
+  the download of the file of places (`xrc-geo update`) and the report to the abuse database (`report-abuseipdb`) are
+  not called, even when a key of theirs is set; the start-up log names what is set and ignored. Every outgoing HTTP
+  client of the server also refuses a host that is not Microsoft's, so the promise holds if a caller is forgotten. The
+  alerts go to Microsoft Teams only. See [docs/azure.md](docs/azure.md#azure-only-mode-nothing-leaves-microsofts-services)
+  and the table "What leaves the machine" in [docs/reference.md](docs/reference.md#7-the-azure-only-mode-optional).
+- **In the mode, the places of the addresses come from your own Log Analytics workspace** (`geo_info_from_ip_address`):
+  asked in the background, public addresses only, at most 200 in a query, kept 24 hours. The answer names its source,
+  and says why when the workspace does not answer. The owner of a network still comes from DB-IP's file when a person
+  put it on the machine, named as such.
+- **In the mode, the server's own place on the map is the city of its Azure region**, read from the machine's own
+  metadata and a table in the toolkit. No service is asked.
+- **In the mode, the registration and the reputation of an address come from Microsoft's threat intelligence**
+  (Microsoft Graph), read with the machine's identity. It needs the permission `ThreatIntelligence.Read.All`, which a
+  person gives. Without it the dossier says which part is missing and what to give, and asks nobody else. Written from
+  Microsoft's documentation: no real answer of Graph or of the workspace was available, and the mode was not yet turned
+  on on a real machine.
+- **`/healthz`, asked with a key, says `azureOnly` and `alertChannels`**, and `azure check` begins with one line that
+  says whether the mode is on, what it refuses and where the alerts go. Names only, never a secret. `xrc-check` and
+  `xrc-perimeter status` read the mode from each running service. In the mode the reverse DNS lookup of an investigated
+  address is off unless a person turns it on, and `xrc-alerts` sends nothing to Telegram.
 
 ### Fixed
 - **`azure check` says once that a source never reached the workspace.** A table or a column the workspace does not know

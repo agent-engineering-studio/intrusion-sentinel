@@ -54,6 +54,16 @@ public partial class KqlAnalysisTests
     }
 
     [Fact]
+    public void The_question_about_the_places_is_valid_and_answers_with_the_columns_that_are_read()
+    {
+        var query = IntrusionSentinel.Core.Perimeter.PlaceQuery.For(["8.8.8.8", "2606:4700:4700::1111"])!;
+
+        Assert.Empty(Problems(query.Text));
+        var answer = Assert.IsType<TableSymbol>(KustoCode.ParseAndAnalyze(query.Text, Globals).ResultType);
+        Assert.Equal(["ip", "country", "state", "city", "latitude", "longitude"], answer.Columns.Select(c => c.Name));
+    }
+
+    [Fact]
     public void A_value_from_the_settings_stays_text()
     {
         var text = CloudQueries.Literal(["a\"]) | take 1 //", "b\\", "c'\n| take 1"]);

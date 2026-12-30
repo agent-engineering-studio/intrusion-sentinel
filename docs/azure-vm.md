@@ -252,6 +252,10 @@ az identity show --resource-group CHANGE-group --name CHANGE-identity --query cl
 Azure__ManagedIdentityClientId=CHANGE-the-client-id
 ```
 
+If your organisation must be able to say that nothing leaves Microsoft's services, turn the
+[Azure-only mode](azure.md#azure-only-mode-nothing-leaves-microsofts-services) on once the alerts are on Teams:
+`sudo xrc-perimeter on`.
+
 ## 6. Give the machine a name and a certificate
 
 Claude needs an `https` address. Point a DNS name, for example `sentinel.example.com`, to the public address of step 3.
