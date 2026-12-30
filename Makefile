@@ -30,7 +30,7 @@
 .DEFAULT_GOAL := help
 
 TAG     ?= dev
-VERSION ?= 0.14.0
+VERSION ?= 0.15.0
 IMAGE   := intrusion-sentinel-demo:$(TAG)
 SERVER  := src/IntrusionSentinel.Server/IntrusionSentinel.Server.csproj
 RID     ?= linux-x64

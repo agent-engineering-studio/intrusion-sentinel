@@ -6,6 +6,8 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-30
+
 ### Added
 - **The attempts on the application on Azure, on the page's map** ([specification 009](specs/009-azure-places/spec.md)).
   A second layer, with a look of its own: one mark for each address of the refused database logins, at the position Azure
@@ -308,7 +310,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.12.0...v0.12.1
