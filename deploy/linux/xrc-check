@@ -117,6 +117,26 @@ for f in "$ETC_DIR"/azure.d/*.env; do
 done
 
 # ---- the monitoring page, when it was installed ----
+# places_of <label> <state folder> <service>: the file a watch of Azure writes for the page's map at each round.
+places_of() {
+  local file="$2/places.json"
+  if [[ ! -s "$file" ]]; then
+    note "the map of $1" "no places written for the page yet: they come at the watch's first round after its start"
+  elif [[ -n "$(find "$file" -mmin +20 2>/dev/null)" ]]; then
+    off "the map of $1" "its places for the page are older than 20 minutes: the page says that this watch does not answer" "sudo systemctl status $3; then sudo journalctl -u $3 -n 50"
+  else
+    ok "the map of $1: the page reads its places"
+  fi
+}
+if [[ -d /etc/nginx/sentinel-dashboard ]]; then
+  if [[ -f "$ETC_DIR/azure.env" ]] && systemctl is-active --quiet "$SERVICE-azure"; then places_of "the watch of Azure" "/var/lib/$SERVICE-azure" "$SERVICE-azure"; fi
+  for f in "$ETC_DIR"/azure.d/*.env; do
+    [[ -f "$f" ]] || continue
+    name="${f##*/}"; name="${name%.env}"
+    [[ "$name" =~ ^[a-z0-9]{1,20}$ ]] || continue
+    if systemctl is-active --quiet "$SERVICE-azure@$name"; then places_of "the watch of Azure '$name'" "/var/lib/$SERVICE-azure-$name" "$SERVICE-azure@$name"; fi
+  done
+fi
 if [[ -d /etc/nginx/sentinel-dashboard ]]; then
   if [[ ! -e /etc/nginx/sites-available/sentinel-dashboard && ! -e /etc/nginx/conf.d/sentinel-dashboard.conf ]]; then
     off "the monitoring page" "nginx refused its site, which was removed" "run install.sh again: it now says why nginx refuses"

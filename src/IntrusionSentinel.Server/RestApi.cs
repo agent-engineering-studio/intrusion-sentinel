@@ -106,6 +106,13 @@ public static class RestApi
         // and /api/banned without the page's user and password; everything else asks for them).
         api.MapGet("/site", (GuardQueries g, TimeProvider clock) => g.Site(clock.GetUtcNow()));
 
+        // The second layer of the page's map: where the application on Azure is tried from, as the watches of Azure on this
+        // machine wrote it for the page. Places only: nothing that who made an attempt chose. Public as the rest of the map: in
+        // the public view the watches' own names, the names of the sources not watched and the addresses inside a network are
+        // left out.
+        api.MapGet("/azure-places", (HttpContext http, IntrusionSentinel.Server.Cloud.AzurePlacesReader places, int? hours) =>
+            places.Read(hours ?? IntrusionSentinel.Core.Cloud.CloudReport.DefaultHours, http.Request.Headers.ContainsKey(PublicViewHeader)));
+
         api.MapGet("/guardians", (GuardQueries g, TimeProvider clock) => g.Guardians(clock.GetUtcNow()));
 
         api.MapGet("/vpn", (GuardQueries g, TimeProvider clock) => g.Vpn(clock.GetUtcNow()));

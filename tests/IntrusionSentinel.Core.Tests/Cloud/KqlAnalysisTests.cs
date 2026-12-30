@@ -24,9 +24,9 @@ public partial class KqlAnalysisTests
         [CloudQueries.Defender] = ["id", "name", "severity", "entity", "product", "firstSeen", "lastSeen"],
         [CloudQueries.SqlLogins] = ["login", "ip", "program", "programs", "server", "calls", "firstSeen", "lastSeen"],
         [CloudQueries.Waf] = ["ip", "site", "passed", "refused", "firstSeen", "lastSeen"],
-        [CloudQueries.SqlRefused] = ["server", "attempts", "addresses", "entered", "enteredIps", "ips", "logins", "programs", "firstSeen", "lastSeen"],
-        [CloudQueries.Exploring] = ["place", "hidden", "refused", "paths", "answered", "functions", "firstSeen", "lastSeen"],
-        [CloudQueries.Injection] = ["place", "hidden", "calls", "answered", "slow", "errors", "functions", "sample", "firstSeen", "lastSeen"],
+        [CloudQueries.SqlRefused] = ["server", "attempts", "addresses", "entered", "enteredIps", "ips", "positions", "logins", "programs", "firstSeen", "lastSeen"],
+        [CloudQueries.Exploring] = ["place", "hidden", "refused", "paths", "answered", "functions", "firstSeen", "lastSeen", "lat", "lon"],
+        [CloudQueries.Injection] = ["place", "hidden", "calls", "answered", "slow", "errors", "functions", "sample", "firstSeen", "lastSeen", "lat", "lon"],
         [CloudQueries.Fresh] = ["lastSeen"],
     };
 

@@ -356,6 +356,42 @@ what it already said. An update of the package restarts the instances that are r
 The folder `azure.d` is hidden from the service that watches the machine itself. The instances are not hidden from each
 other: they run as the same user and sign in to Azure as the same identity.
 
+## On the page's map
+
+When the machine has the monitoring page, its map shows a second layer: **where the application on Azure is tried
+from**. A diamond is an attempt on the application; a round dot is still an attacker of the machine itself. Under the
+map the same places are a list, the highest level first.
+
+| A place | On the map |
+|---|---|
+| An address, from a refused database login or from a request whose address the log holds | At the position Azure gives for that address. It is an estimate |
+| A country and a city, where the log hides the address | On the city, if the page knows it (a few hundred large ones); otherwise in the middle of the country. Dashed border |
+| An address without a position, or a country the page does not know | Not on the map: in the list, with "position unknown" |
+
+The map and the list show the place, what was tried, how many times, when, the level and the watch. They never show
+what who tried chose: an account name, a program's name, a function's name, a fragment of a request. Those stay in the
+answers of the watch, for who holds its key.
+
+**Without the page's password, less is told.** The map's public tab shows the places, but not the name you gave a
+watch (it shows `Azure`, or the watch's short name), not which sources a watch cannot read (only how many), and no
+address inside a network. Those say something of your organisation, not of who tries it. With the password, in the
+protected part of the page, they are shown. An address of yours that is on the internet, such as the office that
+mistypes a password ten times, is still a place on the public map.
+
+A country and a city are what the log says of the caller, and the position of an address is an estimate: neither is
+proof of where somebody is.
+
+**An empty layer is said, not assumed.** When a watch does not answer, the page says that its places are not shown.
+When a watch cannot read a source, the page names the source. When the page itself can no longer read the places, it
+takes the marks away and says so: yesterday's places are never shown as today's.
+
+How it works: at each round a watch writes `places.json` next to its state, with the places and nothing else. The
+service of the page reads the files of the watches of its own machine (`GET /api/azure-places`); it holds no key of a
+watch. The package's nginx serves that route as it serves the rest of the map. `sudo xrc-check` says whether the page
+reads each watch.
+
+Not shown: what the application calls (a host that is not approved): it is not where an attempt came from.
+
 ## When an alert arrives
 
 Do not open or test the host in the message: it may be the attacker's. What to do, in order:

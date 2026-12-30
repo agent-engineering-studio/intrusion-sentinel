@@ -182,6 +182,8 @@ if (!server.IsCollector && !server.IsAzure)
     builder.Services.AddSingleton(builder.Configuration.GetSection(SiteOptions.SectionName).Get<SiteOptions>() ?? new SiteOptions());
     builder.Services.AddSingleton<ISiteLocation, HttpSiteLocation>();
     builder.Services.AddSingleton<GuardQueries>();
+    builder.Services.AddSingleton(sp => new IntrusionSentinel.Server.Cloud.AzurePlacesReader(sp.GetRequiredService<TimeProvider>(),
+        builder.Configuration["Page:AzureStateRoot"] is { Length: > 0 } root ? root : IntrusionSentinel.Server.Cloud.AzurePlacesReader.DefaultRoot));
     builder.Services.AddSingleton(builder.Configuration.GetSection(AdviceOptions.SectionName).Get<AdviceOptions>() ?? new AdviceOptions());
     builder.Services.AddSingleton<AdviceStore>();
     // Proposed fixes: stored here, decided only by a person with xrc-remediate on the server.

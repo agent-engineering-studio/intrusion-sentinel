@@ -118,7 +118,10 @@ public static class CloudRules
         var entered = r.Number("entered");
         var signal = Signal(r, now, RefusedSqlLogins, entered > 0 ? "Critical" : "High", Clean(r.Text("server")), r.Number("attempts"),
             ("addresses", Number(r, "addresses")), ("from", Names(r.Text("ips"), 10)), ("logins", Names(r.Text("logins"), 5)), ("programs", Names(r.Text("programs"), 5)),
-            ("entered", entered.ToString(CultureInfo.InvariantCulture)), ("enteredFrom", Names(r.Text("enteredIps"), 5)));
+            ("entered", entered.ToString(CultureInfo.InvariantCulture)), ("enteredFrom", Names(r.Text("enteredIps"), 5)),
+            // For the map: each address with the position Azure gave it. Only what is an address and two numbers is kept.
+            ("positions", string.Join(", ", CloudPlaces.Positions(r.Text("positions")).Select(p => p.Lat is { } lat && p.Lon is { } lon
+                ? $"{p.Address}|{lat.ToString(CultureInfo.InvariantCulture)}|{lon.ToString(CultureInfo.InvariantCulture)}" : p.Address))));
         return signal with { Key = $"{RefusedSqlLogins}|{signal.Subject}|{(entered > 0 ? "entered" : "refused")}" };
     }
 
@@ -131,7 +134,7 @@ public static class CloudRules
         // are more than the answers, as for someone who explores and unlike the normal users of a city.
         var obtained = answered > 0 && (Hidden(r).Length == 0 || refused > answered);
         var signal = Signal(r, now, ExploringRequests, obtained ? "High" : "Medium", place, refused,
-            ("paths", Number(r, "paths")), ("answered", answered.ToString(CultureInfo.InvariantCulture)), ("functions", Names(r.Text("functions"), 5)), ("address", Hidden(r)));
+            ("paths", Number(r, "paths")), ("answered", answered.ToString(CultureInfo.InvariantCulture)), ("functions", Names(r.Text("functions"), 5)), ("address", Hidden(r)), ("lat", Coordinate(r, "lat", 90)), ("lon", Coordinate(r, "lon", 180)));
         return signal with { Key = $"{ExploringRequests}|{place}|{(obtained ? "answered" : "refused")}" };
     }
 
@@ -143,9 +146,13 @@ public static class CloudRules
         var severity = slow > 0 ? "High" : answered > 0 || errors > 0 ? "Medium" : "Low";
         var signal = Signal(r, now, RequestSqlInjection, severity, place, r.Number("calls"),
             ("answered", answered.ToString(CultureInfo.InvariantCulture)), ("slow", slow.ToString(CultureInfo.InvariantCulture)), ("errors", errors.ToString(CultureInfo.InvariantCulture)), ("functions", Names(r.Text("functions"), 5)),
-            ("sample", UntrustedText.Clean(r.Text("sample"), 40) ?? ""), ("address", Hidden(r)));
+            ("sample", UntrustedText.Clean(r.Text("sample"), 40) ?? ""), ("address", Hidden(r)), ("lat", Coordinate(r, "lat", 90)), ("lon", Coordinate(r, "lon", 180)));
         return signal with { Key = $"{RequestSqlInjection}|{place}|{severity}" };
     }
+
+    // A latitude or a longitude as Azure gave it for an address, for the map; nothing when it gave none.
+    private static string Coordinate(CloudRow r, string column, double limit) =>
+        CloudPlaces.Coordinate(r.Text(column), limit) is { } n ? n.ToString(CultureInfo.InvariantCulture) : "";
 
     /// <summary>What stands for a name that reads as text written for an AI: the name is left out, the others stay.</summary>
     public const string LeftOut = "[text for an AI: left out]";

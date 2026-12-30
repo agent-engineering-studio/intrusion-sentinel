@@ -23,7 +23,7 @@ Environment=Urls=http://127.0.0.1:8472
 Restart=on-failure
 RestartSec=30
 
-# What was already said (cloud-state.json): the only thing it writes.
+# What was already said (cloud-state.json) and the places for the page's map (places.json): all it writes.
 StateDirectory=intrusion-sentinel-azure
 StateDirectoryMode=0750
 

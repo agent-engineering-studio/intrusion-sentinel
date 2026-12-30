@@ -168,19 +168,21 @@ public static class CloudQueries
             | where TimeGenerated > ago({RecentDays}d) and ingestion_time() > ago({window}m)
             | extend server = tostring(LogicalServerName_s), ip = tostring(client_ip_s), login = tostring(server_principal_name_s),
                 program = tostring(application_name_s), bad = action_name_s has "FAILED"
-            | where isnotempty(server);
+            | where isnotempty(server)
+            | extend geo = geo_info_from_ip_address(ip)
+            | extend spot = strcat(ip, "|", tostring(todouble(geo.latitude)), "|", tostring(todouble(geo.longitude)));
         let inside = audit | where not(bad) and isnotempty(ip) | distinct server, ip | extend got = 1;
         audit
         | where bad
         | join kind=leftouter inside on server, ip
         | summarize attempts = count(), addresses = dcount(ip), entered = dcountif(ip, got == 1), ips = strcat_array(make_set(ip, 10), ", "),
-            enteredIps = strcat_array(make_set_if(ip, got == 1, 5), ", "),
+            enteredIps = strcat_array(make_set_if(ip, got == 1, 5), ", "), positions = strcat_array(make_set(spot, 10), ", "),
             logins = strcat_array(make_set(login, 5), ", "), programs = strcat_array(make_set(program, 5), ", "),
             firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated)
             by server{(window > 75 ? ", hour = bin(TimeGenerated, 1h)" : "")}
         | where attempts > {p.SqlRefusedLogins.ToString(CultureInfo.InvariantCulture)}
-        | summarize gotIn = max(entered), gotInFrom = take_anyif(enteredIps, entered > 0), arg_max(attempts, addresses, ips, logins, programs, firstSeen, lastSeen) by server
-        | project server, attempts, addresses, entered = gotIn, enteredIps = coalesce(gotInFrom, ""), ips, logins, programs, firstSeen, lastSeen
+        | summarize gotIn = max(entered), gotInFrom = take_anyif(enteredIps, entered > 0), arg_max(attempts, addresses, ips, positions, logins, programs, firstSeen, lastSeen) by server
+        | project server, attempts, addresses, entered = gotIn, enteredIps = coalesce(gotInFrom, ""), ips, positions, logins, programs, firstSeen, lastSeen
         | top {MaxRows} by attempts desc
         """, RecentDays);
 
@@ -191,6 +193,8 @@ public static class CloudQueries
         | extend ip = trim(@"\s+", tostring(ClientIP)), country = trim(@"\s+", tostring(ClientCountryOrRegion)), city = trim(@"\s+", tostring(ClientCity))
             | extend hidden = isempty(ip) or ip == "0.0.0.0"
             | extend place = iff(hidden, strcat(iff(isempty(country), "?", country), " / ", iff(isempty(city), "?", city)), ip)
+            | extend geo = geo_info_from_ip_address(iff(hidden, "", ip))
+            | extend lat = todouble(geo.latitude), lon = todouble(geo.longitude)
         """;
 
     // Refused by a protected function (401, 403), from one place, on several different addresses of the application: one address
@@ -211,12 +215,13 @@ public static class CloudQueries
             | summarize answered = sum(ItemCount), functions = strcat_array(make_set(Name, 5), ", ") by place;
         requests
         | where no
-        | summarize refused = sum(ItemCount), paths = dcount(path), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated)
+        | summarize refused = sum(ItemCount), paths = dcount(path), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated),
+            lat = take_any(lat), lon = take_any(lon)
             by place, hidden{(window > 75 ? ", hour = bin(TimeGenerated, 1h)" : "")}
         | where refused > {p.RefusedRequests.ToString(CultureInfo.InvariantCulture)} and paths >= {p.RefusedPaths.ToString(CultureInfo.InvariantCulture)}
-        | summarize arg_max(refused, paths, firstSeen, lastSeen) by place, hidden
+        | summarize arg_max(refused, paths, firstSeen, lastSeen, lat, lon) by place, hidden
         | join kind=leftouter got on place
-        | project place, hidden, refused, paths, answered = coalesce(answered, 0), functions = coalesce(functions, ""), firstSeen, lastSeen
+        | project place, hidden, refused, paths, answered = coalesce(answered, 0), functions = coalesce(functions, ""), firstSeen, lastSeen, lat, lon
         | where tolower(place) !in ({Literal(p.KnownPlaces)}) or (hidden and answered > 0 and refused > answered)
         | top {MaxRows} by refused desc
         """, RecentDays);
@@ -256,7 +261,8 @@ public static class CloudQueries
         | where isnotempty(form)
         {Place}
         | summarize calls = sum(ItemCount), answered = sumif(ItemCount, ResultCode startswith "2"), slow = sumif(ItemCount, DurationMs > 5000 and address matches regex @"{TimedForms}"),
-            errors = sumif(ItemCount, ResultCode startswith "5"), functions = strcat_array(make_set(Name, 5), ", "), sample = take_any(form), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated)
+            errors = sumif(ItemCount, ResultCode startswith "5"), functions = strcat_array(make_set(Name, 5), ", "), sample = take_any(form), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated),
+            lat = take_any(lat), lon = take_any(lon)
             by place, hidden
         | where answered > 0 or slow > 0 or errors > 0 or calls >= {InjectionAtLeast}
         | top {MaxRows} by calls desc

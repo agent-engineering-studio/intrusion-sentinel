@@ -1229,11 +1229,11 @@ processor (`uname -m` on the server: `x86_64` → x64, `aarch64` → arm64):
 From the command line, and straight to the server:
 
 ```bash
-gh release download v0.14.0 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
-scp intrusion-sentinel-0.14.0-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
+gh release download v0.15.0 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
+scp intrusion-sentinel-0.15.0-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
 ```
 
-Or build it from this repository: `make package VERSION=0.14.0` (add `RID=linux-arm64` for ARM); the file lands in
+Or build it from this repository: `make package VERSION=0.15.0` (add `RID=linux-arm64` for ARM); the file lands in
 `out/`.
 
 ### 2. Install it
@@ -1243,8 +1243,8 @@ On the server (Debian or Ubuntu, with fail2ban already running):
 ```bash
 cd /tmp
 sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf intrusion-sentinel-0.14.0-linux-x64.tar.gz
-cd intrusion-sentinel-0.14.0-linux-x64
+tar -xzf intrusion-sentinel-0.15.0-linux-x64.tar.gz
+cd intrusion-sentinel-0.15.0-linux-x64
 sudo ./install.sh
 ```
 
@@ -2096,7 +2096,8 @@ and has not yet been checked against a downloaded file.
 
 `Server:Mode=azure` reads the logs of an application on Azure through the Log Analytics query API. It is a separate service
 (`intrusion-sentinel-azure`, `127.0.0.1:8472`): it has none of the host's tools, no page, no investigations, fixes or
-actions. One service reads one workspace: each further one is an instance, `intrusion-sentinel-azure@<name>`, with its own
+actions. The page of the machine's own service shows on its map the places of the attempts each watch reports
+(`GET /api/azure-places`, read from the file `places.json` each watch writes next to its state: [on the page's map](azure.md#on-the-pages-map)). One service reads one workspace: each further one is an instance, `intrusion-sentinel-azure@<name>`, with its own
 key, state and port in `/etc/intrusion-sentinel/azure.d/<name>.env` ([more than one workspace](azure.md#more-than-one-workspace)).
 How to connect it: [Connect Azure](azure.md); a template for its machine: [A machine on Azure](azure-vm.md). The queries run in the tests on Microsoft's Kusto emulator (workflow
 `Azure queries`), and `app-insights` has been read from a real workspace; the other sources not yet: [how it is tested](azure.md#how-it-is-tested).
@@ -2357,7 +2358,7 @@ service, with `__` for each level: `Policy__AllowedCountries__0=IT`, `Logs__Time
 | Variable | Used by | What it is |
 |---|---|---|
 | `INTRUSION_MCP_API_KEY` | `make run` | A key of your choice for the local server, read from the environment and never written in a file |
-| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.14.0`) |
+| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.15.0`) |
 | `RID` | `make package` | `linux-x64` (default) or `linux-arm64` |
 | `TAG` | `make docker-build`, `docker-push`, `deploy` | The demo image's tag (default `dev`) |
 | `SVC` | `make lab-logs`, `make lab-shell` | The lab container: `server` (default for the shell), `attacker`, `tunnel`, `metasploit` |
