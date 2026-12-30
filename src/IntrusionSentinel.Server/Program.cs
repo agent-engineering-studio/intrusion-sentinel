@@ -33,6 +33,7 @@ using IntrusionSentinel.Server.Perimeter;
 using IntrusionSentinel.Server.Remediation;
 using IntrusionSentinel.Server.Sources;
 using IntrusionSentinel.Server.Tools;
+using IntrusionSentinel.Server.Trials;
 
 // The audit is this same binary, started by root on a timer (… audit): it takes its picture of the host and exits.
 if (args is ["audit", ..]) return AuditCollector.Run(args[1..], Console.Out);
@@ -123,6 +124,7 @@ if (!server.IsAzure)
         return 1;
     }
     builder.AddPageSignIn(page, authentication);
+    builder.AddTrials();
 }
 builder.Services.AddAuthorization(o =>
 {
@@ -372,6 +374,7 @@ else
 {
     app.MapRestApi(server.IsCollector);
     app.MapPageSignIn();
+    app.MapTrials();
     // A2A: the same services for an agent-to-agent client, no AI on the server (agent card + JSON-RPC at /a2a).
     app.MapA2a();
 }
