@@ -35,6 +35,22 @@ not do what its documents say.
 **To confirm at the first task of each tool**: the exact names of these options on the pinned version, and that each
 tool works when its target is the forwarder's address.
 
+**Confirmed on the pinned versions (2026-12-30)**, by reading each tool's own help inside the attacker's image:
+
+- Scanner, Nuclei 3.11.1 (release archive checked by SHA-256 for amd64 and arm64), templates at commit `7d56adf8`
+  (tag v10.5.5): `-u`, `-t`, `-H`, `-rl`, `-c`, `-bs`, `-pc`, `-timeout`, `-retries`, `-dr` (no redirects), `-ni` (no
+  outside callback service), `-duc` (no update check), `-jsonl`, `-or` (no request or answer in the results),
+  `-nc`, `-silent`, `-no-stdin`.
+- Tester, GoTestWAF v0.5.11, built from its source at commit `5daeba07` (it publishes no binary; the source archive
+  is checked by SHA-256): `--url`, `--testCasesPath`, `--configPath`, `--addHeader`, `--workers`, `--sendDelay`,
+  `--randomDelay`, `--maxIdleConns`, `--maxRedirects`, `--reportFormat` (`json` or `none`), `--reportPath`,
+  `--noEmailReport`, `--skipWAFBlockCheck`, `--skipWAFIdentification`, `--blockStatusCodes`, `--quiet`.
+- The image keeps only the templates and the families that `lab/attacker/checks/staging.json` names (a build step,
+  `lab/attacker/pick_checks.py`), and a test in the image fails when the two differ or a template's own tags are of a
+  forbidden kind. Templates that carry a list of paths to try (`phpinfo-files`, `swagger-api`, the backup files) were
+  left out: one of them alone sends tens of requests.
+- Still to confirm, with the scenarios against `lab-01`: that each tool works when its target is the forwarder.
+
 **Considered**: trusting the tools' own rate options alone (not ours to promise); writing the checks by hand (not what
 a stranger's tools find, which is the request).
 

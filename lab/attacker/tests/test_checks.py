@@ -52,6 +52,20 @@ class CheckSetTests(unittest.TestCase):
             self.assertFalse(checks.template_allowed(["exposure", tag.upper()], "http"))
         self.assertFalse(checks.template_allowed(["exposure"], "tcp"))
 
+    @unittest.skipUnless(Path("/lab/nuclei-templates").is_dir(), "only in the attacker's image, where the checks are")
+    def test_the_image_holds_exactly_the_named_checks_and_each_is_allowed(self):
+        sets = checks.load()
+        named = set(sets["staging"]["scanner"]["templates"])
+        root = Path("/lab/nuclei-templates")
+        self.assertEqual(named, {str(p.relative_to(root)) for p in root.rglob("*.yaml")})
+        for name in named:
+            text = (root / name).read_text()
+            tags = next(line.split(":", 1)[1].split(",") for line in text.splitlines() if line.strip().startswith("tags:"))
+            protocol = "http" if any(line.startswith("http:") for line in text.splitlines()) else "other"
+            self.assertTrue(checks.template_allowed(tags, protocol), name)
+        families = {p.stem for p in Path("/lab/gotestwaf/testcases/owasp").glob("*.yml")}
+        self.assertEqual(set(sets["staging"]["tester"]["families"]), families)
+
 
 if __name__ == "__main__":
     unittest.main()

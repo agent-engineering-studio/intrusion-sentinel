@@ -1,6 +1,34 @@
 {
   "version": 1,
   "limits": { "perSecond": 10, "perTrial": 2000 },
-  "scanner": { "tool": "nuclei", "toolVersion": "", "templatesCommit": "", "templates": [] },
-  "tester": { "tool": "gotestwaf", "toolVersion": "", "families": [] }
+  "scanner": {
+    "tool": "nuclei",
+    "toolVersion": "3.11.1",
+    "templatesCommit": "7d56adf81c64cc2473d828efbbf728b926667db1",
+    "templates": [
+      "http/exposures/configs/git-config.yaml",
+      "http/exposures/configs/laravel-env.yaml",
+      "http/exposures/configs/web-config.yaml",
+      "http/exposures/configs/dockerfile-hidden-disclosure.yaml",
+      "http/exposures/configs/exposed-vscode.yaml",
+      "http/exposures/configs/package-json.yaml",
+      "http/exposures/configs/composer-config.yaml",
+      "http/exposures/configs/htpasswd-detection.yaml",
+      "http/exposures/files/ds-store-file.yaml",
+      "http/vulnerabilities/generic/generic-env.yaml",
+      "http/misconfiguration/http-missing-security-headers.yaml",
+      "http/misconfiguration/server-status.yaml",
+      "http/misconfiguration/aspx-debug-mode.yaml",
+      "http/miscellaneous/robots-txt-endpoint.yaml",
+      "http/miscellaneous/security-txt.yaml"
+    ]
+  },
+  "tester": {
+    "tool": "gotestwaf",
+    "toolVersion": "v0.5.11",
+    "families": [
+      "sql-injection", "xss-scripting", "path-traversal", "crlf",
+      "shell-injection", "nosql-injection", "sst-injection", "xml-injection"
+    ]
+  }
 }
