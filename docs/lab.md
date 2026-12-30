@@ -23,7 +23,7 @@ The first start downloads and builds everything: it takes a while. At the end it
 | Open | What you see |
 |---|---|
 | **http://localhost:8090** | The **attack console**: one button per attack, and a live feed of what the attacker does |
-| **http://localhost:8089** | The test server's **monitoring page**: the map of the attacks, what to fix, the server's status. The other tabs ask for the user and password `make lab-up` printed |
+| **http://localhost:8089** | The test server's **monitoring page**: the map of the attacks, what to fix, the server's status. It asks to sign in first, with the user and password `make lab-up` printed (the page's administrator) |
 
 ## Try an attack
 

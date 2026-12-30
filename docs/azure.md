@@ -373,14 +373,77 @@ The map and the list show the place, what was tried, how many times, when, the l
 what who tried chose: an account name, a program's name, a function's name, a fragment of a request. Those stay in the
 answers of the watch, for who holds its key.
 
-**Without the page's password, less is told.** The map's public tab shows the places, but not the name you gave a
-watch (it shows `Azure`, or the watch's short name), not which sources a watch cannot read (only how many), and no
-address inside a network. Those say something of your organisation, not of who tries it. With the password, in the
-protected part of the page, they are shown. An address of yours that is on the internet, such as the office that
-mistypes a password ten times, is still a place on the public map.
+**On the map, less is told.** Nobody sees the map before signing in, and it is the same map for everyone who did, a
+viewer or an administrator. It shows the places, but not the name you gave a watch (it shows `Azure`, or the watch's
+short name), not which sources a watch cannot read (only how many), and no address inside a network. Those say
+something of your organisation, not of who tries it. They are in the answers of the watch, for who holds its key. An
+address of yours that is on the internet, such as the office that mistypes a password ten times, is still a place on
+the map.
 
 A country and a city are what the log says of the caller, and the position of an address is an estimate: neither is
 proof of where somebody is.
+
+## Signing in to the page with Microsoft Entra ID
+
+The monitoring page shows nothing before signing in. By default people sign in with a user name and a password kept on
+the machine (`sudo xrc-page add <name> --viewer` or `--admin`). On a virtual machine in Azure they can sign in with
+their own account of the organisation instead, with whatever the organisation asks (a second factor, a managed
+device). One way for each machine: with the Entra sign-in on, a user name and a password are not accepted.
+
+**Who sees what.** Whoever holds the Azure role *Virtual Machine Administrator Login* on the machine is an
+administrator of the page: the same role that lets a person sign in to the machine as administrator, given in the same
+place. It counts when given to the person, to a group the person is in, or on the resource group or the subscription.
+*Virtual Machine User Login*, *Owner* and *Contributor* are not enough. Every other account of the organisation is a
+viewer and sees the map. The page keeps no list of its own.
+
+**1. An administrator of Entra ID registers an application.** *App registrations > New registration*:
+
+- Supported account types: this organisation only (single tenant).
+- Platform: **Web**, with two redirect URIs: `<address>/auth/entra/callback` and `<address>/` (where the sign-out
+  comes back). `<address>` is what people type to open the page, for example `https://sentinel.example.com:8471`.
+- Under *Implicit grant and hybrid flows*, turn on **ID tokens**.
+
+No client secret and no certificate: none is needed, and none is kept on the machine. Note the *Directory (tenant) ID*
+and the *Application (client) ID*.
+
+**2. An administrator of Azure lets the machine read the roles.** Give the machine's managed identity the role
+**Reader** on the virtual machine (it needs `Microsoft.Authorization/roleAssignments/read`). The machine only reads
+who holds the role; it changes nothing in Azure or in Entra ID.
+
+**3. On the machine, turn it on.**
+
+```bash
+sudo xrc-page entra
+```
+
+It asks the two ids and the address, reads the machine's own Azure id from its metadata, uses the identity the watch
+of Azure already uses if there is one, and checks all of it before it changes anything: that Microsoft's sign-in knows
+the organisation, and that the identity can read the roles. Then it writes `/etc/intrusion-sentinel/page.env`,
+restarts the service and prints what to register. With values that are wrong, nothing changes and it says what is
+missing. Without asking: `sudo xrc-page entra --tenant <id> --client <id> --url https://name[:port]`.
+`sudo xrc-page status` says how people sign in now.
+
+**What to know.**
+
+- The page must have a name and a certificate that browsers accept, over HTTPS, and the people who enter must be able
+  to reach it. Opening the machine's firewall to them is your decision.
+- The role is read at the sign-in and again at most 30 minutes later (`Page:Entra:RoleCheckMinutes`, 1 to 60): a role
+  taken away stops counting within that time, with nothing to do on the machine. When Azure does not answer, the person
+  is a viewer: a missing answer is never a yes.
+- A session lasts at most 8 hours and is not renewed. The sign-out also ends Microsoft's session in that browser.
+- To let fewer people see the map: in Entra ID, *Enterprise applications >* the application *> Properties >
+  Assignment required*, then assign the people.
+- For this the machine talks to Microsoft's sign-in (`login.microsoftonline.com`, for its published keys) and to Azure
+  Resource Manager (`management.azure.com`, for the role). Nothing else.
+
+**When Microsoft's sign-in is broken and nobody can enter**, on the machine:
+
+```bash
+sudo xrc-page entra off
+```
+
+The page goes back to the user name and the password, with the accounts it had. The alerts and the watch do not depend
+on the sign-in: they go on meanwhile.
 
 **An empty layer is said, not assumed.** When a watch does not answer, the page says that its places are not shown.
 When a watch cannot read a source, the page names the source. When the page itself can no longer read the places, it

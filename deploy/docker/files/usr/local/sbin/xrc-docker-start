@@ -9,9 +9,9 @@
 #                          client such as Claude Desktop); only its hash is stored, kept in the volume like the first.
 #                          Proposing changes nothing: a person decides with xrc-remediate inside the container.
 #   PUBLIC_URL             https://… the address the AI agent uses, on the customer's domain
-#   DASHBOARD_USER, DASHBOARD_PASSWORD   the user (default admin) and password of the page's protected tabs; the map
-#                          is public. Given: the ones in use, applied at every start. No password: generated at the
-#                          first start and printed once in docker logs
+#   DASHBOARD_USER, DASHBOARD_PASSWORD   the page's first administrator (default admin; password: 10 characters at
+#                          least): everyone signs in. Given: the ones in use, applied at every start. No password:
+#                          generated at the first start and printed once in docker logs. More accounts: xrc-page
 #   DASHBOARD_ALLOW, DASHBOARD_PORT   who may open the page, and its port (see dashboard.sh)
 #   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, ALERTS_LANGUAGE, ALERTS_PAGE_URL   the alerts on the phone (install.sh writes
 #                          them to alerts.env: see xrc-alerts from-env)

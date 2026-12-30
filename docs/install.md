@@ -77,9 +77,15 @@ curl -s http://127.0.0.1:8470/healthz                                   # on the
 curl -s -H "X-API-Key: <your key>" https://sentinel.example.com/intrusion-mcp/api/status
 ```
 
-**5. Open the monitoring page** at `https://sentinel.example.com:8471` from your office network. The map is open to
-anyone who can reach the page; the other tabs ask for the user and password the installer printed. It has three tabs: the **map** of the attacks, **what to fix**, and the **server's
-status**.
+**5. Open the monitoring page** at `https://sentinel.example.com:8471` from your office network. Nothing is shown
+before signing in: sign in with the user and password the installer printed, which is the page's first administrator.
+It has three tabs: the **map** of the attacks, **what to fix**, and the **server's status**. For people who must see
+the map only, make a viewer: `sudo xrc-page add <name> --viewer`. On a virtual machine in Azure people can sign in
+with Microsoft Entra ID instead: see [Azure](azure.md#signing-in-to-the-page-with-microsoft-entra-id).
+
+**Upgrading from a version where the map was open?** The map now asks to sign in, and `install.sh` says so
+(`CHANGED: the map of the monitoring page is no longer open`). The account the page had is an administrator with the
+same password; a screen on a wall or an embedded page shows the sign-in until a person signs in on it.
 
 Then [connect Claude](connect-claude.md).
 

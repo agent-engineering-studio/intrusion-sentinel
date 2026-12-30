@@ -70,7 +70,7 @@ Five different things are called "access" on this machine. Each has its own way 
 | A person, for a terminal | The machine | **Azure Bastion** from the Azure portal: no SSH port is open. Either with the SSH key of the administrator `sentinel`, or, with `entraLogin=true`, with their own Microsoft Entra ID account | With Entra ID: whoever may assign roles on the machine. With the key: whoever holds the key file |
 | The machine | Your logs in Azure | Its **managed identity**. No password and no key on the disk: Azure gives it a token | Whoever may assign roles on the Log Analytics workspace: *Log Analytics Data Reader* |
 | An AI agent (Claude) | Intrusion Sentinel's MCP server | A **key** in the header `X-API-Key`. The machine keeps only its fingerprint | Whoever installed: the key is made at install |
-| A person, for the page | The monitoring page | A user name and a password made at install | Whoever installed |
+| A person, for the page | The monitoring page | Nothing is shown before signing in. Either a user name and a password kept on the machine (accounts made with `sudo xrc-page`), or their own Microsoft Entra ID account ([how](azure.md#signing-in-to-the-page-with-microsoft-entra-id)) | With the password: whoever is on the machine. With Entra ID: whoever may assign roles on the machine (*Virtual Machine Administrator Login* makes an administrator of the page) |
 | Intrusion Sentinel | Your Teams channel | The secret address of a Teams workflow | Whoever made the workflow in Teams |
 
 ### A terminal with a Microsoft Entra ID account

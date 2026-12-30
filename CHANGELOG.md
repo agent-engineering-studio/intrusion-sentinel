@@ -6,6 +6,41 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **The map of the monitoring page is no longer open: everyone signs in**
+  ([specification 005](specs/005-entra-page-sign-in/spec.md)). This is a change people notice. Before, whoever reached
+  the page saw the map, and only the other tabs asked for a user and a password. Now nothing is shown before signing
+  in: who signs in sees the map (a viewer), an administrator also sees *Da sistemare* and *Stato server*. There is no
+  setting that opens the map again. At the upgrade the account the page had becomes an administrator with the same
+  password, and `install.sh` prints `CHANGED: the map of the monitoring page is no longer open`. A screen on a wall
+  (`?view=map`) or a page embedded elsewhere now shows the sign-in. What to do: make an account for who must see the
+  map only (`sudo xrc-page add <name> --viewer`), and set the administrator's password again when you can
+  (`sudo xrc-page password <name>`), because the old one is kept in the weaker form nginx used. The keys of the MCP
+  server and of the REST API work as before.
+- **The server decides who reads what the page asks, not nginx.** The package's nginx site asks for no password of its
+  own any more, and `/etc/nginx/sentinel-dashboard/` holds no `htpasswd`. `DASHBOARD_USER` and `DASHBOARD_PASSWORD` are
+  now the page's first administrator; the password must be at least 10 characters.
+
+### Added
+- **Accounts for the page, with `xrc-page`.** `sudo xrc-page add <name> --viewer|--admin [--generate]`, `password`,
+  `remove`, `list`, `status`. Two kinds: a viewer sees the map, an administrator everything. The accounts are in
+  `/etc/intrusion-sentinel/page-users`, passwords hashed with PBKDF2-SHA256, readable by root and the service only. A
+  session is a cookie that a script cannot read and that goes only over HTTPS; it lasts at most 8 hours
+  (`Page:SessionHours`), is not renewed, and ends at the sign-out, at a restart of the service, and when the account is
+  removed or its password changes.
+- **Signing in to the page with Microsoft Entra ID**, for a virtual machine in Azure: `sudo xrc-page entra`. Who holds
+  the Azure role *Virtual Machine Administrator Login* on the machine is an administrator of the page; every other
+  account of the organisation sees the map. The page keeps no list of its own and no secret: the sign-in's answer is a
+  token signed by Microsoft, and the role is read with the machine's own identity, which needs the role *Reader* on the
+  machine. The role is read at the sign-in and again at most 30 minutes later; when Azure does not answer, the person is
+  a viewer. With it on, a user name and a password are not accepted. When Microsoft's sign-in is broken:
+  `sudo xrc-page entra off` on the server. See [docs/azure.md](docs/azure.md#signing-in-to-the-page-with-microsoft-entra-id).
+  Tested with sign-in answers made in the tests; not yet turned on on a real machine.
+- **Wrong passwords at the page's sign-in are slowed down.** After 5 in 15 minutes, by account and by address, the next
+  ones are refused for 30 seconds, then twice as long each time, up to 15 minutes. Where fail2ban is installed, a jail
+  `sentinel-page` bans for an hour an address with 10 refused sign-ins in 10 minutes, and the ban is in the log the
+  toolkit reads.
+
 ### Fixed
 - **`azure check` says once that a source never reached the workspace.** A table or a column the workspace does not know
   was reported as a raw query error, once for each question of the source. Now one line, `MISSING`, names the source and
