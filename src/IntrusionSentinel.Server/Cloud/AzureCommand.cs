@@ -9,10 +9,13 @@ namespace IntrusionSentinel.Server.Cloud;
 public static class AzureCommand
 {
     public const string DefaultEnvFile = "/etc/intrusion-sentinel/azure.env";
-    private const string Usage = "usage: azure check [--env-file <file>]";
+    private const string Usage = "usage: azure check [--env-file <file>] | azure init ... | azure hosts ... (azure hosts for their usage)";
 
     public static int Run(string[] args, TextWriter output)
     {
+        // What a setup uses, so that nobody writes a settings file by hand: see AzureSetupCommand.
+        if (args is ["init", ..]) return AzureSetupCommand.Init(args[1..], output);
+        if (args is ["hosts", ..]) return AzureSetupCommand.Hosts(args[1..], Console.In, output);
         string? file;
         if (args is ["check"]) file = File.Exists(DefaultEnvFile) ? DefaultEnvFile : null;
         else if (args is ["check", "--env-file", var given]) file = given;

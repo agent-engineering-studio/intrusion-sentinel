@@ -6,6 +6,48 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **`deploy/azure/setup.sh` stopped at "Your sign-in"** with "no organisation id came back", on a real sign-in. The
+  Azure command line writes a list of two values on two lines, and the setup read them as one line of two columns. It
+  now asks for one row.
+- **`deploy/azure/setup.sh` on a machine that reads the logs with an identity made for it** asked the reader's role for
+  the machine's own identity, which that watch does not use. It now reads which identity the watch on the machine names,
+  and uses that one for the role and for a new watch.
+
+### Added
+- **`deploy/azure/setup.sh` sets up several workspaces in one run**: answer `2,5` to the list. One workspace is one
+  watch, with its own approved hosts, key and port; the reader's role is asked on each. A workspace the machine watches
+  already keeps its settings and its key. At the end it sends a test message to the alert channel and says whether it left.
+
+### Changed
+- **`deploy/azure/setup.sh` asks less and shows names.** The lists show the name of a workspace with its group and its
+  subscription, never ids and paths. A machine that exists is chosen from a list read from Azure: a name is typed only
+  for a new machine. The name of the application in the messages is asked only when the machine has no watch yet.
+
+## [0.13.0] - 2026-12-29
+
+### Added
+- **A complete setup on Azure after one sign-in**: `az login`, then `deploy/azure/setup.sh`. It asks Azure which
+  subscriptions, workspaces and resources there are and what your sign-in may do, asks you only for decisions, creates the
+  machine after showing what it would create, installs Intrusion Sentinel on it with no port open, and starts the watch.
+  It never tells you to run a command or to edit a file. What your sign-in may not do it writes in one request for an
+  administrator, and goes on. Not tried yet on a real subscription: [the setup](docs/azure.md#the-setup-sign-in-start-it-answer).
+- **The approved hosts are found, not typed.** The setup places each host the application called against the host names
+  Azure gives for your resources: yours (the same name, character by character), Microsoft's platform, not placed,
+  internal. It proposes the first two, marks a resource created in the last 30 days, and approves nothing before a yes.
+- On the machine: `azure init` writes the settings of a watch, and `azure hosts list|add|remove|set|propose` keeps the
+  approved hosts numbered, so that nobody writes `Azure__ApprovedHosts__N` by hand.
+- `sudo xrc-check` says whether the setup is whole, and for each part that is off, why and what fixes it. Every install
+  ends with it: an install that stopped half-way no longer looks finished.
+- An AI agent can ask **which abuse reports there are to send**: the MCP tool `intrusion_abuse_reports` and
+  `GET /api/abuse-reports` list the attackers of the period with their network, the abuse desk, whether the report can be
+  sent and whether the address made real connections. Read-only, with a key that may only read. Sending, alone or after a
+  person looked, is decided in the agent: [the list of abuse reports](docs/reference.md#the-list-of-abuse-reports-for-an-agent).
+
+### Changed
+- [A machine on Azure](docs/azure-vm.md) now says everything the template writes (system, size, disk, network, firewall
+  rules, identity, alert, cost) and who signs in to what, and how.
+
 ## [0.12.1] - 2026-12-29
 
 ### Changed
@@ -246,7 +288,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.10.0...v0.11.0

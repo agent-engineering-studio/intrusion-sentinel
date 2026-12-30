@@ -206,12 +206,35 @@ public sealed class IntrusionTools(QueryScope scope, IHttpContextAccessor http, 
         return acts.Find(id, now) ?? throw new McpException($"No action {id}.");
     }
 
+    [McpServerTool(Name = "intrusion_abuse_reports", ReadOnly = true, OpenWorld = true),
+     Description(
+        "The abuse reports there are to send: the addresses the toolkit counts as attackers in the period (targeted or dangerous, never a " +
+        "trusted or private address), most serious first, each with its network and who runs it, what it did, when, the abuse desk the " +
+        "report goes to (sendable false with notSendableReason when there is none), realConnections (false: seen only in packets whose " +
+        "source can be forged, so someone may have made an innocent address look like an attacker) and reportState (never-asked, or the " +
+        "state of its report-abuse action: awaiting-approval, approved, sent...). Read-only, and only a proposal: no person approved these " +
+        "reports and a report cannot be taken back. Whether to send one, alone or after a person looked, is decided by you and by whoever " +
+        "runs you. Read one with intrusion_abuse_report and send it unchanged; when complete is false, fill in only its placeholders. At " +
+        "most 25; leftOut says how many more attackers were not looked at." + UntrustedHelp)]
+    public async Task<AbuseCandidatesResult> AbuseReports(
+        [Description("Hours back from now. Default and most: 168 (7 days), the period a report-abuse action looks at.")] int? hours = null,
+        CancellationToken ct = default)
+    {
+        var acts = actions ?? throw NotOnTheHost();
+        if (investigations is null) throw new McpException("Investigations are not available on this server.");
+        var (queries, now) = await OpenAsync(null, ct);
+        return await acts.CandidatesAsync(queries, now, hours, ct);
+    }
+
     [McpServerTool(Name = "intrusion_abuse_report", ReadOnly = true, OpenWorld = true),
      Description(
         "The abuse report of an attacker's address as a package to send with your own mail: to (the network owner's abuse desk, from the " +
         "registry), subject, body (written by the toolkit, with this server's public address), the evidence as an attachment (name and text) " +
         "with its SHA-256, complete (false while a placeholder is left: fill in only those), and the state of its report-abuse action. Send it " +
-        "only when that action is approved (status approved), unchanged, then call intrusion_abuse_report_sent." + UntrustedHelp)]
+        "unchanged. Two ways: ask for the toolkit's own approval with intrusion_act report-abuse, send when its status is approved and record " +
+        "it with intrusion_abuse_report_sent; or decide in your own process, with whoever runs you, in which case the toolkit keeps no " +
+        "record of the send. Read notice and realConnections first: when realConnections is false, have a person look. Only for an address " +
+        "the toolkit counts as an attacker (targeted or dangerous, seen in the last 7 days). The list: intrusion_abuse_reports." + UntrustedHelp)]
     public async Task<AbusePackage> AbuseReport(
         [Description("The attacker's address.")] string ip,
         CancellationToken ct = default)
@@ -221,7 +244,7 @@ public sealed class IntrusionTools(QueryScope scope, IHttpContextAccessor http, 
         if (investigations is null) throw new McpException("Investigations are not available on this server.");
         var (queries, now) = await OpenAsync(null, ct);
         var inv = await investigations.InvestigateAsync(queries, now, queries.Resolve(now, 168, null, null), ip.Trim(), true, ct);
-        return acts.Package(inv, now) ?? throw new McpException($"No abuse report for {ip}: verdict {inv.Verdict.Code}, no abuse desk in the registry or nothing to report.");
+        return acts.Package(inv, now) ?? throw new McpException($"No abuse report for {ip}: {AbuseCandidates.WhyNot(inv, now)} (verdict {inv.Verdict.Code}).");
     }
 
     [McpServerTool(Name = "intrusion_abuse_report_sent", ReadOnly = false, Destructive = false, Idempotent = true),

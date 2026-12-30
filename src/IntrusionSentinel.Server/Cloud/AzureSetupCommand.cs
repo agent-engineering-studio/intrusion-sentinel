@@ -1,0 +1,199 @@
+using System.Globalization;
+using IntrusionSentinel.Core.Cloud;
+
+namespace IntrusionSentinel.Server.Cloud;
+
+/// <summary>
+/// The commands a setup uses on the machine, so that no person writes a settings file by hand
+/// (specs/007-azure-guided-setup):
+/// <list type="bullet">
+/// <item><c>azure init --workspace &lt;id&gt; --name &lt;text&gt; --key-hash &lt;sha256&gt; [--client-id &lt;id&gt;] [--instance &lt;name&gt;]</c>:
+/// writes the settings of a watch. The key itself never comes here: only its fingerprint.</item>
+/// <item><c>azure hosts list | add &lt;host&gt;… | remove &lt;host&gt;… | set</c> (<c>set</c> reads the hosts on its input, one a
+/// line): the approved hosts, numbered by the command.</item>
+/// <item><c>azure hosts propose --inventory &lt;file&gt; [--page &lt;n&gt;]</c>: the hosts the application called in the last day,
+/// placed against the host names of the organisation's resources. It approves nothing.</item>
+/// </list>
+/// Every command takes <c>[--instance &lt;name&gt;]</c> for a named watch, or <c>[--env-file &lt;file&gt;]</c>. Exit 0 done, 1 refused or
+/// failed (with the reason), 2 usage. The answers are plain lines, tab-separated where a program reads them, and short:
+/// what Azure returns of a command run on a machine is cut to its last 4 KB.
+/// </summary>
+public static class AzureSetupCommand
+{
+    /// <summary>How many hosts one page of a proposal carries: under 4 KB also with the longest names.</summary>
+    public const int PageSize = 12;
+
+    private const string Usage =
+        "usage: azure init --workspace <id> --name <text> --key-hash <sha256> [--client-id <id>] [--instance <name>]\n" +
+        "       azure hosts list|add [<host>...]|remove <host>...|set [--instance <name>]   (add without a host, and set, read them on the input)\n" +
+        "       azure hosts propose --inventory <file> [--page <n>] [--instance <name>]";
+
+    public static int Init(string[] args, TextWriter output, string directory = AzureEnvFile.DefaultDirectory)
+    {
+        if (!Options(args, ["--workspace", "--name", "--key-hash", "--client-id", "--instance", "--env-file"], out var o, out var rest) || rest.Count > 0)
+        {
+            output.WriteLine(Usage);
+            return 2;
+        }
+        try
+        {
+            if (!o.TryGetValue("--workspace", out var workspace) || !Guid.TryParse(workspace, out var id))
+                throw new InvalidOperationException("--workspace: the workspace's id, such as 01234567-89ab-cdef-0123-456789abcdef (its 'customerId' in Azure)");
+            if (!o.TryGetValue("--name", out var name) || Name(name) is not { } shown)
+                throw new InvalidOperationException("--name: how the messages call this watch, 1 to 60 letters, digits, spaces and . _ -");
+            if (!o.TryGetValue("--key-hash", out var hash) || hash.Length != 64 || !hash.All(Uri.IsHexDigit))
+                throw new InvalidOperationException("--key-hash: the SHA-256 of the key, 64 hexadecimal characters. The key itself is never given to this command");
+            Guid? client = null;
+            if (o.TryGetValue("--client-id", out var clientText))
+                client = Guid.TryParse(clientText, out var c) ? c : throw new InvalidOperationException("--client-id: the client id of the machine's identity");
+            o.TryGetValue("--instance", out var instance);
+            var path = o.TryGetValue("--env-file", out var file) ? file : AzureEnvFile.PathOf(instance, directory);
+
+            var settings = new List<(string, string)>
+            {
+                ("ApiKeys__Hash", hash.ToLowerInvariant()),
+                ("Azure__WorkspaceId", id.ToString("D")),
+                ("Azure__Name", shown),
+            };
+            if (client is { } clientId) settings.Add(("Azure__ManagedIdentityClientId", clientId.ToString("D")));
+            // A named watch listens on its own port: without the line it would not start.
+            if (!string.IsNullOrEmpty(instance))
+                settings.Add(("Urls", $"http://127.0.0.1:{AzureEnvFile.PortFor(instance, directory).ToString(CultureInfo.InvariantCulture)}"));
+
+            var before = File.Exists(path) ? File.ReadAllLines(path) : [];
+            AzureEnvFile.Write(path, AzureEnvFile.WithSettings(before, settings));
+            output.WriteLine($"written\t{path}\t{(before.Length == 0 ? "new" : "updated")}\thosts={AzureEnvFile.Hosts(before).Count.ToString(CultureInfo.InvariantCulture)}");
+            return 0;
+        }
+        catch (InvalidOperationException ex) { output.WriteLine(ex.Message); return 1; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { output.WriteLine($"the settings file cannot be written ({ex.GetType().Name})"); return 1; }
+    }
+
+    public static int Hosts(string[] args, TextReader input, TextWriter output, Func<AzureOptions, ILogAnalytics>? logsFor = null, TimeProvider? clock = null,
+        string directory = AzureEnvFile.DefaultDirectory)
+    {
+        if (args.Length == 0 || args[0] is not ("list" or "add" or "remove" or "set" or "propose")
+            || !Options(args[1..], ["--instance", "--env-file", "--inventory", "--page"], out var o, out var names))
+        {
+            output.WriteLine(Usage);
+            return 2;
+        }
+        try
+        {
+            o.TryGetValue("--instance", out var instance);
+            var path = o.TryGetValue("--env-file", out var file) ? file : AzureEnvFile.PathOf(instance, directory);
+            if (!File.Exists(path)) throw new InvalidOperationException($"{path} does not exist: the watch is not set up yet (azure init)");
+            var lines = File.ReadAllLines(path);
+            var current = AzureEnvFile.Hosts(lines);
+            switch (args[0])
+            {
+                case "list" when names.Count == 0:
+                    foreach (var host in current) output.WriteLine(host);
+                    return 0;
+                case "add" when names.Count > 0:
+                    return Save(path, lines, current.Concat(names), current.Count, output);
+                // No name given: the hosts to add come on the input, one a line. What is approved already stays.
+                case "add":
+                    return Save(path, lines, current.Concat(Given(input)), current.Count, output);
+                case "remove" when names.Count > 0:
+                {
+                    var gone = names.Select(HostProposal.Normalize).ToHashSet(StringComparer.Ordinal);
+                    return Save(path, lines, current.Where(h => !gone.Contains(HostProposal.Normalize(h))), current.Count, output);
+                }
+                case "set" when names.Count == 0:
+                {
+                    return Save(path, lines, Given(input), current.Count, output);
+                }
+                case "propose" when names.Count == 0 && o.TryGetValue("--inventory", out var inventory):
+                {
+                    var page = o.TryGetValue("--page", out var p) && int.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= 1 ? n : 1;
+                    var options = AzureCommand.Read(lines);
+                    options.Validate(forCheck: true);
+                    var logs = logsFor?.Invoke(options) ?? new LogAnalyticsClient(LogAnalyticsClient.CreateHttp(), LogAnalyticsClient.CreateCredential(options), options);
+                    return ProposeAsync(options, logs, HostProposal.ReadInventory(File.ReadLines(inventory)), page, output, clock ?? TimeProvider.System)
+                        .GetAwaiter().GetResult();
+                }
+                default:
+                    output.WriteLine(Usage);
+                    return 2;
+            }
+        }
+        catch (InvalidOperationException ex) { output.WriteLine(ex.Message); return 1; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { output.WriteLine($"a file cannot be read or written ({ex.GetType().Name})"); return 1; }
+        catch (Exception ex) when (ex is LogAnalyticsException or CloudAnswerException) { output.WriteLine($"the workspace did not answer: {ex.Message}"); return 1; }
+    }
+
+    private static List<string> Given(TextReader input)
+    {
+        var given = new List<string>();
+        while (input.ReadLine() is { } line) if (!string.IsNullOrWhiteSpace(line)) given.Add(line.Trim());
+        return given;
+    }
+
+    private static int Save(string path, string[] lines, IEnumerable<string> hosts, int before, TextWriter output)
+    {
+        var updated = AzureEnvFile.WithHosts(lines, hosts);
+        AzureEnvFile.Write(path, updated);
+        output.WriteLine($"approved\t{AzureEnvFile.Hosts(updated).Count.ToString(CultureInfo.InvariantCulture)}\twas\t{before.ToString(CultureInfo.InvariantCulture)}");
+        return 0;
+    }
+
+    /// <summary>
+    /// One page of the proposal. First line: <c>page n/m total t</c>. Then one host a line, tab-separated: group, proposed,
+    /// new, approved, calls, host, resource, type, resource group, subscription, created. The host is a name the
+    /// application called, read from the logs: it is data to show, and the fields after it come from the setup's own list.
+    /// </summary>
+    internal static async Task<int> ProposeAsync(AzureOptions options, ILogAnalytics logs, IReadOnlyList<ResourceHost> inventory, int page, TextWriter output,
+        TimeProvider clock)
+    {
+        var now = clock.GetUtcNow();
+        var approved = options.Policy.ApprovedHosts;
+        // Asked with nothing approved, so that every host the application called comes back, the approved ones too.
+        var all = options.Policy with { ApprovedHosts = [] };
+        var called = new List<CalledHost>();
+        foreach (var query in CloudQueries.For(CloudSources.AppInsights, all, (int)CloudWatch.MaxWindow.TotalMinutes, now).Where(q => q.Id == CloudQueries.Hosts))
+        {
+            var table = await logs.QueryAsync(query, CancellationToken.None);
+            called.AddRange(CloudRules.Read(query.Id, table, all, now)
+                .Where(s => s.Rule is CloudRules.UnapprovedHost or CloudRules.InternalAddress)
+                .Select(s => new CalledHost(s.Subject, s.Count, s.Rule == CloudRules.InternalAddress)));
+        }
+        var placed = HostProposal.Place(called, inventory, approved, now);
+        var pages = Math.Max(1, (placed.Count + PageSize - 1) / PageSize);
+        output.WriteLine($"page {Math.Min(page, pages).ToString(CultureInfo.InvariantCulture)}/{pages.ToString(CultureInfo.InvariantCulture)} total {placed.Count.ToString(CultureInfo.InvariantCulture)}");
+        foreach (var p in placed.Skip((Math.Min(page, pages) - 1) * PageSize).Take(PageSize))
+            output.WriteLine(string.Join('\t', p.Group, p.Proposed ? "yes" : "no", p.New ? "new" : "-", p.Approved ? "approved" : "-",
+                p.Calls.ToString(CultureInfo.InvariantCulture), p.Host, Cut(p.Resource), Cut(p.Type), Cut(p.ResourceGroup), Cut(p.Subscription),
+                p.Created?.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "-"));
+        return 0;
+    }
+
+    // A field of a page: short, so that a page fits what Azure returns, and with nothing that could end the line.
+    private static string Cut(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "-";
+        var clean = new string(text.Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
+        return clean.Length > 40 ? clean[..39] + "…" : clean;
+    }
+
+    // The name in the messages: shown to people, written in a settings file. Nothing that could end the line or the value.
+    private static string? Name(string text)
+    {
+        var name = text.Trim();
+        return name.Length is >= 1 and <= 60 && name.All(c => char.IsLetterOrDigit(c) || c is ' ' or '.' or '_' or '-') ? name : null;
+    }
+
+    /// <summary>The options that take a value, and what is left. False when an option is unknown, repeated or has no value.</summary>
+    private static bool Options(string[] args, string[] known, out Dictionary<string, string> options, out List<string> rest)
+    {
+        options = new Dictionary<string, string>(StringComparer.Ordinal);
+        rest = [];
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (!args[i].StartsWith("--", StringComparison.Ordinal)) { rest.Add(args[i]); continue; }
+            if (!known.Contains(args[i]) || i + 1 >= args.Length || !options.TryAdd(args[i], args[i + 1])) return false;
+            i++;
+        }
+        return true;
+    }
+}

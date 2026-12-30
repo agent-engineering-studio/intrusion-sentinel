@@ -482,7 +482,33 @@ an address seen only in packets, and any ban put by hand on the server.
 - `sudo xrc-actions undo <id>` and `off --undo-all` are a person's commands and need no approval. They remove only the bans
   they name: another ban on the same address stays.
 
-**The faces.** MCP: `intrusion_act`, `intrusion_actions`, `intrusion_abuse_report`, `intrusion_abuse_report_sent`, and
+### The list of abuse reports for an agent
+
+An organisation may want its own AI agent to handle the abuse reports, with its own mail and its own rules. For that the
+agent can ask **which reports there are** (`intrusion_abuse_reports`, `GET /api/abuse-reports?hours=`) and read each one
+(`intrusion_abuse_report`). Both are read-only, and a key that may only read is enough.
+
+- **It is a proposal.** The toolkit lists the addresses it counts as attackers (targeted or dangerous, never a trusted or
+  private address) and writes each report: the recipient from the network's registry, its own text, the evidence with
+  its checksum. Nobody approved them. Nothing is kept: the list is worked out again at each request.
+- **Sending is decided in the agent**, by whoever runs it: alone, or after a person looked. Intrusion Sentinel sends
+  nothing and takes no part in that decision. A report cannot be taken back.
+- **`realConnections`** says whether the address did something a forged packet cannot do (accounts tried over SSH, web
+  requests, activity inside the host). When it is `false`, someone may have made an innocent address look like an
+  attacker: have a person look before that report leaves.
+- **The toolkit does not learn of a send the agent decided by itself**: the candidate stays `never-asked`, and the agent
+  keeps its own record so as not to report twice. Only a report that went through `intrusion_act report-abuse` and a
+  person's approval can be recorded as sent, with `intrusion_abuse_report_sent`.
+- **A candidate is what `intrusion_act report-abuse` would accept as a target**: the same level, the same kinds of
+  address, the same 7 days. The list never offers an address the action would refuse, and the report of one address is
+  given under the same rule.
+- **The recipient is one plain e-mail address** taken from the network's registry. A value that holds several addresses,
+  a display name or anything else is not used: whoever runs the attacking network writes that record.
+- Before sending, an agent should check at least: that `sendable` and `complete` are true (with `complete` false, fill
+  in only the placeholders the report lists, and do not send it with one left), that the recipient is the one the toolkit
+  gave, that the text is otherwise unchanged, and that it has not already reported that network lately.
+
+**The faces.** MCP: `intrusion_act`, `intrusion_actions`, `intrusion_abuse_reports`, `intrusion_abuse_report`, `intrusion_abuse_report_sent`, and
 `actions[]` in `intrusion_investigate` (each action with its risk, who decides it here and, if it would be refused
 or if a person must lift a ban, why). REST: `POST /api/actions` (`action`, `target`, `hours?`, `requestId?`, `reason?`: 202 accepted, 200 the existing
 one, 400, 403 a read-only key or the agents switched off, 503 no executor, 409 target refused with the reason, 429 cap), `GET /api/actions?hours=`,
@@ -1203,11 +1229,11 @@ processor (`uname -m` on the server: `x86_64` → x64, `aarch64` → arm64):
 From the command line, and straight to the server:
 
 ```bash
-gh release download v0.12.1 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
-scp intrusion-sentinel-0.12.1-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
+gh release download v0.13.0 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
+scp intrusion-sentinel-0.13.0-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
 ```
 
-Or build it from this repository: `make package VERSION=0.12.1` (add `RID=linux-arm64` for ARM); the file lands in
+Or build it from this repository: `make package VERSION=0.13.0` (add `RID=linux-arm64` for ARM); the file lands in
 `out/`.
 
 ### 2. Install it
@@ -1217,8 +1243,8 @@ On the server (Debian or Ubuntu, with fail2ban already running):
 ```bash
 cd /tmp
 sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf intrusion-sentinel-0.12.1-linux-x64.tar.gz
-cd intrusion-sentinel-0.12.1-linux-x64
+tar -xzf intrusion-sentinel-0.13.0-linux-x64.tar.gz
+cd intrusion-sentinel-0.13.0-linux-x64
 sudo ./install.sh
 ```
 
@@ -1833,7 +1859,8 @@ The period is the last 24 hours by default (`hours`, max 720), or `since`/`until
 | `intrusion_investigate` | The dossier of one address: owner, reverse DNS, registry (RDAP, abuse e-mail), actor, report, reputation (if keys are set), verdict, steps with the commands a person runs, abuse report draft, evidence with SHA-256, and `actions[]` (what an agent could ask, who decides it here, why not). Passive only; `outside=false` keeps it to the logs. |
 | `intrusion_act` | **Writes; needs the `act` role.** Asks for one action on an attacker's address (`keep-evidence`, `block-address`, `unblock`, `block-network`, `report-abuse`, `report-abuseipdb`; `hours`, `requestId`, `reason`). Applied within a minute when the agent may decide it (an `unblock` only of a ban the agent decided alone), otherwise waiting for `sudo xrc-actions approve <id>`. See [letting an agent act](#letting-an-agent-act-after-an-investigation). |
 | `intrusion_actions` | The actions agents asked for and their state (`queued`, `awaiting-approval`, `approved`, `applied`, `refused`, `failed`, `undone`, `expired`, `rejected`, `sent`), the level, whether a person switched them off. |
-| `intrusion_abuse_report` | The abuse report as a package to send with the agent's own mail: recipients from the registry, the toolkit's text, the evidence as an attachment with its SHA-256, and the state of its `report-abuse` action. |
+| `intrusion_abuse_reports` | The abuse reports there are to send, most serious first (at most 25, `leftOut` says how many more): for each attacker of the period its network and who runs it, what it did and when, the abuse desk, `sendable` (with `notSendableReason`), `complete` (false while the text holds a placeholder), `realConnections` (false: seen only in packets whose source can be forged) and `reportState` (`never-asked`, or the state of its `report-abuse` action). Read-only: a proposal, which no person approved. `hours` (default and most: 168, the period a `report-abuse` action looks at). One request at a time, and the answer is reused for a minute. See [the list of abuse reports](#the-list-of-abuse-reports-for-an-agent) |
+| `intrusion_abuse_report` | The abuse report as a package to send with the agent's own mail: recipients from the registry, the toolkit's text, the evidence as an attachment with its SHA-256, the state of its `report-abuse` action, `realConnections` and a `notice` that says what the package is. Only for an address the toolkit counts as an attacker (targeted or dangerous, seen in the last 7 days): for any other the answer says why there is none. |
 | `intrusion_abuse_report_sent` | **Writes; needs the `act` role.** Records that an approved abuse report was sent (by whom, the message id). |
 | `intrusion_host_activity` | What happened **inside** the server (Falco): each alert with its rule, attack type, severity, account, command, file, and the address it was tied to (`ssh-session` or `web-exploit`) or none. Filters: `attackType`, `unlinkedOnly`. |
 | `intrusion_guardians` | The server's protection as configured now: each guardian with its role, status (ok / stopped / log-unreadable / missing), version, mode (detection or blocking); the TCP ports open to the network; sshd's settings; and how the AI agent reaches the server (the customer's domain, or a temporary test tunnel). |
@@ -2099,6 +2126,25 @@ has no recent reading, or in the last day was too big to read completely; `rules
 `IntrusionSentinel.Server azure check [--env-file <file>]` reads every source once and sends nothing: exit 0 if all answered and
 `app-insights` and `sql-audit` have data, 1 if not, 2 for a wrong command.
 
+**The settings, without a file written by hand.** These are what [the setup](azure.md#the-setup-sign-in-start-it-answer)
+runs on the machine; a person can run them too, as root. Each takes `--instance <name>` for a named watch.
+
+| Command | What it does |
+|---|---|
+| `azure init --workspace <id> --name <text> --key-hash <sha256> [--client-id <id>]` | Writes the settings of a watch. It takes the **fingerprint** of the key, never the key. A named watch gets a free port by itself. Run again, it changes only what is given and keeps the approved hosts |
+| `azure hosts list` | The approved hosts, one a line |
+| `azure hosts add [<host>…]`, `azure hosts remove <host>…` | Adds or removes hosts. Without a host, `add` reads them on its input, one a line. The lines `Azure__ApprovedHosts__N` are written again, numbered from 0 with no gap, also those written by hand in another case or with spaces |
+| `azure hosts set` | Replaces the list with the hosts given on its input, one a line |
+| `azure hosts propose --inventory <file> [--page <n>]` | The hosts the application called in the last day, each placed against a list of the organisation's resources and their host names: `yours` (the same name, and one Azure itself gave), `named` (the same name, but one a person chose on the resource, such as a custom domain), `platform` (`login.microsoftonline.com`, `graph.microsoft.com`, `management.azure.com`), `not-placed`, `internal`. Only `yours` and `platform` are marked as proposed. It approves nothing. In pages of 12 |
+
+Only an exact host name, or an exact address in numbers, is accepted: a pattern, a scheme, a port or a path is refused and
+nothing is written. After a change, restart the watch: `sudo systemctl restart intrusion-sentinel-azure`.
+
+**Is the setup whole?** `sudo xrc-check` lists each part that should be on (the install itself, the key, the watch of
+the machine, the alert channel, each watch of Azure with its approved hosts and its sources, the monitoring page): `ok`,
+or `OFF` with the reason and the fix. `--quiet` shows only what is off. Exit 0 whole, 1 not. A source of logs with no
+data is a `note`, not a fault of the setup: someone must send those logs to the workspace. `install.sh` ends with it.
+
 ---
 
 ## A server nobody can call: collector and agent (experimental)
@@ -2306,7 +2352,7 @@ service, with `__` for each level: `Policy__AllowedCountries__0=IT`, `Logs__Time
 | Variable | Used by | What it is |
 |---|---|---|
 | `INTRUSION_MCP_API_KEY` | `make run` | A key of your choice for the local server, read from the environment and never written in a file |
-| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.12.1`) |
+| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.13.0`) |
 | `RID` | `make package` | `linux-x64` (default) or `linux-arm64` |
 | `TAG` | `make docker-build`, `docker-push`, `deploy` | The demo image's tag (default `dev`) |
 | `SVC` | `make lab-logs`, `make lab-shell` | The lab container: `server` (default for the shell), `attacker`, `tunnel`, `metasploit` |

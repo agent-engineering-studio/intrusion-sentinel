@@ -135,6 +135,8 @@ public sealed class InvestigationService(InvestigationOptions options, HttpClien
         }
         catch (Exception ex) when (ex is System.Net.Sockets.SocketException or OperationCanceledException or ArgumentException)
         {
+            // The caller went away: not an answer. Kept, it would say "no name" for hours.
+            if (ex is OperationCanceledException && ct.IsCancellationRequested) throw;
             return null;
         }
     }
@@ -155,6 +157,8 @@ public sealed class InvestigationService(InvestigationOptions options, HttpClien
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
         {
+            // The caller went away: not an answer. Kept, it would say "no abuse desk" for hours.
+            if (ex is OperationCanceledException && ct.IsCancellationRequested) throw;
             logger.LogInformation("RDAP lookup failed: {Error}", ex.GetType().Name);
             return null;
         }

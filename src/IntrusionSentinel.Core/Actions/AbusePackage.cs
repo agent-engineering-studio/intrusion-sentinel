@@ -9,8 +9,9 @@ namespace IntrusionSentinel.Core.Actions;
 /// The abuse report as an agent sends it: recipients from the registry, subject and body written by the toolkit, the
 /// evidence as an attachment with its SHA-256. <c>Complete</c> is false while a placeholder is left (the server's public
 /// address, the signature): the sender fills it in, or the customer sets them. <c>ActionId</c> and <c>Status</c>: the
-/// report-abuse action, when one was asked; only an approved one may be sent, and the send is recorded with
-/// <c>POST /api/ips/{ip}/abuse-report/sent</c>.
+/// report-abuse action, when one was asked. Two ways to send: through that action (send when it is approved, then record
+/// the send with <c>POST /api/ips/{ip}/abuse-report/sent</c>), or by a decision taken in the agent's own process, of which
+/// the toolkit keeps no record. <c>RealConnections</c> and <c>Notice</c> say what to weigh before sending.
 /// </summary>
 public sealed record AbusePackage(
     string Ip,
@@ -28,6 +29,15 @@ public sealed record AbusePackage(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SentBy,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? SentAt)
 {
+    /// <summary>
+    /// False when the address was seen only in what a forged packet can produce (closed-port probes, IDS signatures,
+    /// shared blocklists): someone may have made an innocent address look like an attacker. Have a person look first.
+    /// </summary>
+    public bool RealConnections { get; init; } = true;
+
+    /// <summary>What the package is: the toolkit's proposal. Approved by a person only when <c>Status</c> says so.</summary>
+    public string Notice => AbuseCandidates.Notice;
+
     public const string AddressPlaceholder = "[OUR PUBLIC ADDRESS]";
     public const string SignaturePlaceholder = "[NAME, COMPANY, CONTACT]";
 
@@ -52,7 +62,8 @@ public sealed record AbusePackage(
             .ToString();
         return new AbusePackage(investigation.Ip, draft.To, draft.Subject, body,
             $"evidence-{investigation.Ip.Replace(':', '-')}.txt", attachment, evidence.Sha256, left.Count == 0, left,
-            null, null, null, null, null);
+            null, null, null, null, null)
+        { RealConnections = ActionPolicy.ConnectionEvidence(investigation.Report) };
     }
 }
 

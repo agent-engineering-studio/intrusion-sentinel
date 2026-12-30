@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# xrc-check: is the setup whole? One line for each part that should be on: ok, or what is off, why, and what fixes it.
+# It changes nothing. An install that stopped half-way, a watch with no channel to warn anyone, a workspace that is not
+# being read: each looked finished to a person, and this says it.
+#
+#   xrc-check            every part, then one line: WHOLE, or how many parts are off
+#   xrc-check --quiet    only the parts that are off, and the last line
+#
+# Exit 0 whole, 1 something that should be on is off, 2 usage. Run as root (it reads the settings).
+set -uo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export LC_ALL=C.UTF-8
+
+if [[ $EUID -ne 0 ]]; then exec sudo -- "$0" "$@"; fi
+
+ETC_DIR=/etc/intrusion-sentinel
+APP_DIR=/opt/intrusion-sentinel
+BIN=$APP_DIR/IntrusionSentinel.Server
+SERVICE=intrusion-sentinel
+USER_NAME=intrusion-sentinel
+QUIET=0
+case "${1:-}" in
+  "") ;;
+  --quiet) QUIET=1 ;;
+  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac
+
+OFF=0
+ok()  { [[ $QUIET -eq 1 ]] || printf 'ok       %s\n' "$1"; }
+# off <what> <why> <fix>: something that should be on is not.
+off() { OFF=$((OFF + 1)); printf 'OFF      %s: %s\n         fix: %s\n' "$1" "$2" "$3"; }
+# note <what> <text>: not a fault of the setup, but a person should know.
+note() { [[ $QUIET -eq 1 ]] || printf 'note     %s: %s\n' "$1" "$2"; }
+
+answers() { curl -fsS -o /dev/null --max-time 5 "$1/healthz" 2>/dev/null; }
+
+# ---- the install itself: every command install.sh puts last is there, so it did not stop half-way ----
+missing=""
+for f in "$BIN" /usr/local/sbin/xrc-alerts /usr/local/sbin/xrc-geo "/etc/systemd/system/$SERVICE.service"; do
+  [[ -e "$f" ]] || missing="$missing ${f##*/}"
+done
+if [[ -n "$missing" ]]; then
+  off "the install" "it did not finish: missing$missing" "run install.sh again from the package's folder, and read where it stops"
+else
+  ok "the install: every part is in place"
+fi
+
+# ---- the watch of the machine itself ----
+if [[ ! -s "$ETC_DIR/env" ]]; then
+  off "the key of the MCP server" "no key is stored ($ETC_DIR/env)" "sudo ./install.sh --new-key from the package's folder"
+elif ! systemctl is-active --quiet "$SERVICE"; then
+  off "the watch of this machine" "the service $SERVICE is not running" "sudo systemctl restart $SERVICE; then sudo journalctl -u $SERVICE -n 50"
+elif ! answers http://127.0.0.1:8470; then
+  off "the watch of this machine" "the service runs but does not answer yet" "wait a minute and run xrc-check again; then sudo journalctl -u $SERVICE -n 50"
+else
+  ok "the watch of this machine: running"
+fi
+
+# ---- the alerts ----
+channels=""
+if [[ -f "$ETC_DIR/alerts.env" ]]; then
+  grep -q '^Alerts__Telegram__BotToken=.' "$ETC_DIR/alerts.env" && channels="Telegram"
+  grep -q '^Alerts__Teams__WorkflowUrl=.' "$ETC_DIR/alerts.env" && channels="${channels:+$channels, }Teams"
+fi
+if [[ -z "$channels" ]]; then
+  off "the alerts" "no channel is set: nobody will be warned" "sudo xrc-alerts teams, or sudo xrc-alerts telegram"
+else
+  ok "the alerts: $channels"
+fi
+
+# ---- each watch of Azure: its settings, its service, its approved hosts, its sources ----
+# watch <label> <settings file> <unit> <url>
+watch() {
+  local label="$1" file="$2" unit="$3" url="$4" hosts out line
+  if ! grep -q '^Azure__WorkspaceId=.' "$file" 2>/dev/null; then
+    off "$label" "its settings have no workspace ($file)" "run the setup again, or: sudo $BIN azure init"
+    return
+  fi
+  hosts="$(grep -c '^Azure__ApprovedHosts__[0-9][0-9]*=.' "$file" 2>/dev/null || true)"
+  if [[ "${hosts:-0}" -eq 0 ]]; then
+    off "$label" "no host is approved: the watch refuses to start, or would report every call" "run the setup again to choose them, or: sudo $BIN azure hosts add <host>"
+  fi
+  if [[ -z "$url" ]]; then
+    off "$label" "its settings have no line Urls=http://127.0.0.1:<port>" "sudo $BIN azure init --instance <name> ... writes it"
+  elif ! systemctl is-active --quiet "$unit"; then
+    off "$label" "the service $unit is not running: this workspace is not being watched" "sudo systemctl enable --now $unit; then sudo journalctl -u $unit -n 50"
+  elif ! answers "$url"; then
+    off "$label" "the service runs but does not answer" "sudo journalctl -u $unit -n 50"
+  else
+    ok "$label: running, ${hosts:-0} approved host(s)"
+  fi
+  # The sources: asked once. A source with no data is not a fault of the setup, but nobody watches what it would say.
+  # As the service's own user, not as root: it calls Azure with the machine's identity, and needs nothing more to read
+  # the settings than the service has.
+  if out="$(runuser -u "$USER_NAME" -- "$BIN" azure check --env-file "$file" 2>&1)"; then
+    ok "$label: every source of logs answers"
+  else
+    while IFS= read -r line; do
+      case "$line" in
+        FAILED*) note "$label" "${line#FAILED  } (the logs of this source are not sent to the workspace, or the machine may not read them: ask who runs the subscription)" ;;
+        EMPTY*)  note "$label" "${line#EMPTY   }" ;;
+      esac
+    done <<< "$out"
+  fi
+}
+
+if [[ -f "$ETC_DIR/azure.env" ]]; then
+  watch "the watch of Azure" "$ETC_DIR/azure.env" "$SERVICE-azure" http://127.0.0.1:8472
+fi
+for f in "$ETC_DIR"/azure.d/*.env; do
+  [[ -f "$f" ]] || continue
+  name="${f##*/}"; name="${name%.env}"
+  # A watch's name is lower-case letters and digits: a file called otherwise is not one, and its name is never printed.
+  [[ "$name" =~ ^[a-z0-9]{1,20}$ ]] || continue
+  url="$(sed -n 's|^Urls=\(http://127\.0\.0\.1:[0-9][0-9]*\)$|\1|p' "$f" | tail -n 1)"
+  watch "the watch of Azure '$name'" "$f" "$SERVICE-azure@$name" "$url"
+done
+
+# ---- the monitoring page, when it was installed ----
+if [[ -d /etc/nginx/sentinel-dashboard ]]; then
+  if [[ ! -e /etc/nginx/sites-available/sentinel-dashboard && ! -e /etc/nginx/conf.d/sentinel-dashboard.conf ]]; then
+    off "the monitoring page" "nginx refused its site, which was removed" "run install.sh again: it now says why nginx refuses"
+  elif ! systemctl is-active --quiet nginx; then
+    off "the monitoring page" "nginx is not running" "sudo systemctl restart nginx; then sudo nginx -t"
+  else
+    ok "the monitoring page: served by nginx"
+  fi
+fi
+
+if [[ $OFF -eq 0 ]]; then echo "WHOLE: everything that should be on is on."; exit 0; fi
+echo "NOT WHOLE: $OFF part(s) off. Each says its fix above."
+exit 1

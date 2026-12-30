@@ -31,6 +31,9 @@ _site/
 .claude/audit/
 .claude/settings.local.json
 
+# Written by deploy/azure/setup.sh for an administrator: it names people and resources of the organisation.
+sentinel-request-for-administrator.txt
+
 # Confidential files of the organisation that uses the toolkit: this repository is public, never commit them.
 # Only the README and the empty templates are published (see private/README.md).
 /private/*
