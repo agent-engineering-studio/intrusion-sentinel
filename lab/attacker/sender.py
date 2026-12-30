@@ -19,6 +19,8 @@ MARK_HEADER = "X-Intrusion-Sentinel-Trial"
 USER_AGENT = "intrusion-sentinel-lab-trial"
 # Answers that mean "stopped by a defence": they are results, never a reason to stop the trial.
 REFUSED = frozenset({403, 406, 429})
+# The most of an answer's body that is read: enough for a tool to judge it, never a download.
+MAX_BODY = 256 * 1024
 
 _TRIAL_ID = re.compile(r"^t-[0-9]{8}-[0-9]{4}$")
 _HOST = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
@@ -51,7 +53,8 @@ def _transport(scheme, host, port, method, path, headers, body, timeout):
         conn = http.client.HTTPConnection(host, port, timeout=timeout)
     try:
         conn.request(method, path, body=body, headers=headers)
-        return conn.getresponse().status
+        response = conn.getresponse()
+        return response.status, response.getheaders(), response.read(MAX_BODY)
     finally:
         conn.close()
 
@@ -81,6 +84,10 @@ class Sender:
 
     def send(self, method, path, headers=None, body=None, host=None):
         """One request. Returns the status, or None when nothing answered. Raises Stopped when the trial is over."""
+        return self.exchange(method, path, headers, body, host)[0]
+
+    def exchange(self, method, path, headers=None, body=None, host=None):
+        """One request, with the answer's headers and the start of its body: (status, headers, body), or (None, [], b"")."""
         if host is not None and str(host).lower() != self.host:
             raise ValueError("a trial sends to its own host only")
         if method not in ("GET", "POST", "HEAD", "OPTIONS", "PUT", "PATCH", "DELETE"):
@@ -106,11 +113,12 @@ class Sender:
             sent["User-Agent"] = USER_AGENT
             sent[MARK_HEADER] = self.trial
             try:
-                status = self._transport(self.scheme, self.host, self.port, method, path, sent, body, 15)
+                answer = self._transport(self.scheme, self.host, self.port, method, path, sent, body, 15)
             except (OSError, http.client.HTTPException):
-                status = None
+                answer = None
+            status, got, text = answer if isinstance(answer, tuple) else (answer, [], b"")
             self._count(status)
-            return status
+            return status, got, text
 
     def _count(self, status):
         failed = status is None or status >= 500

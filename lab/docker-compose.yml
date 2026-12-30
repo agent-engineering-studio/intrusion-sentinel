@@ -91,6 +91,8 @@ services:
     volumes:
       # The employee's VPN configuration written by lab-01: the lost laptop of the VPN scenarios (read-only here).
       - lab-vpn:/lab/vpn:ro
+      # The records of the trials (specification 010): facts only, kept across a restart.
+      - lab-trials:/lab/trials
     ports:
       - "127.0.0.1:8090:8090"
     networks:
@@ -159,6 +161,7 @@ volumes:
   tunnel-state: {}
   # lab-01 writes an employee's VPN configuration here; the attacker reads it (the "stolen laptop").
   lab-vpn: {}
+  lab-trials: {}
   # lab-01's package state (approved advice): kept by make lab-down and rebuilds, deleted by make lab-reset.
   lab-state: {}
 

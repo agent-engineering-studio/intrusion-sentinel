@@ -16,9 +16,9 @@ only; T027 to T029 are a person's.
 
 - [x] T002 The check sets `lab/attacker/checks/staging.json` and `production.json` as in [contracts/check-set.md](./contracts/check-set.md), and their loader with its refusals in `lab/attacker/checks.py`; tests in `lab/attacker/tests/test_checks.py` (FR-008, FR-009, FR-010). The two lists are empty until T007 and T008 confirm the names on the pinned versions: no name of a check is written from memory
 - [x] T003 The sender with its limits in `lab/attacker/sender.py`: one place that counts and spaces every request of a trial, adds the mark, refuses any host but the armed one, stops on a person's stop, on the limit and on the errors of [research R6](./research.md); the limits of staging and of production are constants in the code; tests in `lab/attacker/tests/test_sender.py` (FR-010, FR-011, FR-012, SC-005)
-- [ ] T004 The forwarder for the two tools in `lab/attacker/forwarder.py`: a local proxy that sends through the sender of T003; tests in `lab/attacker/tests/test_forwarder.py` ([research R3](./research.md))
-- [ ] T005 The trial record in `lab/attacker/trials.py`, as in [contracts/trial-record.md](./contracts/trial-record.md), with `Trial.passed[].path` cut and cleaned as that contract says, written to a volume added in `lab/docker-compose.yml`; tests in `lab/attacker/tests/test_trials.py` (FR-004, FR-015)
-- [ ] T006 `make lab-check-trials` in `Makefile`: the console's tests, then the scenarios of this feature against `lab-01` (FR-019, SC-008)
+- [ ] T004 The forwarder for the two tools in `lab/attacker/forwarder.py`: a local proxy that sends through the sender of T003; tests in `lab/attacker/tests/test_forwarder.py` ([research R3](./research.md)). Written; its four tests open a local port, so they run only inside the attacker's container (`make lab-check-trials`) and have not been run yet
+- [x] T005 The trial record in `lab/attacker/trials.py`, as in [contracts/trial-record.md](./contracts/trial-record.md), with `Trial.passed[].path` cut and cleaned as that contract says, written to a volume added in `lab/docker-compose.yml`; tests in `lab/attacker/tests/test_trials.py` (FR-004, FR-015)
+- [ ] T006 `make lab-check-trials` in `Makefile`: the console's tests, then the scenarios of this feature against `lab-01` (FR-019, SC-008). The target and the tests are there; the scenarios are added with T009, T010 and T012
 
 ## Phase 3: User Story 2 - the scanner and the web-firewall tester (P1), against `lab-01`
 

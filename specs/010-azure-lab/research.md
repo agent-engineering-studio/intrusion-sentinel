@@ -25,13 +25,15 @@ only in those two files, never in the repository.
 check set's templates only, its own rate limit, updates off, no outside callback service, results as lines of JSON, the
 mark as a header. For the tester: the fixed families, a delay between requests and one worker, the mark as a header, no
 report sent anywhere, results as JSON. All traffic of both goes through a small forwarder inside the attacker that
-counts and spaces the requests and refuses any host but the armed one: the limit holds even if a tool's own option does
+counts and spaces the requests and refuses any host but the armed one. The tools are aimed at the forwarder's own address on the
+attacker's loopback, not told to use it as a proxy: a proxy for an HTTPS address only carries a closed tunnel, where
+nothing can be counted or marked. So a tool never learns the application's address: the limit holds even if a tool's own option does
 not do what its documents say.
 
 **Why**: FR-010 asks that no setting can make a flood, and a third party's option is not ours to promise.
 
 **To confirm at the first task of each tool**: the exact names of these options on the pinned version, and that each
-tool sends everything through the forwarder when told to use it as a proxy.
+tool works when its target is the forwarder's address.
 
 **Considered**: trusting the tools' own rate options alone (not ours to promise); writing the checks by hand (not what
 a stranger's tools find, which is the request).
