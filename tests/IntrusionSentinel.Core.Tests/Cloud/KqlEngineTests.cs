@@ -143,7 +143,8 @@ public sealed class KqlEngineTests : IDisposable
         foreach (var (now, policy) in new[] { (knownUntil.AddDays(1), CloudRulesTests.Policy), (knownUntil.AddDays(2), CloudRulesTests.Policy with { SqlKnownUntil = knownUntil }) })
         {
             var found = (await Signals(CloudSources.SqlAudit, now: now, policy: policy)).Where(s => s.Rule == CloudRules.NewSqlLogin).ToList();
-            var login = Assert.Single(found, s => s.Subject == "app" && !s.Details.ContainsKey(CloudRules.Known));
+            var login = Assert.Single(found, s => s.Details["address"] == "203.0.113.9");
+            Assert.False(login.Details.ContainsKey(CloudRules.Known));
             Assert.Equal((CloudRules.NewSqlLogin, "High", "app", "203.0.113.9", "2", "db", 2L),
                 (login.Rule, login.Severity, login.Subject, login.Details["address"], login.Details["programs"], login.Details["server"], login.Count));
             var near = Assert.Single(found, s => s.Details["address"] == "198.51.100.200");
