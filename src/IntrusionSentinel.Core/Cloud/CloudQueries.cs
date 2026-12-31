@@ -125,19 +125,34 @@ public static class CloudQueries
         // By arrival too: a login that arrives a day late must not count itself as known.
         var from = until.AddDays(-BaselineDays);
         var days = (int)Math.Ceiling((now - from).TotalDays);
+        // The network of an address: an account that comes from another address of a network it used before is not a new origin
+        // (sameNetwork). By account: what one account did makes nothing known for another. A network counts only when the account
+        // used it at least a week before the known period ends, and on more than one day: the first login of someone who took an
+        // account, which is reported, must not make the addresses beside it silent the day after. An address that is not one, or
+        // an IPv4 address written inside an IPv6 one (all of them would fall in one network), has no network and is never known.
+        // Those that are not known come first, so that a cut answer loses the known ones.
+        var (V4, V6) = (SqlOrigins.SameNetworkV4.ToString(CultureInfo.InvariantCulture), SqlOrigins.SameNetworkV6.ToString(CultureInfo.InvariantCulture));
         return new(SqlLogins, CloudSources.SqlAudit, $"""
             let audit = AzureDiagnostics
                 | where Category == "SQLSecurityAuditEvents" and action_name_s !has "FAILED"
-                | extend login = tostring(server_principal_name_s), ip = tostring(client_ip_s), program = tostring(application_name_s);
-            let known = audit
-                | where TimeGenerated between (datetime({Time(from)}) .. datetime({Time(until)})) and ingestion_time() < datetime({Time(until)})
-                | distinct login, ip, program;
+                | extend login = tostring(server_principal_name_s), ip = tostring(client_ip_s), program = tostring(application_name_s)
+                | extend net = case(ip contains ":" and ip contains ".", "", ip contains ":", parse_ipv6_mask(ip, {V6}), format_ipv4_mask(ip, {V4}));
+            let before = audit
+                | where TimeGenerated between (datetime({Time(from)}) .. datetime({Time(until)})) and ingestion_time() < datetime({Time(until)});
+            let known = before | distinct login, ip, program;
+            let knownNets = before | where isnotempty(net)
+                | summarize firstUse = min(TimeGenerated), days = dcount(bin(TimeGenerated, 1d)) by login, net
+                | where firstUse < datetime({Time(until.AddDays(-SqlOrigins.EstablishedDays))}) and days >= {SqlOrigins.EstablishedOnDays.ToString(CultureInfo.InvariantCulture)}
+                | project login, net, sameNetwork = true;
             audit
             | where TimeGenerated > ago({RecentDays}d) and ingestion_time() > ago({window}m)
             | join kind=leftanti known on login, ip, program
             | summarize calls = count(), programs = dcount(program), program = take_any(program), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated)
-                by server = LogicalServerName_s, login, ip
-            | top {MaxRows} by firstSeen desc
+                by server = LogicalServerName_s, login, ip, net
+            | join kind=leftouter knownNets on login, net
+            | project server, login, ip, program, programs, calls, firstSeen, lastSeen, sameNetwork = coalesce(sameNetwork, false)
+            | sort by sameNetwork asc, firstSeen desc
+            | take {MaxRows}
             """, days);
     }
 

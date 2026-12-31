@@ -61,15 +61,23 @@ public sealed class CloudState
                 if (Said.Remove(s.Key, out var at)) Said[past] = at;
                 Signals.Remove(s.Key);
             }
-            Signals[s.Key] = Signals.TryGetValue(s.Key, out var old)
-                ? s with { First = old.First < s.First ? old.First : s.First, Last = old.Last > s.Last ? old.Last : s.Last, FoundAt = old.FoundAt, SeenAt = now }
-                : s with { FoundAt = now, SeenAt = now };
+            Signals.TryGetValue(s.Key, out var old);
+            // A login that was found as a new origin stays one: the network it came from can become "known" only because of
+            // that same login, and what was reported must not turn quiet by itself. A person's approval does lower it.
+            var kept = old is not null && !old.Details.ContainsKey(CloudRules.Known) && s.Details.GetValueOrDefault(CloudRules.Known) == CloudRules.KnownSameNetwork
+                ? s with { Severity = old.Severity, Details = s.Details.Where(d => d.Key != CloudRules.Known).ToDictionary(d => d.Key, d => d.Value, StringComparer.Ordinal) }
+                : s;
+            Signals[s.Key] = old is not null
+                ? kept with { First = old.First < s.First ? old.First : s.First, Last = old.Last > s.Last ? old.Last : s.Last, FoundAt = old.FoundAt, SeenAt = now }
+                : kept with { FoundAt = now, SeenAt = now };
         }
         foreach (var key in Signals.Where(x => now - x.Value.SeenAt > Keep).Select(x => x.Key).ToList()) Signals.Remove(key);
-        // Those already said go first.
+        // Logins from a known origin go first: no message was ever due for them, and they must not push out what was reported.
+        // Then those already said.
         var over = Signals.GroupBy(x => x.Value.Rule, StringComparer.Ordinal)
-            .SelectMany(g => g.OrderBy(x => Said.ContainsKey(x.Key)).ThenByDescending(x => x.Value.SeenAt).ThenByDescending(x => x.Value.Last).Skip(MaxPerRule)).Select(x => x.Key).ToList();
-        var lost = over.Exists(k => !Said.ContainsKey(k));
+            .SelectMany(g => g.OrderBy(x => x.Value.Details.ContainsKey(CloudRules.Known)).ThenBy(x => Said.ContainsKey(x.Key))
+                .ThenByDescending(x => x.Value.SeenAt).ThenByDescending(x => x.Value.Last).Skip(MaxPerRule)).Select(x => x.Key).ToList();
+        var lost = over.Exists(k => !Said.ContainsKey(k) && !Signals[k].Details.ContainsKey(CloudRules.Known));
         foreach (var key in over) Signals.Remove(key);
         return lost;
     }

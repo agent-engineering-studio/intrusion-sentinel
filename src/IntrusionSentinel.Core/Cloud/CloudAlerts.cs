@@ -8,8 +8,13 @@ public sealed record CloudMessage(string Lane, IReadOnlyList<string> Keys, strin
 
 /// <summary>
 /// Which messages the state calls for. Each rule and severity has its own pace, one message every <see cref="Pace"/> that
-/// lists what is new, the longest waiting first, so a flood of one cannot hold back another. What does not fit goes in the next
-/// message. The same signal is said again only after <see cref="Repeat"/>, if it is still going on.
+/// lists what is new, the longest waiting first (for a database login from a new origin, the account with the most new
+/// addresses first), so a flood of one cannot hold back another. A message stays under <see cref="MaxText"/> characters and a
+/// line under <see cref="MaxLine"/>: a channel refuses a longer one, and a refused message would be tried again for ever. What does not fit goes in the next
+/// message. The same signal is said again only after <see cref="Repeat"/>, if it is still going on. No two lines of a message
+/// are alike: signals that would read the same are one line, which says how many they are. A database login from a new origin
+/// is one line for each account, with its addresses and servers; one from a known origin (<see cref="CloudRules.Known"/>) is
+/// never said, and stays in the report.
 /// Plain text; a name from the logs is cleaned and its dots and colons bracketed, so a phone never makes it a link. Pure.
 /// </summary>
 public static class CloudAlerts
@@ -26,6 +31,17 @@ public static class CloudAlerts
     public static readonly TimeSpan Wait = TimeSpan.FromDays(3);
     private static readonly TimeSpan GoingOn = TimeSpan.FromHours(2);
     public const int MaxListed = 10;
+
+    /// <summary>The most addresses, and the most servers, one line names for an account; the rest is a number.</summary>
+    public const int MaxAddresses = 5;
+    public const int MaxServers = 3;
+
+    /// <summary>The longest line, and the most text of the lines of one message. Telegram refuses more than 4096 characters.</summary>
+    public const int MaxLine = 500;
+    public const int MaxText = 3000;
+
+    /// <summary>What a person runs on the machine to name an origin as the organisation's own. Said in the message.</summary>
+    public const string ApproveCommand = "sudo /opt/intrusion-sentinel/IntrusionSentinel.Server azure origins add <address>";
 
     private static readonly IReadOnlyDictionary<string, (string It, string En)> Titles = new Dictionary<string, (string, string)>(StringComparer.Ordinal)
     {
@@ -62,20 +78,63 @@ public static class CloudAlerts
             else if (status is CloudStatus.Ok or CloudStatus.Incomplete) state.Said.Remove($"{SourceSilent}|{id}");
         }
         due.RemoveAll(d => state.Said.TryGetValue(d.Key, out var said) && now - said < Repeat);
-        due.AddRange(state.Signals.Values.Where(s => Due(state, s, now)).OrderBy(s => state.Said.ContainsKey(s.Key)).ThenBy(s => s.FoundAt).ThenBy(s => s.Last)
-            .Select(s => (s.Rule, s.Severity, s.Key, Line(s, it))));
+        var lines = due.Select(d => new Entry(d.Rule, d.Severity, [d.Key], d.Line)).ToList();
 
-        return due
+        var signals = state.Signals.Values.Where(s => Due(state, s, now)).OrderBy(s => state.Said.ContainsKey(s.Key)).ThenBy(s => s.FoundAt).ThenBy(s => s.Last).ToList();
+        lines.AddRange(signals.Where(s => s.Rule != CloudRules.NewSqlLogin).Select(s => new Entry(s.Rule, s.Severity, [s.Key], Line(s, it))));
+        // A database login from a new origin: one line for each account, the one with the most new addresses first.
+        lines.AddRange(signals.Where(s => s.Rule == CloudRules.NewSqlLogin).GroupBy(s => (s.Severity, s.Subject))
+            .Select(g => (Signals: g.ToList(), Addresses: g.Select(Address).Distinct(StringComparer.Ordinal).Count()))
+            .OrderByDescending(g => g.Addresses)
+            .Select(g => new Entry(CloudRules.NewSqlLogin, g.Signals[0].Severity, g.Signals.Select(s => s.Key).ToList(), AccountLine(g.Signals, it))));
+
+        return lines
             .GroupBy(d => (d.Rule, d.Severity))
             .Where(g => !state.LastMessage.TryGetValue(Lane(g.Key), out var last) || now - last >= Pace)
             .Select(g =>
             {
-                var all = g.ToList();
+                // No line twice: what reads the same is one line, and it says how many signals it stands for.
+                var all = g.GroupBy(d => d.Line, StringComparer.Ordinal).Select(same =>
+                {
+                    var keys = same.SelectMany(d => d.Keys).Distinct(StringComparer.Ordinal).ToList();
+                    var line = same.Key.Length > MaxLine ? same.Key[..MaxLine] + "…" : same.Key;
+                    return (Keys: keys, Line: same.Count() == 1 ? line : $"{line} [{keys.Count} {(it ? "segnali" : "signals")}]");
+                }).ToList();
                 var title = Titles.TryGetValue(g.Key.Rule, out var t) ? it ? t.It : t.En : g.Key.Rule;
-                var lines = all.Take(MaxListed).Select(d => "- " + d.Line).ToList();
-                if (all.Count > MaxListed) lines.Add(it ? $"… e altri {all.Count - MaxListed}, nei prossimi messaggi" : $"… and {all.Count - MaxListed} more, in the next messages");
-                return new CloudMessage(Lane(g.Key), all.Take(MaxListed).Select(d => d.Key).ToList(), $"AZURE · {Safe(name)}\n{title}\n{string.Join('\n', lines)}");
+                // As many lines as fit: at most MaxListed, and never more text than a channel takes. What is left waits.
+                var fit = 0;
+                for (var length = 0; fit < all.Count && fit < MaxListed && (fit == 0 || length + all[fit].Line.Length <= MaxText); fit++) length += all[fit].Line.Length;
+                var text = all.Take(fit).Select(d => "- " + d.Line).ToList();
+                if (all.Count > fit) text.Add(it ? $"… e altri {all.Count - fit}, nei prossimi messaggi" : $"… and {all.Count - fit} more, in the next messages");
+                if (g.Key.Rule == CloudRules.NewSqlLogin)
+                    text.Add(it
+                        ? $"Da fare: chiedi al titolare dell'account se riconosce indirizzo e programma. Se l'origine è vostra, una persona la approva sulla macchina: {ApproveCommand}"
+                        : $"To do: ask the account's owner whether they know the address and the program. If the origin is yours, a person approves it on the machine: {ApproveCommand}");
+                return new CloudMessage(Lane(g.Key), all.Take(fit).SelectMany(d => d.Keys).ToList(), $"AZURE · {Safe(name)}\n{title}\n{string.Join('\n', text)}");
             }).ToList();
+    }
+
+    private sealed record Entry(string Rule, string Severity, IReadOnlyList<string> Keys, string Line);
+
+    private static string Address(CloudSignal s) => s.Details.GetValueOrDefault("address") ?? "";
+
+    // What is new for one account: its addresses, the servers, the program. Every name comes from the logs: each made safe by itself.
+    private static string AccountLine(IReadOnlyList<CloudSignal> signals, bool it)
+    {
+        var latest = signals.OrderByDescending(s => s.Last).ToList();
+        var addresses = latest.Select(Address).Where(a => a.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        var servers = latest.Select(s => s.Details.GetValueOrDefault("server") ?? "").Where(x => x.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        var programs = latest.Select(s => s.Details.GetValueOrDefault("program") ?? "").Where(x => x.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        // What is not named is recorded as said with the line: the reader is told where all of it is.
+        var more = (int n, int max) => n > max ? it ? $" e altri {n - max}, tutti nel report" : $" and {n - max} more, all in the report" : "";
+        var from = addresses.Count == 0 ? "?" : string.Join(", ", addresses.Take(MaxAddresses).Select(Safe)) + more(addresses.Count, MaxAddresses);
+        var on = servers.Count == 0 ? "" : (it ? $", su {servers.Count} server (" : $", on {servers.Count} {(servers.Count == 1 ? "server" : "servers")} (")
+            + string.Join(", ", servers.Take(MaxServers).Select(Safe)) + more(servers.Count, MaxServers) + ")";
+        var with = programs.Count == 0 ? "" : (it ? ", programma " : ", program ") + Safe(programs[0])
+            + (programs.Count > 1 ? it ? $" e altri {programs.Count - 1}" : $" and {programs.Count - 1} more" : "")
+            + (it ? " (nome scelto dal client)" : " (a name the client chose)");
+        var count = it ? addresses.Count == 1 ? "1 indirizzo nuovo" : $"{addresses.Count} indirizzi nuovi" : addresses.Count == 1 ? "1 new address" : $"{addresses.Count} new addresses";
+        return $"{Safe(signals[0].Subject)}: {count} ({from}){on}{with} ({(it ? "ultimo" : "last")} {Time(latest[0].Last)})";
     }
 
     /// <summary>The message left: its keys are not said again for a day.</summary>
@@ -86,10 +145,11 @@ public static class CloudAlerts
         foreach (var old in state.Said.Where(x => now - x.Value >= CloudState.Keep).Select(x => x.Key).ToList()) state.Said.Remove(old);
     }
 
-    // Said already: again only if it was read again just now and happened after the message.
-    private static bool Due(CloudState state, CloudSignal s, DateTimeOffset now) => state.Said.TryGetValue(s.Key, out var said)
+    // Said already: again only if it was read again just now and happened after the message. A database login from a known origin
+    // is never said: it is in the report.
+    private static bool Due(CloudState state, CloudSignal s, DateTimeOffset now) => !s.Details.ContainsKey(CloudRules.Known) && (state.Said.TryGetValue(s.Key, out var said)
         ? now - said >= Repeat && s.Last > said && now - s.SeenAt < GoingOn && now - s.Last < GoingOn * 3
-        : now - s.SeenAt < Wait;
+        : now - s.SeenAt < Wait);
 
     private static string Lane((string Rule, string Severity) k) => $"{k.Rule}|{k.Severity}";
 
@@ -97,7 +157,6 @@ public static class CloudAlerts
     {
         var what = s.Rule switch
         {
-            CloudRules.NewSqlLogin => $"{Safe(s.Subject)} {(it ? "da" : "from")} {Safe(s.Details.GetValueOrDefault("address"))}",
             CloudRules.WafSqlInjection => $"{Safe(s.Subject)} → {Safe(s.Details.GetValueOrDefault("site"))}: {s.Details.GetValueOrDefault("passed")} {(it ? "passate" : "passed")}, {s.Details.GetValueOrDefault("blocked")} {(it ? "bloccate" : "blocked")}",
             CloudRules.RefusedSqlLogins => $"{Safe(s.Subject)}: {s.Count} {(it ? "tentativi da" : "attempts from")} {Detail(s, "addresses")} {(it ? "indirizzi" : "addresses")} ({SafeList(s, "from")}), account {SafeList(s, "logins")}"
                 + (Detail(s, "entered") != "0" ? it ? $". ATTENZIONE: {Detail(s, "entered")} di questi indirizzi risulta anche entrato ({SafeList(s, "enteredFrom")})" : $". WARNING: {Detail(s, "entered")} of these addresses also got in ({SafeList(s, "enteredFrom")})" : it ? ", nessuno entrato in questa lettura" : ", none got in in this reading"),

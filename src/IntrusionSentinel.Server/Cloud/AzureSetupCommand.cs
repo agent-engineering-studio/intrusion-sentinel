@@ -26,7 +26,69 @@ public static class AzureSetupCommand
     private const string Usage =
         "usage: azure init --workspace <id> --name <text> --key-hash <sha256> [--client-id <id>] [--instance <name>]\n" +
         "       azure hosts list|add [<host>...]|remove <host>...|set [--instance <name>]   (add without a host, and set, read them on the input)\n" +
-        "       azure hosts propose --inventory <file> [--page <n>] [--instance <name>]";
+        "       azure hosts propose --inventory <file> [--page <n>] [--instance <name>]\n" +
+        "       azure origins list|add [<address or network>...]|remove <address or network>... [--instance <name>]   (add without one reads them on the input)";
+
+    /// <summary>
+    /// <c>azure origins list | add &lt;address or network&gt;… | remove &lt;address or network&gt;…</c>: where the organisation's own
+    /// database logins come from. A login from one of them is not reported as a new origin, and stays in the report. Only a
+    /// person runs it, as root on the machine or through the guided setup: nothing an agent can call does. It changes the settings file and nothing else: the watch
+    /// reads it at its next start, and the command says how to start it again.
+    /// </summary>
+    public static int Origins(string[] args, TextReader input, TextWriter output, string directory = AzureEnvFile.DefaultDirectory)
+    {
+        if (args.Length == 0 || args[0] is not ("list" or "add" or "remove") || !Options(args[1..], ["--instance", "--env-file"], out var o, out var given))
+        {
+            output.WriteLine(Usage);
+            return 2;
+        }
+        try
+        {
+            o.TryGetValue("--instance", out var instance);
+            var path = o.TryGetValue("--env-file", out var file) ? file : AzureEnvFile.PathOf(instance, directory);
+            if (!File.Exists(path)) throw new InvalidOperationException($"{path} does not exist: the watch is not set up yet (azure init)");
+            var lines = File.ReadAllLines(path);
+            var written = AzureEnvFile.Origins(lines);
+            // A line somebody wrote by hand that is not an origin stops the watch at its start: add and remove take it away.
+            var current = written.Where(w => SqlOrigins.TryParse(w, out _, out _)).ToList();
+            IEnumerable<string> next;
+            switch (args[0])
+            {
+                case "list" when given.Count == 0:
+                    foreach (var origin in written) output.WriteLine(origin);
+                    return 0;
+                case "add":
+                    next = current.Concat(given.Count > 0 ? given : Given(input));
+                    break;
+                case "remove" when given.Count > 0:
+                {
+                    var gone = given.Select(g => SqlOrigins.TryParse(g, out var origin, out var problem) ? origin.Text
+                        : throw new InvalidOperationException($"'{Shown(g)}': {problem}.")).ToHashSet(StringComparer.Ordinal);
+                    next = current.Where(c => !(SqlOrigins.TryParse(c, out var origin, out _) && gone.Contains(origin.Text)));
+                    break;
+                }
+                default:
+                    output.WriteLine(Usage);
+                    return 2;
+            }
+            var updated = AzureEnvFile.WithOrigins(lines, next);
+            AzureEnvFile.Write(path, updated);
+            output.WriteLine($"origins\t{AzureEnvFile.Origins(updated).Count.ToString(CultureInfo.InvariantCulture)}\twas\t{written.Count.ToString(CultureInfo.InvariantCulture)}");
+            if (written.Count > current.Count)
+                output.WriteLine($"taken away: {(written.Count - current.Count).ToString(CultureInfo.InvariantCulture)} line(s) of the file that were not an address or a network");
+            output.WriteLine($"the watch reads them at its next start: sudo systemctl restart intrusion-sentinel-azure{(string.IsNullOrEmpty(instance) ? "" : "@" + instance)}");
+            return 0;
+        }
+        catch (InvalidOperationException ex) { output.WriteLine(ex.Message); return 1; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { output.WriteLine($"a file cannot be read or written ({ex.GetType().Name})"); return 1; }
+    }
+
+    // What a person typed, to say back in an error: short and without control characters.
+    private static string Shown(string text)
+    {
+        var clean = new string(text.Trim().Select(c => char.IsControl(c) ? ' ' : c).ToArray());
+        return clean.Length > 80 ? clean[..80] + "…" : clean;
+    }
 
     public static int Init(string[] args, TextWriter output, string directory = AzureEnvFile.DefaultDirectory)
     {

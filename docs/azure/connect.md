@@ -85,7 +85,7 @@ The rest of this page is the same setup **by hand**, step by step, for who wants
 | The application uses a database server you did not approve | High | Application Insights, `ApprovedDatabases` |
 | The configuration is changed too many times in an hour | High | Application Insights, `ChangeOperations` |
 | Defender for Cloud raises a serious alert | as in Defender | Defender, exported to the workspace |
-| Someone signs in to the database with a new combination of account, address and program | High | SQL auditing |
+| Someone signs in to the database with a new combination of account, address and program, from a network that account did not use before and that you did not name as yours | High | SQL auditing |
 | SQL injection reaches the application through the web firewall | Critical | WAF on Application Gateway |
 | The web firewall blocks many SQL injection attempts | Medium | WAF on Application Gateway |
 | Logins to a database server are refused more than 10 times in an hour | High; Critical when one of those addresses also got in | SQL auditing |
@@ -97,6 +97,56 @@ The last three before that line report **attempts**: what somebody tried, not wh
 warning, and on some applications they are everyday noise. Each can be switched off by name (`Azure:DisabledRules`), and
 a place that is yours, such as the office that tests, can be named (`Azure:KnownPlaces`). Name it by its address. A
 country and a city are everyone there, an attacker too: such a place is still reported when something answered it.
+
+### A database login from a new origin: what is said and what is not
+
+The message has **one line for each account**: its new addresses, the database servers and the program, and what to do.
+
+```text
+AZURE · shop
+Database login from a new origin
+- DbAdmin: 2 new addresses (198[.]51[.]100[.]43, 203[.]0[.]113[.]17), on 2 servers (sql-a, sql-b), program Core (a name the client chose) (last 2026-12-28 10:09 UTC)
+To do: ask the account's owner whether they know the address and the program. If the origin is yours, a person approves it on the machine: sudo /opt/intrusion-sentinel/IntrusionSentinel.Server azure origins add <address>
+```
+
+An application in the cloud leaves through addresses that the cloud gives it and changes. So that its own account is
+not an alarm every few days, a login is **not said in a message** in two cases:
+
+| The origin is known because | How the watch knows |
+|---|---|
+| The **same account** logged in from another address of the same small network (256 addresses), first at least 7 days before and on two days or more | From the logs. What one account did makes nothing known for another account. A network used for the first time this week is not known yet: the first login of someone who took an account is reported, and so are the addresses beside it |
+| **You named** the address or the network as yours | `Azure:KnownSqlOrigins`, set on the machine by a person |
+
+Such a login is never dropped: it is in the report and in the answers to an AI agent, with `known` (`same-network` or
+`approved`). An approved address used by an account that never came from that network is marked `firstUse`.
+
+**"It is an address of Azure" is never a reason to stay silent**: an attacker rents one there too. That is why the
+network is small, why it counts by account, and why a network wider than /16 is refused.
+
+To name an origin as yours, on the machine:
+
+```bash
+sudo /opt/intrusion-sentinel/IntrusionSentinel.Server azure origins add 203.0.113.17 198.51.100.0/24
+sudo /opt/intrusion-sentinel/IntrusionSentinel.Server azure origins list
+sudo systemctl restart intrusion-sentinel-azure     # the watch reads them at its next start
+```
+
+An address can be copied from a message as it is, with its dots in brackets. For a watch with a name add
+`--instance <name>`, and restart `intrusion-sentinel-azure@<name>`. No AI agent and no key can change this list: only a
+person, as root on the machine or through the guided setup, which reaches the machine with the person's own rights in
+Azure. Whoever may run commands on the machine in Azure can change it, as for the approved hosts.
+
+The guided setup (`deploy/azure/setup.sh`) proposes them for you. It reads the addresses your resources leave from and
+shows them in two groups, each asked apart, and approves nothing before a yes:
+
+- **Yours alone**: the public addresses of your subscriptions, such as a NAT gateway, a firewall or a machine.
+- **Shared with other customers of Azure**: the addresses Azure gives to your web apps and container apps to go out.
+  Other customers on the same servers leave from them too, so approving them also silences a login of theirs to your
+  database. Approve them only if the false alarms of your own application are worse than that.
+
+A login that was reported stays reported: it does not turn quiet later because its own network became known. Only a
+person's approval lowers it. And if someone was already in during the days before, their network counts as known:
+during an investigation, end that period at a date you trust (`Azure:SqlKnownUntil`).
 
 **Not yet read from a real workspace.** These three rules are tested on Microsoft's query engine with rows written by
 hand in the documented columns. Until a person has run them on real logs, a rule that reports nothing proves little: in

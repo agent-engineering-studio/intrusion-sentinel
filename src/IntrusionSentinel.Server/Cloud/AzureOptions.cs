@@ -49,6 +49,10 @@ public sealed class AzureOptions
     /// requests are not reported as exploring.</summary>
     public List<string> KnownPlaces { get; set; } = [];
 
+    /// <summary>Where your own database logins come from: exact addresses, or networks no wider than /16 (IPv4) or /48 (IPv6).
+    /// A login from one of them is not reported as a new origin; it stays in the report. Set with <c>azure origins add</c>.</summary>
+    public List<string> KnownSqlOrigins { get; set; } = [];
+
     /// <summary>Rules switched off by name, of <see cref="CloudRules.CanBeSwitchedOff"/>.</summary>
     public List<string> DisabledRules { get; set; } = [];
     public string? StatePath { get; set; }
@@ -92,6 +96,9 @@ public sealed class AzureOptions
         // As a signal writes a place, and also as a message does, with its dots in brackets.
         KnownPlaces = KnownPlaces.Select(p => string.Join(' ', p.Replace("[.]", ".", StringComparison.Ordinal).Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant()).Where(p => p.Length > 0).Distinct(StringComparer.Ordinal).ToList(),
         SwitchedOff = DisabledRules.Select(r => r.Trim()).Where(r => r.Length > 0).ToList(),
+        // One that cannot be read approves nothing here; Validate stops the start on it, with its number.
+        KnownSqlOrigins = KnownSqlOrigins.Select(o => SqlOrigins.TryParse(o, out var origin, out _) ? origin : null).OfType<SqlOrigin>()
+            .GroupBy(o => o.Text, StringComparer.Ordinal).Select(g => g.First()).ToList(),
     };
 
     /// <summary>Stops the start, with the setting's name. <paramref name="forCheck"/>: the list of approved hosts may still be empty.</summary>
@@ -109,6 +116,10 @@ public sealed class AzureOptions
         foreach (var host in ApprovedHosts.Concat(ApprovedDatabases))
             if (Uri.CheckHostName(host.Trim().Trim('[', ']')) == UriHostNameType.Unknown || host.Contains('*'))
                 throw new InvalidOperationException($"Azure:ApprovedHosts / ApprovedDatabases: '{host}' is not an exact host name. No wildcard, scheme, port or path: a pattern would also approve an attacker's resource in Azure.");
+        // The value is not repeated: it is what a person typed, and the number finds it in the file.
+        for (var i = 0; i < KnownSqlOrigins.Count; i++)
+            if (KnownSqlOrigins[i].Trim().Length > 0 && !SqlOrigins.TryParse(KnownSqlOrigins[i], out _, out var problem))
+                throw new InvalidOperationException($"Azure:KnownSqlOrigins:{i}: {problem}.");
         if (!forCheck && ActiveSources.Contains(CloudSources.AppInsights) && Policy.ApprovedHosts.Count == 0)
             throw new InvalidOperationException("Azure:ApprovedHosts is empty: every call would be an alert. Run 'azure check' to see the hosts the application calls, or leave app-insights out of Azure:Sources.");
     }

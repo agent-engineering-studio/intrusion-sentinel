@@ -113,7 +113,12 @@ public sealed class KqlEngineTests : IDisposable
     {
         IReadOnlyDictionary<string, object> Login(string ip, string program, DateTimeOffset at, string action = "BATCH COMPLETED") => Row(("Category", "SQLSecurityAuditEvents"),
             ("action_name_s", action), ("server_principal_name_s", "app"), ("client_ip_s", ip), ("application_name_s", program), ("LogicalServerName_s", "db"), ("TimeGenerated", at));
-        await Fill("AzureDiagnostics", Login("198.51.100.10", "Core", _now.AddHours(-6)));
+        // The account's own network: used ten days before and on a second day, both before the known period ends.
+        await Fill("AzureDiagnostics", Login("198.51.100.10", "Core", _now.AddDays(-10)), Login("198.51.100.10", "Core", _now.AddDays(-9)),
+            // A network the account used once, yesterday: the first login of someone who took the account. Not its own yet.
+            Login("192.0.2.10", "Core", _now.AddHours(-6)),
+            // An IPv4 address written inside an IPv6 one: it has no network, or every such address would share one.
+            Login("::ffff:192.0.2.77", "Core", _now.AddDays(-10)), Login("::ffff:192.0.2.77", "Core", _now.AddDays(-9)));
         // The engine alone decides when a row arrives. So "a day ago" is moved: the first row arrived before the known period ended, the rest after.
         await Task.Delay(TimeSpan.FromSeconds(2));
         var knownUntil = DateTimeOffset.UtcNow;
@@ -124,14 +129,30 @@ public sealed class KqlEngineTests : IDisposable
             Login("203.0.113.9", "sqlcmd", _now.AddHours(-5)),
             Login("203.0.113.9", "other", _now),
             Login("203.0.113.77", "sqlcmd", _now, "DATABASE AUTHENTICATION FAILED"),
+            // Another address of the network the account used before: a login, and not a new origin (specification 014).
+            Login("198.51.100.200", "Core", _now),
+            // Beside the address of yesterday's first login: that network is not the account's own, so it is said.
+            Login("192.0.2.11", "Core", _now),
+            Login("::ffff:192.0.2.78", "Core", _now),
+            // The same network, another account: what one account did makes nothing known for another.
+            Row(("Category", "SQLSecurityAuditEvents"), ("action_name_s", "BATCH COMPLETED"), ("server_principal_name_s", "other"), ("client_ip_s", "198.51.100.201"),
+                ("application_name_s", "Core"), ("LogicalServerName_s", "db"), ("TimeGenerated", _now)),
             Row(("Category", "Errors"), ("server_principal_name_s", "app"), ("client_ip_s", "203.0.113.78")));
 
         // Without a trusted date the known period ends a day before now; with one, there.
         foreach (var (now, policy) in new[] { (knownUntil.AddDays(1), CloudRulesTests.Policy), (knownUntil.AddDays(2), CloudRulesTests.Policy with { SqlKnownUntil = knownUntil }) })
         {
-            var login = Assert.Single(await Signals(CloudSources.SqlAudit, now: now, policy: policy));
-            Assert.Equal((CloudRules.NewSqlLogin, "app", "203.0.113.9", "2", "db", 2L),
-                (login.Rule, login.Subject, login.Details["address"], login.Details["programs"], login.Details["server"], login.Count));
+            var found = (await Signals(CloudSources.SqlAudit, now: now, policy: policy)).Where(s => s.Rule == CloudRules.NewSqlLogin).ToList();
+            var login = Assert.Single(found, s => s.Subject == "app" && !s.Details.ContainsKey(CloudRules.Known));
+            Assert.Equal((CloudRules.NewSqlLogin, "High", "app", "203.0.113.9", "2", "db", 2L),
+                (login.Rule, login.Severity, login.Subject, login.Details["address"], login.Details["programs"], login.Details["server"], login.Count));
+            var near = Assert.Single(found, s => s.Details["address"] == "198.51.100.200");
+            Assert.Equal(("Low", CloudRules.KnownSameNetwork), (near.Severity, near.Details[CloudRules.Known]));
+            var other = Assert.Single(found, s => s.Subject == "other");
+            Assert.Equal("High", other.Severity);
+            Assert.Equal("High", Assert.Single(found, s => s.Details["address"] == "192.0.2.11").Severity);
+            Assert.Equal("High", Assert.Single(found, s => s.Details["address"] == "::ffff:192.0.2.78").Severity);
+            Assert.Equal(5, found.Count);
         }
     }
 

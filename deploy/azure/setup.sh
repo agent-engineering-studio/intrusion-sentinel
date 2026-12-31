@@ -549,6 +549,99 @@ fi
 return 0
 }
 
+# origins_of <"-" or the name of a watch>: where the organisation's own database logins come from (specs/014). Reads
+# the addresses its resources leave from, shows each with its resource, and gives the machine only what a person said
+# yes to. A login from an approved origin is not reported as a new origin; it stays in the report. Two groups, asked
+# apart, because they are not the same promise: a public address of the subscription is the organisation's alone, while
+# its resource exists; an outgoing address of a web app or a container app is Azure's, and other customers on the same
+# servers leave from it. Origins are not needed for the watch to start: whatever goes wrong here is said, and the setup
+# goes on.
+origins_of() {
+local inst_opt="" since
+[[ "$1" == "-" || "$1" =~ ^[a-z0-9]{1,20}$ ]] || stop "the name of the watch cannot be used" "it is not lower-case letters and digits" "report it"
+[[ "$1" == "-" ]] || inst_opt=" --instance $1"
+if [[ ! -f "$WORK/origins" ]]; then
+  say "Reading the addresses your resources leave from..."
+  # One property for each kind of resource: the one where Azure itself writes the address.
+  if ! graph "resources | extend a = case(type =~ 'microsoft.network/publicipaddresses', pack_array(properties.ipAddress), type =~ 'microsoft.web/sites', split(tostring(properties.possibleOutboundIpAddresses), ','), type =~ 'microsoft.app/containerapps', properties.outboundIpAddresses, dynamic([])) | mv-expand a | extend address = trim(' ', tostring(a)) | where isnotempty(address) | project address, name, type = tolower(type), resourceGroup, subscriptionId, created = tostring(systemData.createdAt) | order by type asc, name asc" \
+        "data[].[address, name, type, resourceGroup, subscriptionId, created]" > "$WORK/origins.raw"; then
+    warn "the addresses your resources leave from could not be read from Azure: no origin is proposed. A person can name one on the machine: azure origins add <address>."
+    return 0
+  fi
+  [[ "$(wc -l < "$WORK/origins.raw" | tr -d ' ')" -lt 1000 ]] || warn "Azure returned 1000 addresses, its most in one answer: there may be more, which are not shown here."
+  # A resource made in the last 30 days is marked: an attacker who may create one would make it now.
+  since="$(date -u -v-30d +%Y-%m-%d 2>/dev/null || date -u -d '30 days ago' +%Y-%m-%d 2>/dev/null || echo 9999-99-99)"
+  # What Azure returned is data written by whoever may create a resource: six fields, the first an address in numbers
+  # and nothing else, no control character anywhere. An address is checked piece by piece, as the machine will read
+  # it: one the machine would refuse must not get that far. The subscription's name in place of its id, cleaned.
+  awk -F'\t' -v since="$since" 'BEGIN { OFS = "\t" }
+              function v4(a,    p, n, i) { n = split(a, p, "."); if (n != 4) return 0
+                for (i = 1; i <= 4; i++) if (p[i] !~ /^[0-9]+$/ || length(p[i]) > 3 || p[i] + 0 > 255 || (length(p[i]) > 1 && substr(p[i], 1, 1) == "0")) return 0
+                return (p[1] + p[2] + p[3] + p[4] > 0) }
+              function v6(a,    p) { return (a ~ /^[0-9A-Fa-f:]+$/ && length(a) <= 39 && split(a, p, ":") >= 3 && a ~ /[1-9A-Fa-f]/) }
+              NR == FNR { n = $2; gsub(/[^A-Za-z0-9 ._()-]/, "?", n); name[$1] = n; next }
+              { ok = (NF == 6 && (v4($1) || v6($1)))
+                for (i = 1; i <= NF; i++) if ($i ~ /[[:cntrl:]]/) ok = 0
+                if (!ok) next
+                for (i = 2; i <= 5; i++) gsub(/[^A-Za-z0-9 ._\/():-]/, "?", $i)
+                if ($5 in name) $5 = name[$5]
+                day = substr($6, 1, 10); if (day !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) day = "-"
+                print ($3 == "microsoft.network/publicipaddresses" ? "own" : "shared"), $1, $2, $3, $4, $5, day, (day != "-" && day >= since ? "new" : "-") }' \
+      "$WORK/subs" "$WORK/origins.raw" > "$WORK/origins"
+fi
+if [[ ! -s "$WORK/origins" ]]; then
+  say "No outgoing address was found for your resources: nothing to propose as an origin of your own database logins. A person can name one on the machine: azure origins add <address>."
+  return 0
+fi
+printf '/opt/intrusion-sentinel/IntrusionSentinel.Server azure origins list%s\n' "$inst_opt" > "$WORK/origins-list.sh"
+on_machine "$WORK/origins-list.sh" | grep -E '^[0-9A-Fa-f.:/]+$' > "$WORK/origins-approved" || true
+# Not yet approved, as an exact address. One inside an approved network is asked again and written once: harmless.
+awk -F'\t' 'NR == FNR { done[$1] = 1; next } !($2 in done)' "$WORK/origins-approved" "$WORK/origins" > "$WORK/origins-new"
+if [[ ! -s "$WORK/origins-new" ]]; then
+  say "The addresses your resources leave from are approved already as origins of your database logins."
+  return 0
+fi
+# group, address, resource, type, resource group, subscription, created, new
+shown() { awk -F'\t' -v g="$1" '$1 == g { key = $3 " (" $5 ", " $6 ")"; if (!(key in seen)) { seen[key] = 1; order[++n] = key; mark[key] = ($8 == "new" ? "   NEW: created " $7 ", look twice" : "") }
+                                           if (!((key, $2) in had)) { had[key, $2] = 1; list[key] = list[key] (list[key] == "" ? "" : ", ") $2 } }
+                               END { for (i = 1; i <= n; i++) printf "  %s: %s%s\n", order[i], list[order[i]], mark[order[i]] }' "$WORK/origins-new"; }
+# Addresses, not rows: two resources can leave from the same one.
+counted() { awk -F'\t' -v g="$1" '$1 == g { print $2 }' "$WORK/origins-new" | sort -u | wc -l | tr -d ' '; }
+: > "$WORK/origins-approve"
+say "WHERE YOUR OWN DATABASE LOGINS COME FROM. A login from an approved address is not reported as a new origin; it stays in the report."
+if [[ "$(counted own)" -gt 0 ]]; then
+  say "YOURS ALONE, WHILE THE RESOURCE EXISTS: public addresses of your subscriptions, such as a NAT gateway, a firewall or a machine ($(counted own))"; shown own
+  say "A resource can be in your subscription because an attacker put it there: read the list, and look twice at what is NEW. When you delete one of these resources its address goes back to Azure: remove the origin then (azure origins remove <address>)."
+  if agree "Approve these $(counted own) address(es) as origins of your own database logins?"; then
+    awk -F'\t' '$1 == "own" { print $2 }' "$WORK/origins-new" >> "$WORK/origins-approve"
+  else
+    say "None of them is approved. To approve only some, on the machine: azure origins add <address>."
+  fi
+fi
+if [[ "$(counted shared)" -gt 0 ]]; then
+  say "SHARED WITH OTHER CUSTOMERS OF AZURE: the addresses Azure gives to your web apps and container apps to go out ($(counted shared))"; shown shared
+  say "Other customers on the same servers leave from these addresses too: approving them also silences a login of theirs to your database. Approve them only if the false alarms of your own application are worse than that."
+  if agree "Approve these $(counted shared) shared address(es) too?"; then
+    awk -F'\t' '$1 == "shared" { print $2 }' "$WORK/origins-new" >> "$WORK/origins-approve"
+  fi
+fi
+# Addresses and nothing else, whatever came from Azure.
+grep -E '^[0-9A-Fa-f.:]+$' "$WORK/origins-approve" | sort -u > "$WORK/origins-approve.clean" || true
+if [[ -s "$WORK/origins-approve.clean" ]]; then
+  printf 'printf %%s "%s" | base64 -d | /opt/intrusion-sentinel/IntrusionSentinel.Server azure origins add%s\n' "$(encoded "$WORK/origins-approve.clean")" "$inst_opt" > "$WORK/origins-set.sh"
+  on_machine "$WORK/origins-set.sh" > "$WORK/origins-set" || true
+  # Only the number of the machine's own line is shown. A refusal does not stop the setup: the watch works without origins.
+  if grep -q '^origins	[0-9]' "$WORK/origins-set"; then
+    say "Approved now: $(sed -n 's/^origins	\([0-9][0-9]*\)	.*/\1/p' "$WORK/origins-set" | head -1) origin(s) in all. A login from anywhere else is reported as before."
+  else
+    warn "the origins were not written on the machine: $(head -1 "$WORK/origins-set" | tr -cd 'A-Za-z0-9 .:/_()-'). Nothing was approved; a person can name them on the machine: azure origins add <address>."
+  fi
+else
+  say "No origin was approved. A login from an address your application never used is reported, as before."
+fi
+return 0
+}
+
 # instance_name <workspace name>: a short name for a named watch, lower-case letters and digits, not one in use.
 instance_name() {
   local base n=1 name
@@ -596,6 +689,7 @@ INIT
   hosts_of "$INSTANCE"
   if [[ $HOSTS_DONE -eq 1 ]]; then
     if [[ "$INSTANCE" == "-" ]]; then echo intrusion-sentinel-azure; else echo "intrusion-sentinel-azure@$INSTANCE"; fi >> "$WORK/units"
+    origins_of "$INSTANCE"
   fi
 done 3< "$WORK/chosen"
 

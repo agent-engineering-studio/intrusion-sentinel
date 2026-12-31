@@ -38,6 +38,10 @@ public sealed record CloudPolicy(
     /// <summary>Places a person named as their own, in lower case: an address, or "country / city" as the log writes them.</summary>
     public IReadOnlyList<string> KnownPlaces { get; init; } = [];
 
+    /// <summary>Origins of database logins a person named as the organisation's own (<see cref="SqlOrigins"/>): a login from
+    /// one of them is not reported as a new origin, and stays in the report.</summary>
+    public IReadOnlyList<SqlOrigin> KnownSqlOrigins { get; init; } = [];
+
     /// <summary>Rules a person switched off, of those that can be (<see cref="CloudRules.CanBeSwitchedOff"/>).</summary>
     public IReadOnlyList<string> SwitchedOff { get; init; } = [];
 

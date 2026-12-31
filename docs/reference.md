@@ -2452,7 +2452,8 @@ How to connect it: [Connect Azure](azure/connect.md); a template for its machine
 | `Azure:ChangesPerHour` | 20 | Above it, all those operations together, `configuration-burst` |
 | `Azure:DefenderSeverities` | `High` | The Defender alerts to report: `High`, `Medium`, `Low`, `Informational` |
 | `Azure:WafBlockedRequests` | 20 | Blocked SQL injection requests from one address in a reading before a signal; one that passes is always a signal |
-| `Azure:SqlKnownUntil` | yesterday | The last moment you trust: database logins seen in the 30 days before it are known. It counts for 30 days |
+| `Azure:KnownSqlOrigins` | — | Where your own database logins come from: exact addresses, or networks no wider than /16 (IPv4) or /48 (IPv6). A login from one of them is not said as a new origin (`new-sql-login`); it stays in the report with `known: approved`. Set with `azure origins add`. A name, a pattern or a wider network stops the start |
+| `Azure:SqlKnownUntil` | yesterday | The last moment you trust: database logins seen in the 30 days before it are known, and so are the networks an account used at least 7 days before it, on two days or more. It counts for 30 days |
 | `Azure:SqlRefusedLogins` | 10 | Logins refused by one database server in an hour before a signal (`refused-sql-logins`). Refused: failed. Whether a login stopped by the server's firewall is written in the audit is not verified |
 | `Azure:RefusedRequests` | 20 | Requests refused (401, 403) to one place in an hour before a signal (`exploring-requests`) |
 | `Azure:RefusedPaths` | 5 | On at least this many different addresses of the application: one address repeated is a client whose session expired |
@@ -2463,7 +2464,10 @@ How to connect it: [Connect Azure](azure/connect.md); a template for its machine
 | `Azure:StatePath` | `cloud-state.json` in the service's state folder | The signals of the last 30 days and what was already said |
 
 `Alerts:Telegram:*` and `Alerts:Language` work as for the host; `Alerts:MaxPerHour` and `Alerts:PageUrl` do not apply. Each rule sends at most one message every 10
-minutes, with up to ten names, and names the same thing at most once a day. `healthy` is false when a source cannot be read, is silent,
+minutes, with up to ten lines and never more text than a channel takes (what does not fit waits for the next), no two lines alike (signals that
+read the same are one line, with `[n signals]`), and names the same thing at most once a day. A database login from a new origin is one line for each
+account, with up to five addresses and three servers. A `new-sql-login` with `details.known` (`same-network`, `approved`) has severity Low and is
+never in a message: it is in `intrusion_cloud_alerts`, with `origin` and `firstUse` for an approved one, and `knownSqlOrigins` lists what a person approved. `healthy` is false when a source cannot be read, is silent,
 has no recent reading, or in the last day was too big to read completely; `rulesOff` lists the rules that are not running. `GET /api/cloud?hours=24` gives the same answer as the tool, with a `query` key.
 
 `IntrusionSentinel.Server azure check [--env-file <file>]` reads every source once and sends nothing: exit 0 if all answered and
@@ -2480,6 +2484,8 @@ runs on the machine; a person can run them too, as root. Each takes `--instance 
 | `azure hosts list` | The approved hosts, one a line |
 | `azure hosts add [<host>…]`, `azure hosts remove <host>…` | Adds or removes hosts. Without a host, `add` reads them on its input, one a line. The lines `Azure__ApprovedHosts__N` are written again, numbered from 0 with no gap, also those written by hand in another case or with spaces |
 | `azure hosts set` | Replaces the list with the hosts given on its input, one a line |
+| `azure origins list` | The origins of database logins a person approved, one a line |
+| `azure origins add [<address or network>…]`, `azure origins remove <address or network>…` | Adds or removes approved origins. Without one, `add` reads them on its input, one a line; an address is taken also as a message shows it (`203[.]0[.]113[.]7`). The lines `Azure__KnownSqlOrigins__N` are written again, numbered from 0; a refused one changes nothing. The watch reads them at its next start |
 | `azure hosts propose --inventory <file> [--page <n>]` | The hosts the application called in the last day, each placed against a list of the organisation's resources and their host names: `yours` (the same name, and one Azure itself gave), `named` (the same name, but one a person chose on the resource, such as a custom domain), `platform` (`login.microsoftonline.com`, `graph.microsoft.com`, `management.azure.com`), `not-placed`, `internal`. Only `yours` and `platform` are marked as proposed. It approves nothing. In pages of 12 |
 
 Only an exact host name, or an exact address in numbers, is accepted: a pattern, a scheme, a port or a path is refused and

@@ -7,6 +7,36 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 ## [Unreleased]
 
 ### Changed
+- **A database login from a new origin: one line for each account, and fewer false alarms** (specification 014). The
+  message of the watch of Azure showed only the account and the address, so the same login on two database servers was
+  two identical lines, and an application's own account was a serious alarm every time the cloud changed its address.
+  Now the message has one line for each account, with its new addresses, the servers and the program, and ends with
+  what to do. A login is no longer said in a message when the **same account** used another address of the same small
+  network (256 addresses), first at least 7 days before and on two days or more, or when a person named the origin as
+  the organisation's own. A login that was reported does not turn quiet later because its own network became known. Such a
+  login is never dropped: it is in the report and in `intrusion_cloud_alerts`, with `known` (`same-network` or
+  `approved`) and severity Low. "The address is a cloud's" is never a reason to stay silent: a network never used by
+  that account, with nothing approved, is as loud as before.
+- **No message of the watch of Azure has two lines alike**, whatever the rule: signals that would read the same are
+  one line, which says how many they are. A message also stays short enough for the channel: what does not fit waits
+  for the next one, where before a message too long was refused and tried again for ever.
+
+### Added
+- **`azure origins list | add | remove`** and **`Azure:KnownSqlOrigins`**: a person on the machine names the addresses
+  or the networks the organisation's own database logins come from, also copied from a message with its dots in
+  brackets. A network wider than /16 (IPv4) or /48 (IPv6), a name or a pattern is refused. No MCP tool and no key
+  changes the list, only a person as root on the machine or through the guided setup; `intrusion_cloud_alerts` shows it (`knownSqlOrigins`).
+- **The guided setup on Azure proposes the origins**: the addresses the organisation's resources leave from, in two
+  groups asked apart (the organisation's own public addresses; those Azure shares among customers for web apps and
+  container apps), and approves nothing before a yes.
+
+### Not tried yet
+- The new question to the workspace passes Microsoft's own parser; on Microsoft's engine it runs only in the workflow
+  "Azure queries", and nobody has read a real workspace with it. The guided setup's question to Azure about the
+  outgoing addresses was written from memory of Azure's property names and run only against a stand-in: on a real
+  subscription it may find nothing, and then it says so and asks nothing.
+
+### Changed
 - **The guardians are installed on every machine** (specification 013). `sudo ./install.sh` with no list now installs
   a default set, in detection: fail2ban, CrowdSec (its bouncer off), Suricata, Falco, ModSecurity and the host audit.
   Before, a guardian was installed only when named with `--with`, and the guided setup on Azure named fail2ban alone:

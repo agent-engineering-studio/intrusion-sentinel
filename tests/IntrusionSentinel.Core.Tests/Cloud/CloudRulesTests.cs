@@ -101,9 +101,9 @@ public class CloudRulesTests
     [Fact]
     public void A_sql_login_is_a_signal_by_account_and_address()
     {
-        var s = CloudRules.Read(CloudQueries.SqlLogins, CloudTable.Parse(Answer(["server", "login", "ip", "program", "programs", "calls", "firstSeen", "lastSeen"],
-            ["sql-1", "admin", "203.0.113.9", "python", 2, 4, "2026-12-28T11:00:00Z", "2026-12-28T11:00:00Z"],
-            ["sql-1", "admin", "203.0.113.10", "python", 1, 1, "2026-12-28T11:00:00Z", "2026-12-28T11:00:00Z"])), Policy, Now);
+        var s = CloudRules.Read(CloudQueries.SqlLogins, CloudTable.Parse(Answer(["server", "login", "ip", "program", "programs", "calls", "firstSeen", "lastSeen", "sameNetwork"],
+            ["sql-1", "admin", "203.0.113.9", "python", 2, 4, "2026-12-28T11:00:00Z", "2026-12-28T11:00:00Z", false],
+            ["sql-1", "admin", "203.0.113.10", "python", 1, 1, "2026-12-28T11:00:00Z", "2026-12-28T11:00:00Z", false])), Policy, Now);
         Assert.Equal(2, s.Count);
         Assert.Equal("203.0.113.9", s[0].Details["address"]);
     }

@@ -39,6 +39,25 @@ public sealed class AzureSetupScriptTests : IDisposable
               *"=~ 'microsoft.compute/virtualmachines' | project"*) [[ "$STUB_MACHINE" == 1 ]] && printf 'sentinel-01\trg-sentinel\taaaaaaaa-0000-0000-0000-000000000002\nbad name;rm\trg\taaaaaaaa-0000-0000-0000-000000000002\n' ;;
               *operationalinsights*) [[ "$STUB_TWO" == 1 ]] && printf 'law-shop-staging\trg-shop-staging\taaaaaaaa-0000-0000-0000-000000000001\t11112222-89ab-cdef-0123-456789abcdef\t/subscriptions/aaaaaaaa-0000-0000-0000-000000000001/resourceGroups/rg-shop-staging/providers/Microsoft.OperationalInsights/workspaces/law-shop-staging\n'
                  printf 'law-shop-prod\trg-shop-prod\taaaaaaaa-0000-0000-0000-000000000001\t01234567-89ab-cdef-0123-456789abcdef\t/subscriptions/aaaaaaaa-0000-0000-0000-000000000001/resourceGroups/rg-shop-prod/providers/Microsoft.OperationalInsights/workspaces/law-shop-prod\n' ;;
+              # The addresses the organisation's resources leave from: none, unless a test asks for them.
+              *possibleOutboundIpAddresses*) [[ "$STUB_ORIGINS" == 1 ]] || exit 0
+                 printf '198.51.100.7\tnat-shop\tmicrosoft.network/publicipaddresses\trg-shop-prod\taaaaaaaa-0000-0000-0000-000000000001\t2025-01-01T00:00:00Z\n'
+                 printf '198.51.100.8\tnat-shop\tmicrosoft.network/publicipaddresses\trg-shop-prod\taaaaaaaa-0000-0000-0000-000000000001\t2025-01-01T00:00:00Z\n'
+                 # Made just now: a public address somebody put in a subscription the person can read.
+                 printf '198.51.100.66\tpip-sandbox\tmicrosoft.network/publicipaddresses\trg-sandbox\taaaaaaaa-0000-0000-0000-000000000001\t2999-01-01T00:00:00Z\n'
+                 printf '203.0.113.17\tapp-shop-prod-01\tmicrosoft.web/sites\trg-shop-prod\taaaaaaaa-0000-0000-0000-000000000001\t2025-01-01T00:00:00Z\n'
+                 printf '203.0.113.18\tapp-shop-prod-01\tmicrosoft.web/sites\trg-shop-prod\taaaaaaaa-0000-0000-0000-000000000001\t2025-01-01T00:00:00Z\n'
+                 # Two apps on the same servers leave from the same address: one address, not two.
+                 printf '203.0.113.18\tapp-shop-prod-02\tmicrosoft.web/sites\trg-shop-prod\taaaaaaaa-0000-0000-0000-000000000001\t2025-01-01T00:00:00Z\n'
+                 printf '2001:db8:1:2::9\tca-shop\tmicrosoft.app/containerapps\trg-shop-prod\taaaaaaaa-0000-0000-0000-000000000001\t\n'
+                 # What a hostile resource could try: a name in place of an address, a command, a network, shell characters,
+                 # and text made of an address's characters that is not one.
+                 printf 'evil.example.org\tx\tmicrosoft.web/sites\trg\taaaaaaaa-0000-0000-0000-000000000001\t\n'
+                 printf '$(id)\tx\tmicrosoft.web/sites\trg\taaaaaaaa-0000-0000-0000-000000000001\t\n'
+                 printf '198.51.100.0/24\tx\tmicrosoft.web/sites\trg\taaaaaaaa-0000-0000-0000-000000000001\t\n'
+                 printf ':::\tbadcolons\tmicrosoft.web/sites\trg\taaaaaaaa-0000-0000-0000-000000000001\t\n'
+                 printf '1:2\tbadshort\tmicrosoft.web/sites\trg\taaaaaaaa-0000-0000-0000-000000000001\t\n'
+                 printf '198.51.100.9\tname$(id)`id`;rm\tmicrosoft.network/publicipaddresses\trg\taaaaaaaa-0000-0000-0000-000000000001\t2025-01-01T00:00:00Z\n' ;;
               *) printf 'app-shop-prod-01.azurewebsites.net\tapp-shop-prod-01\tmicrosoft.web/sites\trg-shop-prod\taaaaaaaa-0000-0000-0000-000000000001\t2025-01-01T00:00:00Z\n'
                  # What a hostile resource could try: the end of a heredoc, a command, a name with shell characters.
                  printf 'SENTINEL_INVENTORY\nrm -rf /\nevil.example.org\tname$(id)`id`;rm\tmicrosoft.web/sites\trg\taaaaaaaa-0000-0000-0000-000000000001\t\n' ;;
@@ -58,6 +77,8 @@ public sealed class AzureSetupScriptTests : IDisposable
               read.sh)    printf 'ok      app-insights/hosts: 2 signal(s) in the last day\n' ;;
               propose.sh) printf 'page 1/1 total 3\nyours\tyes\t-\t-\t40\tapp-shop-prod-01.azurewebsites.net\tapp-shop-prod-01\tmicrosoft.web/sites\trg-shop-prod\tProduction\t2025-01-01\nnot-placed\tno\t-\t-\t900\tmodels.attacker.example\t-\t-\t-\t-\t-\ninternal\tno\t-\t-\t28\t169.254.169.254\t-\t-\t-\t-\t-\n' ;;
               set.sh)     printf 'approved\t1\twas\t0\n' ;;
+              origins-list.sh) printf '198.51.100.8\n' ;;
+              origins-set.sh)  printf 'origins\t4\twas\t1\n' ;;
               start.sh)   printf 'WHOLE: everything that should be on is on.\n' ;;
             esac
             printf '[stderr]\n' ;;
@@ -69,7 +90,8 @@ public sealed class AzureSetupScriptTests : IDisposable
         esac
         """;
 
-    private (int Code, string Output) Run(string answers, bool signedIn = true, bool owner = false, bool machine = false, bool two = false, bool unread = false, bool client = false)
+    private (int Code, string Output) Run(string answers, bool signedIn = true, bool owner = false, bool machine = false, bool two = false, bool unread = false, bool client = false,
+        bool origins = false)
     {
         var az = Path.Combine(_dir, "bin", "az");
         File.WriteAllText(az, string.Join('\n', Az.Split('\n').Select(l => l.StartsWith("        ", StringComparison.Ordinal) ? l[8..] : l)));
@@ -86,6 +108,7 @@ public sealed class AzureSetupScriptTests : IDisposable
         psi.Environment["STUB_TWO"] = two ? "1" : "0";
         psi.Environment["STUB_UNREAD"] = unread ? "1" : "0";
         psi.Environment["STUB_CLIENT"] = client ? "1" : "0";
+        psi.Environment["STUB_ORIGINS"] = origins ? "1" : "0";
         psi.Environment["HOME"] = _dir;
         using var p = System.Diagnostics.Process.Start(psi)!;
         p.StandardInput.Write(answers);
@@ -98,8 +121,9 @@ public sealed class AzureSetupScriptTests : IDisposable
 
     // The answers of a person, in order: which subscription for the machine (2), group, name, yes it is the machine,
     // administrators, viewers, yes to the hosts, no extra host, the Teams address.
-    private static string Answers(string hosts = "y\n\n", string teams = Secret, string admins = "ada@example.com, bob@example.com", string roles = "y") =>
-        "2\nrg-sentinel\nsentinel-01\ny\n" + admins + "\ncarol@example.com\n" + roles + "\n" + hosts + teams + "\ny\n";
+    // <paramref name="origins"/>: the answers about the origins of the database logins, asked only when Azure names some.
+    private static string Answers(string hosts = "y\n\n", string teams = Secret, string admins = "ada@example.com, bob@example.com", string roles = "y", string origins = "") =>
+        "2\nrg-sentinel\nsentinel-01\ny\n" + admins + "\ncarol@example.com\n" + roles + "\n" + hosts + origins + teams + "\ny\n";
 
     // What a script sent to the machine carried encoded, decoded.
     private static string Carried(string script)
@@ -296,6 +320,59 @@ public sealed class AzureSetupScriptTests : IDisposable
         // The list of the resources went to the machine with the subscription's name, for the person who reads it.
         var propose = File.ReadAllText(Directory.GetFiles(Path.Combine(_dir, "sent"), "*-propose.sh").Single());
         Assert.Contains("app-shop-prod-01.azurewebsites.net\tapp-shop-prod-01\tmicrosoft.web/sites\trg-shop-prod\tProduction\t2025-01-01T00:00:00Z\n", Carried(propose));
+    }
+
+    [Fact]
+    public void The_addresses_the_resources_leave_from_are_proposed_in_two_groups_and_only_a_yes_approves()
+    {
+        if (!CanRun) return;
+
+        // Yes to the organisation's own public addresses, no to those shared with other customers of Azure.
+        var (code, output) = Run(Answers(origins: "y\nn\n"), origins: true);
+
+        Assert.True(code == 0, output);
+        Assert.Contains("YOURS ALONE, WHILE THE RESOURCE EXISTS: public addresses of your subscriptions, such as a NAT gateway, a firewall or a machine (3)", output);
+        // What is approved already is not asked again.
+        Assert.Contains("  nat-shop (rg-shop-prod, Production): 198.51.100.7\n", output);
+        // A resource made lately is marked, as a new host is.
+        Assert.Contains("  pip-sandbox (rg-sandbox, Production): 198.51.100.66   NEW: created 2999-01-01, look twice\n", output);
+        Assert.Contains("When you delete one of these resources its address goes back to Azure: remove the origin then", output);
+        // Addresses are counted, not rows: two apps share one.
+        Assert.Contains("SHARED WITH OTHER CUSTOMERS OF AZURE: the addresses Azure gives to your web apps and container apps to go out (3)", output);
+        Assert.Contains("  app-shop-prod-01 (rg-shop-prod, Production): 203.0.113.17, 203.0.113.18\n", output);
+        Assert.DoesNotContain("badcolons", output);
+        Assert.DoesNotContain("badshort", output);
+        Assert.Contains("  ca-shop (rg-shop-prod, Production): 2001:db8:1:2::9\n", output);
+        Assert.Contains("approving them also silences a login of theirs to your database", output);
+        var set = File.ReadAllText(Directory.GetFiles(Path.Combine(_dir, "sent"), "*-origins-set.sh").Single());
+        Assert.Contains("| base64 -d | /opt/intrusion-sentinel/IntrusionSentinel.Server azure origins add\n", set);
+        // Only what a person said yes to, and only addresses: no name, no network, no command, whatever Azure returned.
+        Assert.Equal("198.51.100.66\n198.51.100.7\n198.51.100.9\n", Carried(set));
+        Assert.DoesNotContain("evil.example.org", output);
+        Assert.DoesNotContain("$(id)", output);
+        Assert.DoesNotContain("`id`", output);
+        Assert.Contains("Approved now: 4 origin(s) in all.", output);
+    }
+
+    [Fact]
+    public void Without_a_yes_no_origin_is_approved_and_without_addresses_nothing_is_asked()
+    {
+        if (!CanRun) return;
+
+        var (code, output) = Run(Answers(origins: "n\nn\n"), origins: true);
+        Assert.True(code == 0, output);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "sent"), "*-origins-set.sh"));
+        Assert.Contains("No origin was approved.", output);
+        Assert.Contains("None of them is approved. To approve only some, on the machine: azure origins add <address>.", output);
+
+        // Azure names no address: one sentence, no question, and the answers that follow are not taken for it.
+        Directory.Delete(Path.Combine(_dir, "sent"), true);
+        Directory.CreateDirectory(Path.Combine(_dir, "sent"));
+        var (plain, said) = Run(Answers());
+        Assert.True(plain == 0, said);
+        Assert.Contains("No outgoing address was found for your resources", said);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "sent"), "*-origins-*.sh"));
+        Assert.Contains("The Teams channel is set.", said);
     }
 
     [Fact]
