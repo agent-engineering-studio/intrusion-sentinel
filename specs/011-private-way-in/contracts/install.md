@@ -28,7 +28,7 @@ page's site. Its first line is `# Written by Intrusion Sentinel (mcp-site.sh). C
 | Listens | 443 with TLS, IPv4 and IPv6 |
 | Who | `allow` for each range, then `deny all`, in the `server` block |
 | `/intrusion-mcp/` | to `http://127.0.0.1:8470/`, HTTP 1.1, no buffering, `X-Real-IP` set to the address nginx saw; the web firewall off for this path when nginx has the module |
-| Every other path | 404, no body |
+| Every other path | 404, nginx's own short page without its version |
 | Shown of nginx | nothing: `server_tokens off` |
 | Idle connection | closed after 60 seconds |
 
@@ -49,5 +49,13 @@ None of these stops the install: the rest of the machine is installed as before.
 
 ## `xrc-check`
 
-One line when a site of ours exists: served and for which ranges; or nginx is not running; or the site's file is there
-and not enabled. No line when the site was never asked for.
+One line when a site of ours exists: published and for which ranges; or nginx is not running; or the site's file is
+there and not enabled. No line when the site was never asked for.
+
+## As built
+
+- A run that does not give `MCP_ALLOW`, on a machine where the site is published, says
+  `MCP server: published on port 443 for <ranges> (kept)`.
+- The certificate's two paths must be whole paths made of letters, digits and `. _ - /`.
+- When neither a person's certificate nor the page's is there (an install with `--no-dashboard`), a self-signed one is
+  made in `/etc/nginx/sentinel-mcp`.

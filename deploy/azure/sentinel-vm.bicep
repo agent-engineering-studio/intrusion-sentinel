@@ -5,6 +5,10 @@
 // Nothing is open to the internet unless you ask: HTTPS only from the addresses in allowedHttpsSources. There is no rule for
 // SSH: Azure's own rules let it in only from inside the virtual network (where Azure Bastion connects from) and from the
 // networks you connect to it later, never from the internet.
+//
+// With privateLink (off by default) it also creates the machine's side of Azure Private Link for port 443: an internal
+// load balancer and a Private Link service in a small range of their own. No public address, no rule in the firewall and
+// no role come with it; nobody connects until a person approves their request (docs/azure/architecture.md).
 // Experimental: checked by a person with `az deployment group what-if` before it creates anything.
 
 @description('Name of the virtual machine, also its host name.')
@@ -33,6 +37,12 @@ param addressPrefix string = '10.90.0.0/24'
 @description('Public addresses or ranges that may reach HTTPS (port 443): your office, your VPN. Empty: nobody. Whatever you write is let in: never a range wider than you need.')
 param allowedHttpsSources array = []
 
+@description('Create the machine\'s side of Azure Private Link, so that an application in another network of yours reaches HTTPS (port 443) without any port open to the internet: an internal Standard load balancer and a Private Link service. The service is found only by who has a role on it, and every connection waits for a person\'s approval.')
+param privateLink bool = false
+
+@description('With privateLink: an address range added to the machine\'s network for the load balancer and for the addresses the calls arrive from. It must not overlap addressPrefix or a network you connect. Give the same range to the install as MCP_ALLOW.')
+param privateLinkPrefix string = '10.90.1.0/27'
+
 @description('E-mail addresses warned when the machine stops, for example ["security@example.com"]. Empty: no alert, and nobody is told that the watch has stopped.')
 param alertEmails array = []
 
@@ -44,6 +54,11 @@ param entraLogin bool = false
 param osDiskSizeGb int = 64
 
 var subnetName = 'sentinel'
+var privateSubnetName = 'private-link'
+var balancerName = '${vmName}-lb'
+var frontEndName = 'private'
+var poolName = 'machine'
+var probeName = 'https'
 var alertName = '${vmName}-stopped'
 
 var httpsRules = empty(allowedHttpsSources) ? [] : [
@@ -121,11 +136,13 @@ resource network 'Microsoft.Network/virtualNetworks@2024-05-01' = {
   location: location
   properties: {
     addressSpace: {
-      addressPrefixes: [
+      addressPrefixes: concat([
         addressPrefix
-      ]
+      ], privateLink ? [
+        privateLinkPrefix
+      ] : [])
     }
-    subnets: [
+    subnets: concat([
       {
         name: subnetName
         properties: {
@@ -137,7 +154,22 @@ resource network 'Microsoft.Network/virtualNetworks@2024-05-01' = {
           }
         }
       }
-    ]
+    ], privateLink ? [
+      {
+        // The private way in: the load balancer's front end and the addresses the Private Link service gives to the
+        // calls. Nothing else lives here, so this range is all that nginx on the machine has to let in.
+        name: privateSubnetName
+        properties: {
+          addressPrefix: privateLinkPrefix
+          defaultOutboundAccess: false
+          networkSecurityGroup: {
+            id: firewall.id
+          }
+          // Asked by Azure of the subnet that gives a Private Link service its addresses.
+          privateLinkServiceNetworkPolicies: 'Disabled'
+        }
+      }
+    ] : [])
   }
 }
 
@@ -156,17 +188,124 @@ resource publicAddress 'Microsoft.Network/publicIPAddresses@2024-05-01' = {
 resource card 'Microsoft.Network/networkInterfaces@2024-05-01' = {
   name: '${vmName}-nic'
   location: location
+  dependsOn: [
+    balancer
+  ]
   properties: {
     ipConfigurations: [
       {
         name: 'ipconfig1'
-        properties: {
+        properties: union({
           privateIPAllocationMethod: 'Dynamic'
           subnet: {
             id: '${network.id}/subnets/${subnetName}'
           }
+          // Kept with the private way too: behind an internal load balancer it is the machine's only way out.
           publicIPAddress: {
             id: publicAddress.id
+          }
+        }, privateLink ? {
+          // Private Link needs a pool made of network cards, not of addresses.
+          loadBalancerBackendAddressPools: [
+            {
+              id: resourceId('Microsoft.Network/loadBalancers/backendAddressPools', balancerName, poolName)
+            }
+          ]
+        } : {})
+      }
+    ]
+  }
+}
+
+// The private way in, only with privateLink. An internal load balancer: it has no public address and takes port 443 only.
+resource balancer 'Microsoft.Network/loadBalancers@2024-05-01' = if (privateLink) {
+  name: balancerName
+  location: location
+  sku: {
+    name: 'Standard'
+  }
+  properties: {
+    frontendIPConfigurations: [
+      {
+        name: frontEndName
+        properties: {
+          privateIPAllocationMethod: 'Dynamic'
+          subnet: {
+            id: '${network.id}/subnets/${privateSubnetName}'
+          }
+        }
+      }
+    ]
+    backendAddressPools: [
+      {
+        name: poolName
+      }
+    ]
+    probes: [
+      {
+        // A TCP probe only opens a connection: it needs no key, asks for no page and receives nothing of the server.
+        name: probeName
+        properties: {
+          protocol: 'Tcp'
+          port: 443
+          intervalInSeconds: 15
+        }
+      }
+    ]
+    loadBalancingRules: [
+      {
+        name: 'https'
+        properties: {
+          frontendIPConfiguration: {
+            id: resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', balancerName, frontEndName)
+          }
+          backendAddressPool: {
+            id: resourceId('Microsoft.Network/loadBalancers/backendAddressPools', balancerName, poolName)
+          }
+          probe: {
+            id: resourceId('Microsoft.Network/loadBalancers/probes', balancerName, probeName)
+          }
+          protocol: 'Tcp'
+          frontendPort: 443
+          backendPort: 443
+          // An idle connection is closed with a reset, in the open, before Private Link drops it without a word.
+          idleTimeoutInMinutes: 4
+          enableTcpReset: true
+          enableFloatingIP: false
+        }
+      }
+    ]
+  }
+}
+
+// Empty lists, on purpose. visibility: found only by who has a role on the service. autoApproval: every connection
+// waits for a person. Without the proxy protocol the machine sees an address of the range above, never the caller's:
+// the key says who calls.
+resource privateService 'Microsoft.Network/privateLinkServices@2024-05-01' = if (privateLink) {
+  name: '${vmName}-pls'
+  location: location
+  properties: {
+    enableProxyProtocol: false
+    visibility: {
+      subscriptions: []
+    }
+    autoApproval: {
+      subscriptions: []
+    }
+    loadBalancerFrontendIpConfigurations: [
+      {
+        id: '${balancer.id}/frontendIPConfigurations/${frontEndName}'
+      }
+    ]
+    ipConfigurations: [
+      {
+        name: 'nat'
+        properties: {
+          primary: true
+          privateIPAllocationMethod: 'Dynamic'
+          privateIPAddressVersion: 'IPv4'
+          subnet: {
+            id: '${network.id}/subnets/${privateSubnetName}'
           }
         }
       }
@@ -319,3 +458,12 @@ output privateAddress string = card.properties.ipConfigurations[0].properties.pr
 
 @description('With a system-assigned identity: the id to give the role Log Analytics Data Reader to. Empty with your own identity.')
 output principalId string = empty(identityId) ? machine.identity.principalId : ''
+
+@description('With privateLink: the id of the Private Link service, for the private endpoint of an application. Empty without.')
+output privateLinkServiceId string = privateLink ? privateService.id : ''
+
+@description('With privateLink: the alias of the Private Link service, another way to name it for a private endpoint. Empty without.')
+output privateLinkAlias string = privateLink ? privateService!.properties.alias : ''
+
+@description('With privateLink: the range the calls arrive from, to give to the install as MCP_ALLOW. Empty without.')
+output privateLinkRange string = privateLink ? privateLinkPrefix : ''

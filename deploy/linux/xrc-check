@@ -143,6 +143,19 @@ if [[ -d /etc/nginx/sentinel-dashboard ]]; then
     if systemctl is-active --quiet "$SERVICE-azure@$name"; then places_of "the watch of Azure '$name'" "/var/lib/$SERVICE-azure-$name" "$SERVICE-azure@$name"; fi
   done
 fi
+# The MCP server published by the package (MCP_ALLOW): said only when a site of ours is there.
+MCP_FILE=/etc/nginx/sites-available/intrusion-sentinel-mcp
+[[ -f "$MCP_FILE" ]] || MCP_FILE=/etc/nginx/conf.d/intrusion-sentinel-mcp.conf
+if [[ -f "$MCP_FILE" ]] && head -n 1 "$MCP_FILE" | grep -q '^# Written by Intrusion Sentinel (mcp-site.sh)'; then
+  MCP_FOR="$(sed -n 's/^    allow \(.*\);$/\1/p' "$MCP_FILE" | tr '\n' ' ' | sed 's/ $//')"
+  if [[ "$MCP_FILE" == */sites-available/* && ! -e /etc/nginx/sites-enabled/intrusion-sentinel-mcp ]]; then
+    off "the MCP server on port 443" "its site is written but not enabled" "run install.sh again with MCP_ALLOW"
+  elif ! systemctl is-active --quiet nginx; then
+    off "the MCP server on port 443" "nginx is not running" "sudo systemctl restart nginx; then sudo nginx -t"
+  else
+    ok "the MCP server: published on port 443 for $MCP_FOR (every call still needs its key)"
+  fi
+fi
 if [[ -d /etc/nginx/sentinel-dashboard ]]; then
   if [[ ! -e /etc/nginx/sites-available/sentinel-dashboard && ! -e /etc/nginx/conf.d/sentinel-dashboard.conf ]]; then
     off "the monitoring page" "nginx refused its site, which was removed" "run install.sh again: it now says why nginx refuses"

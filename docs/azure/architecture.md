@@ -5,9 +5,10 @@ it sees. This page shows every way in and out of that machine, what closes each 
 your own Azure reach Intrusion Sentinel's MCP server without opening a port to the internet.
 
 > **Experimental.** The first part describes what [the template](machine.md) creates and what the install does: that is
-> the system as it is. The section [A private way in for an application](#a-private-way-in-for-an-application) is a
-> design written from Microsoft's documentation: the template does not create those resources yet, and it has not been
-> tried on a real subscription.
+> the system as it is. The section [A private way in for an application](#a-private-way-in-for-an-application) is
+> written from Microsoft's documentation. The template now creates the machine's side of it (`privateLink`) and the
+> install publishes the MCP server (`MCP_ALLOW`), but **nobody has tried the private way on a real subscription yet**:
+> look at what the deployment would do before you run it, and try a connection before you rely on it.
 
 All the values below are **examples**.
 
@@ -96,7 +97,8 @@ sequenceDiagram
   I-->>A: the answer, if the key is valid
 ```
 
-**On the machine's side** (whoever owns the machine's resource group):
+**On the machine's side** (whoever owns the machine's resource group), [the template](machine.md#a-private-way-in)
+creates all four when you give it `privateLink=true`:
 
 1. An **internal load balancer** of the *Standard* tier, with the machine's network card in its back-end pool and one
    rule for port 443. Private Link does not work with the *Basic* tier, nor with a pool made of IP addresses.
@@ -108,6 +110,18 @@ sequenceDiagram
 4. The machine keeps its own public address for going out. A machine behind an internal Standard load balancer has no
    other way out to the internet.
 
+The load balancer and the service live in a small address range of their own (`privateLinkPrefix`, `10.90.1.0/27`
+unless you change it). The load balancer checks that the machine is alive by opening a connection on port 443 and
+closing it: that check needs no key and receives nothing of the server.
+
+Then, on the machine, publish the MCP server for that range and nothing else:
+
+```bash
+sudo MCP_ALLOW="10.90.1.0/27" ./install.sh
+```
+
+Without a site on port 443 the load balancer finds nothing alive and no call passes: publish first.
+
 **On the application's side** (whoever owns the application):
 
 1. **Virtual network integration** on the application, so that its calls leave through a network of yours. It needs a
@@ -118,9 +132,9 @@ sequenceDiagram
 
 **What changes on the machine.**
 
-- nginx no longer sees the caller's address: every call arrives from a private address of the service's subnet. Let in
-  that range, and nothing else, in the `allow` lines of the `/intrusion-mcp/` block. The address in the page's and the
-  log's records is then that private one too.
+- nginx no longer sees the caller's address: every call arrives from a private address of the service's range. Let in
+  that range, and nothing else: it is what `MCP_ALLOW` is for. The address in the page's and the log's records is then
+  that private one too.
 - The **key** is what says who is calling. Give the application a key of its own, with the role that only reads
   (`query`), never the machine's main key: it can be revoked alone, and it cannot propose a fix or ask for an action.
   On the machine, `sudo ./install.sh --read-key my-platform` stores one (it asks for the key and keeps only its
@@ -170,7 +184,8 @@ the right on that zone only.
 | Sign-in to the machine with Microsoft Entra ID (`entraLogin`) | Yes | The roles, given by a person |
 | The roles of the machine's identity | | Always a person: [step 3](connect.md#3-give-it-permission-to-read) |
 | Azure Bastion | | In the portal: [which Bastion](machine.md#which-bastion) |
-| The internal load balancer and the Private Link service | | Yes |
+| The internal load balancer and the Private Link service | Yes, with `privateLink=true`; off by default | The approval of each connection, always a person |
+| The site that publishes `/intrusion-mcp/` on port 443 | By the install, with `MCP_ALLOW`; not by the template | On a machine that already has a site on port 443: the block the install prints |
 | The private endpoint, the integration and the DNS record | | Yes, by the application's owner |
 | A way in for the page | | One of the four above |
 | The renewal of a certificate checked through the DNS | | Yes |

@@ -9,13 +9,27 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 ### Added
 - Guide [Protecting the machine on Azure](docs/azure/architecture.md): a diagram of every way in and out of the machine
   that watches, what closes each one, and a private way in for an application of yours through Azure Private Link. The
-  private way is a design from Microsoft's documentation: the template does not create it yet.
+  private way is written from Microsoft's documentation and was not tried on a real subscription yet.
 - **A key that only reads, for another program.** `sudo ./install.sh --read-key <id>` stores a key with the role `query`
   and an id of its own, for an agent platform or a SIEM; `--remove-key <id>` removes it alone. Before, such a key was
   written by hand in `/etc/intrusion-sentinel/env`. The main key is never the one to give to another program.
 - [Protecting the machine on Azure](docs/azure/architecture.md) now says what holds behind a private endpoint: each key
   is counted alone, idle connections close before Private Link drops them, and a test from the lab is not judged through
   that way.
+
+- **The install can publish the MCP server itself**
+  ([specification 011](specs/011-private-way-in/spec.md)). On a server with no site of its own on port 443,
+  `sudo MCP_ALLOW="<addresses>" ./install.sh` writes one nginx site that serves only `/intrusion-mcp/`, only to the
+  addresses and networks you name (never the whole internet), over HTTPS; every call still needs its key.
+  `MCP_ALLOW=none` removes it, `MCP_CERT` and `MCP_CERT_KEY` name a certificate of yours, and `xrc-check` says what is
+  published. Without `MCP_ALLOW` nothing changes. A site you already have on port 443 is never touched: the install
+  prints the block to add to it, as before.
+- **A private way in, in the Azure template.** `privateLink=true` (off by default) makes
+  [`sentinel-vm.bicep`](deploy/azure/sentinel-vm.bicep) create the machine's side of Azure Private Link for port 443: an
+  internal Standard load balancer and a Private Link service that only who has a role can find and where a person
+  approves every connection, in an address range of their own (`privateLinkPrefix`). No public address, firewall rule or
+  role comes with it. **Not tried yet on a real subscription**: see
+  [A private way in](docs/azure/machine.md#a-private-way-in).
 
 ### Changed
 - **The guides of each cloud have a folder of their own.** The three guides for Azure moved to
