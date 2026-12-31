@@ -1,4 +1,4 @@
-# systemd template of the azure mode (experimental, docs/azure.md) for a second, third… workspace: one instance reads one
+# systemd template of the azure mode (experimental, docs/azure/connect.md) for a second, third… workspace: one instance reads one
 # workspace. `intrusion-sentinel-azure@staging` reads /etc/intrusion-sentinel/azure.d/staging.env and keeps its own state.
 # Installed switched off: a person writes the file and enables the instance. Same limits as intrusion-sentinel-azure.service.
 [Unit]

@@ -164,10 +164,10 @@ where the people and programs of the watched application cannot write.
 ## 2. Choose where Intrusion Sentinel runs
 
 It runs on a Linux machine as a second service, next to the usual one, with its own key and settings. Install the package
-first, with a version that includes this feature: see [Install](install.md).
+first, with a version that includes this feature: see [Install](../install.md).
 
 The best place is a small **Azure virtual machine outside the watched subscription**, in the same Microsoft
-Entra tenant: it can sign in without any password. [A machine on Azure](azure-vm.md) creates one with a template.
+Entra tenant: it can sign in without any password. [A machine on Azure](machine.md) creates one with a template.
 If that machine stops, nobody warns you: watch it with something else, for example an Azure Monitor alert.
 
 ## 3. Give it permission to read
@@ -243,7 +243,7 @@ Azure__Sources__1=defender
 ```
 
 The workspace, the hosts and the names say how your application is built: keep this file on the server, not in a
-repository. Every setting is in the [reference](reference.md#azure-experimental).
+repository. Every setting is in the [reference](../reference.md#azure-experimental).
 
 ## 5. Check the connection
 
@@ -288,14 +288,14 @@ journalctl -u intrusion-sentinel-azure -n 20
 
 `xrc-alerts teams` asks the address of a workflow of the channel: in Teams, **More options (…)** next to the channel's
 name → **Workflows** → **Send webhook alerts to a channel**. With Teams the alerts stay in your Microsoft 365; with
-Telegram they go to another company's service. You can set both: [the alerts](reference.md#6-alerts-on-the-phone-telegram-optional).
+Telegram they go to another company's service. You can set both: [the alerts](../reference.md#6-alerts-on-the-phone-telegram-optional).
 
 The log must say `alerts on (teams)`, or the channels you set. If it says `OFF`, nobody will be warned. After every change to the settings:
 `sudo systemctl restart intrusion-sentinel-azure`.
 
 ## 8. Connect Claude
 
-The service answers only on the machine itself, on port 8472. Publish it like the other one (see [Install](install.md),
+The service answers only on the machine itself, on port 8472. Publish it like the other one (see [Install](../install.md),
 step 3): `https`, only from your addresses, on its own path:
 
 ```nginx
@@ -490,7 +490,7 @@ To go back: `sudo xrc-perimeter off`.
 | A report to AbuseIPDB | When a person approves it | Refused |
 
 The whole table of what leaves the machine, destination by destination, is in
-[the reference](reference.md#7-the-azure-only-mode-optional).
+[the reference](../reference.md#7-the-azure-only-mode-optional).
 
 **What you lose with the mode on.**
 
@@ -514,7 +514,7 @@ The whole table of what leaves the machine, destination by destination, is in
 **What the mode promises, in exact words.** The toolkit's server calls no service outside Microsoft's. It does not
 promise that no packet leaves the machine: the guardians installed beside the server (the egress filter's lists,
 CrowdSec, Suricata's rules) have their own updates, which the mode does not touch. The
-[reference](reference.md#7-the-azure-only-mode-optional) has the whole table.
+[reference](../reference.md#7-the-azure-only-mode-optional) has the whole table.
 
 **The permission for Microsoft's threat intelligence.** It is an application permission of Microsoft Graph,
 `ThreatIntelligence.Read.All`. The server never gives it to itself: an administrator of Entra ID gives it to the
@@ -553,7 +553,7 @@ asks again at the next dossier, with no restart.
 ## When an alert arrives
 
 Do not open or test the host in the message: it may be the attacker's. What to do, in order:
-[When it happens](cloud-ai-attacks.md#when-it-happens).
+[When it happens](ai-attacks.md#when-it-happens).
 
 ## How it is tested
 
@@ -561,7 +561,7 @@ No test needs an Azure account, and none contacts Azure.
 
 | Step | What it proves | Where it runs |
 |---|---|---|
-| Microsoft's query parser | Every query, and every example in [Attacks on a cloud AI platform](cloud-ai-attacks.md), is valid for the tables as Microsoft documents them | With all the other tests, on any computer |
+| Microsoft's query parser | Every query, and every example in [Attacks on a cloud AI platform](ai-attacks.md), is valid for the tables as Microsoft documents them | With all the other tests, on any computer |
 | Microsoft's query engine (the [Kusto emulator](https://learn.microsoft.com/azure/data-explorer/kusto-emulator-overview)) | On invented logs, each query finds the attack and leaves normal traffic alone; a log that arrives two days late is still read; a source that stopped is seen as stopped | On GitHub, at every change to the queries |
 | [`azure check`](#5-check-the-connection) on a real workspace | The permission, the sign-in, the real columns and delays | By a person. Done once, in December 2026, for `app-insights` with the sign-in of Azure CLI. **Not yet** for the other sources, nor with a machine's identity |
 
@@ -588,7 +588,7 @@ The tests delete and create their tables: never point `KUSTO_EMULATOR` at a data
 
 To test the watch against the real application, with real requests and the real workspace, the lab can run trials
 of an application of yours with a permit from the watching server: see
-[Test an application on Azure](lab.md#test-an-application-on-azure). A trial says, for each rule a
+[Test an application on Azure](../lab.md#test-an-application-on-azure). A trial says, for each rule a
 web request can cause, whether the request was stopped and whether the watch reported it.
 
 ## Sources

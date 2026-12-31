@@ -6,6 +6,18 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Guide [Protecting the machine on Azure](docs/azure/architecture.md): a diagram of every way in and out of the machine
+  that watches, what closes each one, and a private way in for an application of yours through Azure Private Link. The
+  private way is a design from Microsoft's documentation: the template does not create it yet.
+
+### Changed
+- **The guides of each cloud have a folder of their own.** The three guides for Azure moved to
+  [`docs/azure/`](docs/azure/README.md): `docs/azure.md` is now `docs/azure/connect.md`, `docs/azure-vm.md` is
+  `docs/azure/machine.md`, and `docs/cloud-ai-attacks.md` is `docs/azure/ai-attacks.md`. On the website the old
+  addresses send to the new ones. [Google Cloud](docs/google-cloud/README.md) and [AWS](docs/aws/README.md) have a
+  page that says plainly that nothing is built for them yet.
+
 ## [0.16.0] - 2026-12-30
 
 ### Changed
@@ -48,7 +60,7 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
   token signed by Microsoft, and the role is read with the machine's own identity, which needs the role *Reader* on the
   machine. The role is read at the sign-in and again at most 30 minutes later; when Azure does not answer, the person is
   a viewer. With it on, a user name and a password are not accepted. When Microsoft's sign-in is broken:
-  `sudo xrc-page entra off` on the server. See [docs/azure.md](docs/azure.md#signing-in-to-the-page-with-microsoft-entra-id).
+  `sudo xrc-page entra off` on the server. See [docs/azure/connect.md](docs/azure/connect.md#signing-in-to-the-page-with-microsoft-entra-id).
   Tested with sign-in answers made in the tests; not yet turned on on a real machine.
 - **Wrong passwords at the page's sign-in are slowed down.** After 5 in 15 minutes, by account and by address, the next
   ones are refused for 30 seconds, then twice as long each time, up to 15 minutes. Where fail2ban is installed, a jail
@@ -61,7 +73,7 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
   the download of the file of places (`xrc-geo update`) and the report to the abuse database (`report-abuseipdb`) are
   not called, even when a key of theirs is set; the start-up log names what is set and ignored. Every outgoing HTTP
   client of the server also refuses a host that is not Microsoft's, so the promise holds if a caller is forgotten. The
-  alerts go to Microsoft Teams only. See [docs/azure.md](docs/azure.md#azure-only-mode-nothing-leaves-microsofts-services)
+  alerts go to Microsoft Teams only. See [docs/azure/connect.md](docs/azure/connect.md#azure-only-mode-nothing-leaves-microsofts-services)
   and the table "What leaves the machine" in [docs/reference.md](docs/reference.md#7-the-azure-only-mode-optional).
 - **In the mode, the places of the addresses come from your own Log Analytics workspace** (`geo_info_from_ip_address`):
   asked in the background, public addresses only, at most 200 in a query, kept 24 hours. The answer names its source,
@@ -131,7 +143,7 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
   subscriptions, workspaces and resources there are and what your sign-in may do, asks you only for decisions, creates the
   machine after showing what it would create, installs Intrusion Sentinel on it with no port open, and starts the watch.
   It never tells you to run a command or to edit a file. What your sign-in may not do it writes in one request for an
-  administrator, and goes on. Not tried yet on a real subscription: [the setup](docs/azure.md#the-setup-sign-in-start-it-answer).
+  administrator, and goes on. Not tried yet on a real subscription: [the setup](docs/azure/connect.md#the-setup-sign-in-start-it-answer).
 - **The approved hosts are found, not typed.** The setup places each host the application called against the host names
   Azure gives for your resources: yours (the same name, character by character), Microsoft's platform, not placed,
   internal. It proposes the first two, marks a resource created in the last 30 days, and approves nothing before a yes.
@@ -145,7 +157,7 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
   person looked, is decided in the agent: [the list of abuse reports](docs/reference.md#the-list-of-abuse-reports-for-an-agent).
 
 ### Changed
-- [A machine on Azure](docs/azure-vm.md) now says everything the template writes (system, size, disk, network, firewall
+- [A machine on Azure](docs/azure/machine.md) now says everything the template writes (system, size, disk, network, firewall
   rules, identity, alert, cost) and who signs in to what, and how.
 
 ## [0.12.1] - 2026-12-29
@@ -177,26 +189,26 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 ## [0.11.0] - 2026-12-29
 
 ### Added
-- Guide [Attacks on a cloud AI platform](docs/cloud-ai-attacks.md): hijacked AI endpoints, with example queries for Azure, what to do
+- Guide [Attacks on a cloud AI platform](docs/azure/ai-attacks.md): hijacked AI endpoints, with example queries for Azure, what to do
   and a prevention checklist.
 - **Experimental:** the `azure` mode, a second service that reads the logs of an application on Azure from its Log Analytics
   workspace every minute and sends the alerts to Telegram: calls to hosts nobody approved, to internal addresses or without
   encryption, unapproved databases, too many configuration changes, new database logins, serious Defender alerts, SQL
   injection seen by the web firewall, and sources that cannot be read or fell silent. It only reads. One MCP tool,
   `intrusion_cloud_alerts`, `GET /api/cloud`, and `azure check` to test the connection. Confirmed on a real
-  workspace for Application Insights only. Guide: [Connect Azure](docs/azure.md).
+  workspace for Application Insights only. Guide: [Connect Azure](docs/azure/connect.md).
 - The queries of the `azure` mode, and the examples in the guide, are checked by Microsoft's KQL parser in every test run, and the
   queries also run on its engine, the Kusto emulator, in the workflow `Azure queries`:
-  [how it is tested](docs/azure.md#how-it-is-tested).
+  [how it is tested](docs/azure/connect.md#how-it-is-tested).
 - `install.sh` also installs `intrusion-sentinel-azure.service`, switched off.
 - [`private/`](private/README.md): empty templates for the files an organisation keeps to itself (the request to the owner of the
   Azure subscription, the commands to create the machine, an incident record and its indicators). Git publishes only the
   templates and ignores everything else in that directory.
 - The `azure` mode can watch more than one workspace from the same machine, for example production and staging: one instance
   for each, `intrusion-sentinel-azure@<name>`, with its own key, port and state:
-  [more than one workspace](docs/azure.md#more-than-one-workspace).
+  [more than one workspace](docs/azure/connect.md#more-than-one-workspace).
 - **Experimental:** a template that creates the Azure virtual machine for the `azure` mode, closed to the internet, with an
-  alert by e-mail to one address or more when it stops: [A machine on Azure](docs/azure-vm.md). Tried on one real
+  alert by e-mail to one address or more when it stops: [A machine on Azure](docs/azure/machine.md). Tried on one real
   subscription: the creation, the alert and a terminal through Azure Bastion with an SSH key. With `entraLogin=true` people
   sign in with their Microsoft Entra ID account instead of a shared key: tried too, through Bastion's free tier, once a
   person had given the login role.

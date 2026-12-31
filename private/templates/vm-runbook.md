@@ -3,7 +3,7 @@
 **Confidential, internal use.** It holds the names of resources: do not publish it. It holds no password and no key.
 
 Date: CHANGE-date. Say here whether the commands were already tried on your Azure. The generic guide is
-[docs/azure-vm.md](../../docs/azure-vm.md).
+[docs/azure/machine.md](../../docs/azure/machine.md).
 
 ## Values
 
@@ -65,11 +65,11 @@ az deployment group create --resource-group "$GROUP" \
 Azure portal → `CHANGE-vm-name` → **Connect** → **Bastion** → user `sentinel`, **SSH private key from local file**.
 
 For a team: add `entraLogin=true` to steps 3 and 4, then give each person a login role on the machine
-([docs/azure-vm.md](../../docs/azure-vm.md#sign-in-with-a-microsoft-entra-id-account)). Write here who has which role.
+([docs/azure/machine.md](../../docs/azure/machine.md#sign-in-with-a-microsoft-entra-id-account)). Write here who has which role.
 
 ## 6. Install
 
-On the machine, follow [docs/install.md](../../docs/install.md), then [docs/azure.md](../../docs/azure.md).
+On the machine, follow [docs/install.md](../../docs/install.md), then [docs/azure/connect.md](../../docs/azure/connect.md).
 
 The id of a workspace, from your computer:
 
@@ -106,7 +106,7 @@ sudo xrc-page entra          # people sign in to the monitoring page with Micros
 sudo xrc-perimeter on        # the Azure-only mode: nothing is sent outside Microsoft's services (xrc-perimeter status, off)
 ```
 
-Both are in [docs/azure.md](../../docs/azure.md). The first needs an application registered in Entra ID and the role
+Both are in [docs/azure/connect.md](../../docs/azure/connect.md). The first needs an application registered in Entra ID and the role
 Reader on the machine for its identity; the second needs the alerts on Teams, and the permission
 `ThreatIntelligence.Read.All` of Microsoft Graph for the identity.
 

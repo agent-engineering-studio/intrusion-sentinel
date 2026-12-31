@@ -1,6 +1,6 @@
-// A small Azure virtual machine for Intrusion Sentinel and its azure mode (docs/azure-vm.md). It creates, in one resource
+// A small Azure virtual machine for Intrusion Sentinel and its azure mode (docs/azure/machine.md). It creates, in one resource
 // group: a network of its own, a firewall (network security group), a fixed public address, the machine and, if you give
-// an e-mail address, an alert when the machine stops. It gives no role to anyone: a person does that (docs/azure.md, step 3).
+// an e-mail address, an alert when the machine stops. It gives no role to anyone: a person does that (docs/azure/connect.md, step 3).
 //
 // Nothing is open to the internet unless you ask: HTTPS only from the addresses in allowedHttpsSources. There is no rule for
 // SSH: Azure's own rules let it in only from inside the virtual network (where Azure Bastion connects from) and from the

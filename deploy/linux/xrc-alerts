@@ -85,7 +85,7 @@ restart_service() {
   else
     echo "Il servizio $SERVICE non è attivo: le impostazioni valgono dal prossimo avvio."
   fi
-  # The azure service (docs/azure.md) sends with the same settings: only if it is running.
+  # The azure service (docs/azure/connect.md) sends with the same settings: only if it is running.
   if systemctl is-active --quiet "$SERVICE-azure"; then
     systemctl restart "$SERVICE-azure" && echo "Servizio $SERVICE-azure riavviato."
   fi

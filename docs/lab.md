@@ -81,7 +81,7 @@ make lab-check-trials   # the tests, then the five scenarios against lab-01: no 
 
 1. **On the server that watches the application**: the application's exact host name in `Trials:Targets` (with
    `Production` set to `true` for the production one), and the page's
-   [sign-in with Microsoft Entra ID](azure.md#signing-in-to-the-page-with-microsoft-entra-id). The nginx location of
+   [sign-in with Microsoft Entra ID](azure/connect.md#signing-in-to-the-page-with-microsoft-entra-id). The nginx location of
    the API must pass the caller's address (`proxy_set_header X-Real-IP $remote_addr;`).
 2. **In `lab/.env`**: the same host in `TRIAL_TARGETS`, `TRIAL_SERVER` (the watching server's API address, HTTPS) and
    `TRIAL_SERVER_KEY` (a key of that server that only reads). Optional: `TRIAL_WATCH_API` and `TRIAL_WATCH_KEY` when the

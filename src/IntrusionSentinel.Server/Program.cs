@@ -276,7 +276,7 @@ if (!server.IsAzure)
         if (!string.IsNullOrWhiteSpace(investigation.GreyNoiseKey)) ignored.Add("the GreyNoise key");
     }
     // In the Azure-only mode the registration and the reputation come from Microsoft's own intelligence, with the
-    // machine's identity; a person gives it the permission (docs/azure.md). Without it the dossier says what is missing.
+    // machine's identity; a person gives it the permission (docs/azure/connect.md). Without it the dossier says what is missing.
     builder.Services.AddSingleton(sp => new InvestigationService(investigation, InvestigationService.CreateClient(perimeter),
         sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<InvestigationService>>(), perimeter,
         perimeter.AzureOnly

@@ -400,7 +400,7 @@ out: an invented registry (`abuse@example.net`) shows the whole dossier.
 whatever keys are set. The registration and the reputation come from Microsoft's threat intelligence (Microsoft Graph,
 `security/threatIntelligence/hosts/{address}/reputation` and `…/whois`), read with the machine's identity, which needs
 the application permission `ThreatIntelligence.Read.All` (a person gives it: see
-[the guide for Azure](azure.md#azure-only-mode-nothing-leaves-microsofts-services)). In the dossier:
+[the guide for Azure](azure/connect.md#azure-only-mode-nothing-leaves-microsofts-services)). In the dossier:
 
 - the reputation's provider is `microsoft-ti`, with Microsoft's class, its score from 0 to 100 and the names of the
   rules that matched. `malicious` and `suspicious` are kept as they are; `neutral` ("seen, nothing against it") is shown
@@ -1628,7 +1628,7 @@ Administrator Login*) is an administrator of the page, everyone else of the orga
 password are then not accepted. `sudo xrc-page entra off` goes back. Only with this sign-in the server talks to
 Microsoft for the page: it reads the sign-in's published keys (`login.microsoftonline.com`) and asks Azure Resource
 Manager (`management.azure.com`) for the person's role. With the password sign-in nothing leaves the machine for it.
-The steps are in [Azure](azure.md#signing-in-to-the-page-with-microsoft-entra-id).
+The steps are in [Azure](azure/connect.md#signing-in-to-the-page-with-microsoft-entra-id).
 
 **Upgrading from a version where the map was open.** The map closes at the upgrade, and `install.sh` says so:
 `CHANGED: the map of the monitoring page is no longer open`. The account the page had becomes an administrator with
@@ -1828,7 +1828,7 @@ Microsoft's". It is not "no packet leaves the machine". What the mode does not c
   customer's own, in other modes of the server. At start such a server says that the mode does not cover it.
 
 What a customer loses with the mode on is in
-[the guide for Azure](azure.md#azure-only-mode-nothing-leaves-microsofts-services).
+[the guide for Azure](azure/connect.md#azure-only-mode-nothing-leaves-microsofts-services).
 
 The answers of Microsoft Graph and of the workspace's function were written from Microsoft's documentation and its
 examples: no real answer was available, and the mode was never turned on on a real machine.
@@ -2330,10 +2330,10 @@ and has not yet been checked against a downloaded file.
 `Server:Mode=azure` reads the logs of an application on Azure through the Log Analytics query API. It is a separate service
 (`intrusion-sentinel-azure`, `127.0.0.1:8472`): it has none of the host's tools, no page, no investigations, fixes or
 actions. The page of the machine's own service shows on its map the places of the attempts each watch reports
-(`GET /api/azure-places`, read from the file `places.json` each watch writes next to its state: [on the page's map](azure.md#on-the-pages-map)). One service reads one workspace: each further one is an instance, `intrusion-sentinel-azure@<name>`, with its own
-key, state and port in `/etc/intrusion-sentinel/azure.d/<name>.env` ([more than one workspace](azure.md#more-than-one-workspace)).
-How to connect it: [Connect Azure](azure.md); a template for its machine: [A machine on Azure](azure-vm.md). The queries run in the tests on Microsoft's Kusto emulator (workflow
-`Azure queries`), and `app-insights` has been read from a real workspace; the other sources not yet: [how it is tested](azure.md#how-it-is-tested).
+(`GET /api/azure-places`, read from the file `places.json` each watch writes next to its state: [on the page's map](azure/connect.md#on-the-pages-map)). One service reads one workspace: each further one is an instance, `intrusion-sentinel-azure@<name>`, with its own
+key, state and port in `/etc/intrusion-sentinel/azure.d/<name>.env` ([more than one workspace](azure/connect.md#more-than-one-workspace)).
+How to connect it: [Connect Azure](azure/connect.md); a template for its machine: [A machine on Azure](azure/machine.md). The queries run in the tests on Microsoft's Kusto emulator (workflow
+`Azure queries`), and `app-insights` has been read from a real workspace; the other sources not yet: [how it is tested](azure/connect.md#how-it-is-tested).
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -2367,7 +2367,7 @@ has no recent reading, or in the last day was too big to read completely; `rules
 [Azure-only mode](#7-the-azure-only-mode-optional) is on and where the alerts go, from the two settings files as they
 are written (names only): `azure-only: off. Alerts: teams`.
 
-**The settings, without a file written by hand.** These are what [the setup](azure.md#the-setup-sign-in-start-it-answer)
+**The settings, without a file written by hand.** These are what [the setup](azure/connect.md#the-setup-sign-in-start-it-answer)
 runs on the machine; a person can run them too, as root. Each takes `--instance <name>` for a named watch.
 
 | Command | What it does |

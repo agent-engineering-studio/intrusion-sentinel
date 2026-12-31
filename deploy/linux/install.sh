@@ -400,7 +400,7 @@ unset TG_TOKEN TEAMS_URL
 
 install -m 0644 "$HERE/$SERVICE.service" "$UNIT"
 managed_record "$UNIT"
-# The azure mode (experimental, docs/azure.md): a second service, installed switched off. Only a person enables it.
+# The azure mode (experimental, docs/azure/connect.md): a second service, installed switched off. Only a person enables it.
 install -m 0644 "$HERE/$SERVICE-azure.service" "/etc/systemd/system/$SERVICE-azure.service"
 managed_record "/etc/systemd/system/$SERVICE-azure.service"
 # One more workspace is one instance of the template: $SERVICE-azure@<name>, with /etc/intrusion-sentinel/azure.d/<name>.env.

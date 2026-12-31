@@ -4,7 +4,7 @@ This guide is for whoever runs an application that calls AI models from the clou
 works, queries that find it, what to do when it happens and how to prevent it. The examples use Azure.
 
 Intrusion Sentinel can run some of these checks for you, every minute, and send the alerts to your phone: see
-[Connect Azure](azure.md) (experimental). It covers queries 1, 6, 7, 8 and 9, and the calls without encryption of query 2.
+[Connect Azure](connect.md) (experimental). It covers queries 1, 6, 7, 8 and 9, and the calls without encryption of query 2.
 The others are yours to run.
 
 **The queries were written against Microsoft's documented tables and have not been run on a real workspace.** Replace

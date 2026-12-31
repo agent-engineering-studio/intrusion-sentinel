@@ -62,9 +62,9 @@ The installer can add the security programs your server does not have yet.
 
 **Is your application on Azure?** A second, experimental service reads its logs from Azure Monitor and warns you, for example,
 when the application starts calling an AI endpoint you never approved. It only reads, and one machine can watch
-several environments, such as production and staging: [Connect Azure](docs/azure.md).
+several environments, such as production and staging: [Connect Azure](docs/azure/connect.md).
 It has read Application Insights from a real workspace; its other sources are tested only with invented logs:
-[how it is tested](docs/azure.md#how-it-is-tested).
+[how it is tested](docs/azure/connect.md#how-it-is-tested).
 
 ## What it notices
 
@@ -182,10 +182,17 @@ Anthropic for safety review. How AI agents are contained while working on this p
 | [The test lab](docs/lab.md) | Trying real attacks safely on your laptop, and testing the defences of your own application on Azure |
 | [The VPN](docs/vpn.md) | Giving your team a private entrance to the network (optional) |
 | [AI agents](docs/ai-agents.md) | Working on the code and the lab with Claude Code, inside a sandbox, and the Cyber Verification Program |
-| [Connect Azure](docs/azure.md) | Watching the logs of an application on Azure (experimental) |
-| [A machine on Azure](docs/azure-vm.md) | Creating the virtual machine that watches Azure, with a template (experimental) |
-| [Attacks on a cloud AI platform](docs/cloud-ai-attacks.md) | Finding, stopping and preventing hijacked AI endpoints in Azure |
 | [Technical reference](docs/reference.md) | Every setting, command and tool, for whoever maintains it |
+
+### In a cloud
+
+The guides of each cloud are apart, so that you read only yours.
+
+| Cloud | Guides | State |
+|---|---|---|
+| [Azure](docs/azure/README.md) | [Connect Azure](docs/azure/connect.md) · [A machine on Azure](docs/azure/machine.md) · [Protecting the machine](docs/azure/architecture.md) · [Attacks on a cloud AI platform](docs/azure/ai-attacks.md) | Experimental |
+| [Google Cloud](docs/google-cloud/README.md) | None yet | Planned |
+| [AWS](docs/aws/README.md) | None yet | Planned |
 
 ## Contributing
 

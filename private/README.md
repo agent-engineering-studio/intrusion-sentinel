@@ -35,5 +35,5 @@ out.
 - `git status` must never show a file of this directory outside `templates/`. If it does, stop and check `.gitignore`.
 - Keep a copy somewhere else: git does not save these files.
 
-The generic guides are [docs/azure.md](../docs/azure.md), [docs/azure-vm.md](../docs/azure-vm.md) and
-[docs/cloud-ai-attacks.md](../docs/cloud-ai-attacks.md).
+The generic guides are [docs/azure/connect.md](../docs/azure/connect.md), [docs/azure/machine.md](../docs/azure/machine.md) and
+[docs/azure/ai-attacks.md](../docs/azure/ai-attacks.md).

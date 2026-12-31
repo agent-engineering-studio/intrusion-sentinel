@@ -1,4 +1,4 @@
-# systemd unit of the azure mode (experimental, docs/azure.md): the same program as intrusion-sentinel.service, as a second
+# systemd unit of the azure mode (experimental, docs/azure/connect.md): the same program as intrusion-sentinel.service, as a second
 # service with its own key and state. Installed switched off: a person writes azure.env and enables it.
 [Unit]
 Description=Intrusion Sentinel, Azure log watch (read-only)

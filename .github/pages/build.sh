@@ -18,12 +18,19 @@ run_pandoc() {
 # guide or to the README goes to its page. $1: the Markdown file, $2: where the site's root is from it ("" or "../").
 links() {
   sed -E \
-    -e "s#\]\((\.\./)?(lab|deploy|src|tests|infra)/#](${REPO_URL}/blob/main/\2/#g" \
-    -e "s#\]\((\.\./)?(LICENSE|NOTICE|SECURITY\.md|RESPONSIBLE_USE\.md|CONTRIBUTING\.md|CODE_OF_CONDUCT\.md|CHANGELOG\.md)([)\#])#](${REPO_URL}/blob/main/\2\3#g" \
-    -e "s#\]\((docs/)?reference\.md#](${REPO_URL}/blob/main/docs/reference.md#g" \
-    -e "s#\]\(\.\./README\.md#](../index.html#g" \
-    -e "s#\]\(((docs/)?[a-z0-9-]+)\.md#](\1.html#g" \
+    -e "s#\]\((\.\./)*(lab|deploy|src|tests|infra)/#](${REPO_URL}/blob/main/\2/#g" \
+    -e "s#\]\((\.\./)*(LICENSE|NOTICE|SECURITY\.md|RESPONSIBLE_USE\.md|CONTRIBUTING\.md|CODE_OF_CONDUCT\.md|CHANGELOG\.md)([)\#])#](${REPO_URL}/blob/main/\2\3#g" \
+    -e "s#\]\((\.\./)*(docs/)?reference\.md#](${REPO_URL}/blob/main/docs/reference.md#g" \
+    -e "s#\]\(((\.\./)*([a-z0-9-]+/)*)README\.md#](\1index.html#g" \
+    -e "s#\]\(((\.\./)*([a-z0-9-]+/)*[a-z0-9-]+)\.md#](\1.html#g" \
     "$1"
+}
+
+# An address that a guide had before it moved keeps working: a page that sends the browser to the new one.
+# $1: the old page, $2: the new one, from the old one's folder.
+moved() {
+  printf '<!doctype html>\n<meta charset="utf-8">\n<title>Moved</title>\n<meta http-equiv="refresh" content="0; url=%s">\n<link rel="canonical" href="%s">\n<p>This page moved: <a href="%s">%s</a>.</p>\n' \
+    "$2" "$2" "$2" "$2" > "$OUT/$1"
 }
 
 # $1: source, $2: page, $3: the site's root from the page, $4: the page's language, $5: its title in the browser tab.
@@ -47,8 +54,18 @@ page docs/connect-claude.md   docs/connect-claude.html    "../" en "Connect Clau
 page docs/lab.md              docs/lab.html               "../" en "The test lab · Intrusion Sentinel"
 page docs/vpn.md              docs/vpn.html               "../" en "The VPN · Intrusion Sentinel"
 page docs/ai-agents.md        docs/ai-agents.html         "../" en "AI agents on this project · Intrusion Sentinel"
-page docs/azure.md            docs/azure.html             "../" en "Connect Azure · Intrusion Sentinel"
-page docs/azure-vm.md         docs/azure-vm.html          "../" en "A machine on Azure · Intrusion Sentinel"
-page docs/cloud-ai-attacks.md docs/cloud-ai-attacks.html "../" en "Attacks on a cloud AI platform · Intrusion Sentinel"
+
+# One folder for each cloud.
+page docs/azure/README.md        docs/azure/index.html        "../../" en "Azure · Intrusion Sentinel"
+page docs/azure/connect.md       docs/azure/connect.html      "../../" en "Connect Azure · Intrusion Sentinel"
+page docs/azure/machine.md       docs/azure/machine.html      "../../" en "A machine on Azure · Intrusion Sentinel"
+page docs/azure/architecture.md  docs/azure/architecture.html "../../" en "Protecting the machine on Azure · Intrusion Sentinel"
+page docs/azure/ai-attacks.md    docs/azure/ai-attacks.html   "../../" en "Attacks on a cloud AI platform · Intrusion Sentinel"
+page docs/google-cloud/README.md docs/google-cloud/index.html "../../" en "Google Cloud · Intrusion Sentinel"
+page docs/aws/README.md          docs/aws/index.html          "../../" en "AWS · Intrusion Sentinel"
+
+moved docs/azure.html            azure/connect.html
+moved docs/azure-vm.html         azure/machine.html
+moved docs/cloud-ai-attacks.html azure/ai-attacks.html
 
 echo "Built $OUT/: $(find "$OUT" -name '*.html' | wc -l | tr -d ' ') pages"
