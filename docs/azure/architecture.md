@@ -61,7 +61,7 @@ and 443) and the clock.
 |---|---|---|---|---|
 | A terminal | An administrator | Azure Bastion, from the Azure portal | No SSH rule from the internet: SSH arrives only from inside the machine's network | Their own Microsoft Entra ID account and the role *Virtual Machine Administrator Login*, or the administrator's SSH key |
 | The monitoring page (port 8471) | People | A private way that you choose: see [the page, from outside the office](#the-page-from-outside-the-office) | No rule for this port in the template | Nothing is shown before signing in: a password kept on the machine, or [Microsoft Entra ID](connect.md#signing-in-to-the-page-with-microsoft-entra-id) |
-| The MCP server and the API (port 443, `/intrusion-mcp/`) | An AI agent, an agent platform | A private endpoint, or the addresses in `allowedHttpsSources` | nginx lets in only the addresses you list; the server itself listens on `127.0.0.1` | A key in the header `X-API-Key`, with a role: give a platform a key that only reads |
+| The MCP server and the API (port 443, `/intrusion-mcp/`), and each watch of Azure (`/azure-mcp/`, `/azure-mcp-<name>/`) | An AI agent, an agent platform | A private endpoint, or the addresses in `allowedHttpsSources` | nginx lets in only the addresses you list; the server itself listens on `127.0.0.1` | A key in the header `X-API-Key`, with a role: give a platform a key that only reads. Each watch has a key of its own |
 | Going out to the logs | The machine | HTTPS to Microsoft's APIs | Only ports 80, 443 and the clock leave the network | The machine's managed identity, with *Log Analytics Data Reader* on the workspace and nothing more |
 | Going out to Teams | The machine | HTTPS to the address of a Teams workflow | The same rule | The address is a secret kept on the machine |
 
@@ -185,7 +185,7 @@ the right on that zone only.
 | The roles of the machine's identity | | Always a person: [step 3](connect.md#3-give-it-permission-to-read) |
 | Azure Bastion | | In the portal: [which Bastion](machine.md#which-bastion) |
 | The internal load balancer and the Private Link service | Yes, with `privateLink=true`; off by default | The approval of each connection, always a person |
-| The site that publishes `/intrusion-mcp/` on port 443 | By the install, with `MCP_ALLOW`; not by the template | On a machine that already has a site on port 443: the block the install prints |
+| The site that publishes `/intrusion-mcp/` and the watches of Azure on port 443 | By the install, with `MCP_ALLOW`; not by the template | On a machine that already has a site on port 443: the block the install prints |
 | The private endpoint, the integration and the DNS record | | Yes, by the application's owner |
 | A way in for the page | | One of the four above |
 | The renewal of a certificate checked through the DNS | | Yes |

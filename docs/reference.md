@@ -1303,11 +1303,11 @@ processor (`uname -m` on the server: `x86_64` → x64, `aarch64` → arm64):
 From the command line, and straight to the server:
 
 ```bash
-gh release download v0.17.0 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
-scp intrusion-sentinel-0.17.0-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
+gh release download v0.18.0 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
+scp intrusion-sentinel-0.18.0-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
 ```
 
-Or build it from this repository: `make package VERSION=0.17.0` (add `RID=linux-arm64` for ARM); the file lands in
+Or build it from this repository: `make package VERSION=0.18.0` (add `RID=linux-arm64` for ARM); the file lands in
 `out/`.
 
 ### 2. Install it
@@ -1317,8 +1317,8 @@ On the server (Debian or Ubuntu, with fail2ban already running):
 ```bash
 cd /tmp
 sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf intrusion-sentinel-0.17.0-linux-x64.tar.gz
-cd intrusion-sentinel-0.17.0-linux-x64
+tar -xzf intrusion-sentinel-0.18.0-linux-x64.tar.gz
+cd intrusion-sentinel-0.18.0-linux-x64
 sudo ./install.sh
 ```
 
@@ -1552,6 +1552,29 @@ It serves four things, each asked for its key by the server, and refuses every o
 | `/intrusion-mcp/mcp` | The MCP server |
 | `/intrusion-mcp/api/…` | The REST API |
 | `/intrusion-mcp/a2a`, `/intrusion-mcp/.well-known/agent-card.json` | The agent-to-agent endpoint and its card |
+
+On a machine that watches Azure it also serves, for **each watch that is switched on** when the install runs, two more
+paths. A watch is another service: it asks for **its own key**, and refuses the server's.
+
+| Path | What |
+|---|---|
+| `/azure-mcp/mcp`, `/azure-mcp/api/cloud` | The first watch: its MCP server and its report |
+| `/azure-mcp-<name>/mcp`, `/azure-mcp-<name>/api/cloud` | The watch named `<name>` (`azure.d/<name>.env`) |
+
+A watch is "switched on" when its settings file is there and its unit is enabled. Its name must be lower-case letters
+and digits. Its file must have one line `Urls=http://127.0.0.1:<port>` and no other line that gives an address or a
+mode, and the port must be its own (not 8470, the page's, 8472, 8080 or another watch's). The first watch's file must
+have no such line at all: its unit gives the port. A watch that fails this is left out, and the install says which
+(a file with a name it does not accept is not named).
+
+The site is written only when you give `MCP_ALLOW`: give it again after you switch a watch on, switch one off or change
+its port. `sudo xrc-check` says which watches are published, names one that is on and is not, and reports as a fault a
+path whose watch is no longer on or answers on another port: until the site is written again that path leads to a port
+where the watch no longer listens. If you keep `MCP_ALLOW` in the install's settings file, every upgrade writes the
+site, and so publishes the watches that are on then.
+
+On a machine with a site of its own, the block the install prints has the same two paths for each watch, not the whole
+service.
 
 It does **not** serve the monitoring page, its sign-in, or the routes that answer without a key (`/healthz`, `/livez`,
 `/brand`, `/logo`); the block you add by hand, below, passes everything under `/intrusion-mcp/`. It shows nothing of
@@ -2646,7 +2669,7 @@ service, with `__` for each level: `Policy__AllowedCountries__0=IT`, `Logs__Time
 | Variable | Used by | What it is |
 |---|---|---|
 | `INTRUSION_MCP_API_KEY` | `make run` | A key of your choice for the local server, read from the environment and never written in a file |
-| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.17.0`) |
+| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.18.0`) |
 | `RID` | `make package` | `linux-x64` (default) or `linux-arm64` |
 | `TAG` | `make docker-build`, `docker-push`, `deploy` | The demo image's tag (default `dev`) |
 | `SVC` | `make lab-logs`, `make lab-shell` | The lab container: `server` (default for the shell), `attacker`, `tunnel`, `metasploit` |

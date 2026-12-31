@@ -156,6 +156,40 @@ if [[ -f "$MCP_FILE" && ! -L "$MCP_FILE" ]] && head -n 1 "$MCP_FILE" | grep -q '
     off "the MCP server on port 443" "its site is written but nginx does not listen on port 443" "sudo nginx -t; sudo systemctl reload nginx; another program may hold the port: sudo ss -ltnp 'sport = :443'"
   else
     ok "the MCP server: published on port 443 for $MCP_FOR (every call still needs its key)"
+    # The watches of Azure that are switched on: in the site, each on its own path, or not yet (a watch switched on
+    # after the site was written: not a fault of the setup, but an AI agent cannot reach it). mcp_published <label> <path>.
+    mcp_published() {
+      if grep -qF "    location = /$2/mcp { proxy_pass " "$MCP_FILE"; then
+        ok "$1: published at /$2/mcp (it asks for its own key)"
+      else
+        note "$1" "the published site does not lead to it. To publish it: enable its unit if it is only started, then run install.sh again from the package's folder with MCP_ALLOW=\"$MCP_FOR\"; the install says why when it leaves a watch out"
+      fi
+    }
+    mcp_on() { systemctl is-enabled --quiet "$1" 2>/dev/null || systemctl is-active --quiet "$1"; }
+    if [[ -f "$ETC_DIR/azure.env" ]] && mcp_on "$SERVICE-azure"; then mcp_published "the watch of Azure" azure-mcp; fi
+    for f in "$ETC_DIR"/azure.d/*.env; do
+      [[ -f "$f" ]] || continue
+      name="${f##*/}"; name="${name%.env}"
+      [[ "$name" =~ ^[a-z0-9]{1,20}$ ]] || continue
+      if mcp_on "$SERVICE-azure@$name"; then mcp_published "the watch of Azure '$name'" "azure-mcp-$name"; fi
+    done
+    # The other way round: a path of the site whose watch was switched off or moved to another port. Nothing of the
+    # toolkit listens there any more, and a program that did would receive the callers' keys. The site's own lines are
+    # read, as mcp-site.sh writes them: a name there is lower-case letters and digits.
+    while read -r mcp_path mcp_port; do
+      [[ -n "$mcp_path" ]] || continue
+      if [[ "$mcp_path" == azure-mcp ]]; then
+        mcp_file="$ETC_DIR/azure.env"; mcp_unit="$SERVICE-azure"; mcp_want=8472
+      else
+        mcp_file="$ETC_DIR/azure.d/${mcp_path#azure-mcp-}.env"; mcp_unit="$SERVICE-azure@${mcp_path#azure-mcp-}"
+        mcp_want="$(sed -n 's|^Urls=http://127\.0\.0\.1:0*\([1-9][0-9]*\)$|\1|p' "$mcp_file" 2>/dev/null | tail -n 1)"
+      fi
+      if [[ ! -f "$mcp_file" ]] || ! systemctl is-enabled --quiet "$mcp_unit" 2>/dev/null; then
+        off "the published site" "/$mcp_path/ leads to a watch of Azure that is no longer switched on (port $mcp_port)" "run install.sh again from the package's folder with MCP_ALLOW=\"$MCP_FOR\": the path is taken away"
+      elif [[ "$mcp_want" != "$mcp_port" ]]; then
+        off "the published site" "/$mcp_path/ leads to port $mcp_port, and that watch of Azure now answers on another" "run install.sh again from the package's folder with MCP_ALLOW=\"$MCP_FOR\""
+      fi
+    done < <(sed -n 's|^    location = /\(azure-mcp[a-z0-9-]*\)/mcp { proxy_pass http://127\.0\.0\.1:\([0-9]*\)/mcp; }$|\1 \2|p' "$MCP_FILE")
   fi
 fi
 if [[ -d /etc/nginx/sentinel-dashboard ]]; then

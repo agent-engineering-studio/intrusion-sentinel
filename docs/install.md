@@ -27,7 +27,7 @@ In the examples the server is called `sentinel.example.com`: use your own name.
 
 ```bash
 curl -LO https://github.com/agent-engineering-studio/intrusion-sentinel/releases/latest/download/SHA256SUMS
-curl -LO https://github.com/agent-engineering-studio/intrusion-sentinel/releases/download/v0.17.0/intrusion-sentinel-0.17.0-linux-x64.tar.gz
+curl -LO https://github.com/agent-engineering-studio/intrusion-sentinel/releases/download/v0.18.0/intrusion-sentinel-0.18.0-linux-x64.tar.gz
 sha256sum -c SHA256SUMS --ignore-missing      # must say OK
 tar -xzf *-linux-x64.tar.gz && cd *-linux-x64
 ```
@@ -62,7 +62,9 @@ sudo MCP_ALLOW="203.0.113.10" ./install.sh
 ```
 
 It serves only what the AI calls under `/intrusion-mcp/` on port 443 (not the monitoring page), with the server's own
-self-signed certificate unless you name one (`MCP_CERT`, `MCP_CERT_KEY`). `MCP_ALLOW=none` takes it away.
+self-signed certificate unless you name one (`MCP_CERT`, `MCP_CERT_KEY`). `MCP_ALLOW=none` takes it away. On a machine
+that [watches Azure](azure/connect.md#8-connect-claude), each watch that is switched on is published too, on its own
+path and with its own key.
 
 If the server **already has a site** on port 443, the installer publishes nothing and prints a block instead. Add it
 to your site in nginx, with the addresses that may call:

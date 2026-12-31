@@ -295,15 +295,36 @@ The log must say `alerts on (teams)`, or the channels you set. If it says `OFF`,
 
 ## 8. Connect Claude
 
-The service answers only on the machine itself, on port 8472. Publish it like the other one (see [Install](../install.md),
-step 3): `https`, only from your addresses, on its own path:
+The service answers only on the machine itself, on port 8472. The install publishes it together with the machine's own
+MCP server (see [Install](../install.md), step 3): `https`, only from the addresses you give, on its own path.
+
+```bash
+sudo MCP_ALLOW="198.51.100.25" ./install.sh     # example: your office or VPN
+```
+
+The install says `Azure watch: published at /azure-mcp/mcp`. It publishes every watch that is switched on when it
+runs, and only the watch's MCP server (`/azure-mcp/mcp`) and its report (`/azure-mcp/api/cloud`). A watch asks for the
+key of [step 4](#4-write-the-settings), its own, not the key of the machine's server.
+
+The site is written only when you give `MCP_ALLOW`. Give it again after you switch a watch on, switch one off or change
+its port: `sudo xrc-check` names a watch that is on and not published, and reports as a fault a path that still leads
+to a watch that is gone, with the addresses to give.
+
+If the machine **already has a site** on port 443, the install publishes nothing and prints the blocks to add to that
+site, two for each watch. Only these two paths: the rest of the service answers without a key.
 
 ```nginx
-location /azure-mcp/ {
+location = /azure-mcp/mcp {
     allow 198.51.100.25;     # example: your office or VPN
     deny all;
-    proxy_pass http://127.0.0.1:8472/;
+    proxy_pass http://127.0.0.1:8472/mcp;
+    proxy_http_version 1.1;
     proxy_buffering off;
+}
+location = /azure-mcp/api/cloud {
+    allow 198.51.100.25;
+    deny all;
+    proxy_pass http://127.0.0.1:8472/api/cloud;
 }
 ```
 
@@ -348,8 +369,11 @@ your staging environment, start one more **instance** on the same machine. Give 
    journalctl -u intrusion-sentinel-azure@staging -n 20
    ```
 
-4. For Claude, publish it on its own path, as in [step 8](#8-connect-claude): `location /azure-mcp-staging/` with
-   `proxy_pass http://127.0.0.1:8473/;`.
+4. For Claude, publish it as in [step 8](#8-connect-claude): run the install again with `MCP_ALLOW`, and the watch
+   answers at `/azure-mcp-staging/mcp`, with its own key. Give the server a name of its own in Claude
+   (`claude mcp add … intrusion-sentinel-azure-staging`): every watch has the same tool, and the name is how Claude
+   and you tell them apart. On a machine with a site of its own: the two blocks of step 8, with
+   `/azure-mcp-staging/` and port 8473.
 
 All the instances write to the same Telegram chat: `Azure__Name` says which one is speaking. Each keeps its own memory of
 what it already said. An update of the package restarts the instances that are running.

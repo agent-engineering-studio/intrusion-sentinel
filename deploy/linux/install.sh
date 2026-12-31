@@ -61,7 +61,10 @@
 #   MCP_ALLOW       who may reach /intrusion-mcp/ on port 443, over HTTPS: addresses or networks as in TRUSTED_SOURCES,
 #                   never the whole internet (MCP_ALLOW="10.90.1.0/27"). The key is still asked of every call.
 #                   MCP_ALLOW=none removes the site. Not given: the site is left as it is. Nothing is published when
-#                   another site already listens on port 443: the block to add to it is printed instead
+#                   another site already listens on port 443: the block to add to it is printed instead.
+#                   The watches of Azure that are switched on are published with it, each on its own path
+#                   (/azure-mcp/, /azure-mcp-<name>/) and with its own key; after you switch one more on, give
+#                   MCP_ALLOW again
 #   MCP_CERT, MCP_CERT_KEY
 #                   the files of a certificate you hold and of its key, both or neither; without them the machine's own
 #                   self-signed certificate
@@ -641,7 +644,8 @@ if mcp_site_ours "$(mcp_site_file)"; then
 
 Installed. The server listens on 127.0.0.1:8470 only (not 8080: CrowdSec's local API is there). The MCP server and the
 API are published on port 443 under /intrusion-mcp/ (mcp, api/, a2a), for the addresses in MCP_ALLOW; every call still
-needs its key.
+needs its key. The watches of Azure that were switched on then are under /azure-mcp/ and /azure-mcp-<name>/, each with
+its own key: sudo xrc-check lists them.
 EOF
 else
   cat <<'EOF'
