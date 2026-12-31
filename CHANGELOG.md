@@ -6,6 +6,8 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-31
+
 ### Changed
 - **One MCP server for everything an installation watches** (specification 015). A machine that watched four
   workspaces answered on five MCP servers, each with its own address and key. Now the machine's own server answers for
@@ -553,7 +555,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.16.0...v0.17.0
