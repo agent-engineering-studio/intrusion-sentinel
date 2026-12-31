@@ -1553,6 +1553,29 @@ It serves four things, each asked for its key by the server, and refuses every o
 | `/intrusion-mcp/api/…` | The REST API |
 | `/intrusion-mcp/a2a`, `/intrusion-mcp/.well-known/agent-card.json` | The agent-to-agent endpoint and its card |
 
+On a machine that watches Azure it also serves, for **each watch that is switched on** when the install runs, two more
+paths. A watch is another service: it asks for **its own key**, and refuses the server's.
+
+| Path | What |
+|---|---|
+| `/azure-mcp/mcp`, `/azure-mcp/api/cloud` | The first watch: its MCP server and its report |
+| `/azure-mcp-<name>/mcp`, `/azure-mcp-<name>/api/cloud` | The watch named `<name>` (`azure.d/<name>.env`) |
+
+A watch is "switched on" when its settings file is there and its unit is enabled. Its name must be lower-case letters
+and digits. Its file must have one line `Urls=http://127.0.0.1:<port>` and no other line that gives an address or a
+mode, and the port must be its own (not 8470, the page's, 8472, 8080 or another watch's). The first watch's file must
+have no such line at all: its unit gives the port. A watch that fails this is left out, and the install says which
+(a file with a name it does not accept is not named).
+
+The site is written only when you give `MCP_ALLOW`: give it again after you switch a watch on, switch one off or change
+its port. `sudo xrc-check` says which watches are published, names one that is on and is not, and reports as a fault a
+path whose watch is no longer on or answers on another port: until the site is written again that path leads to a port
+where the watch no longer listens. If you keep `MCP_ALLOW` in the install's settings file, every upgrade writes the
+site, and so publishes the watches that are on then.
+
+On a machine with a site of its own, the block the install prints has the same two paths for each watch, not the whole
+service.
+
 It does **not** serve the monitoring page, its sign-in, or the routes that answer without a key (`/healthz`, `/livez`,
 `/brand`, `/logo`); the block you add by hand, below, passes everything under `/intrusion-mcp/`. It shows nothing of
 nginx, passes the caller's address to the server, closes a connection idle for 60 seconds, carries no key, and writes

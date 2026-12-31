@@ -8,7 +8,9 @@
 #   MCP_CERT       a certificate a person holds, and
 #   MCP_CERT_KEY   its key: both or neither. Without them the machine's own self-signed certificate
 # Two locks: nginx lets in the ranges, and the server still asks every call for its key (X-API-Key). The site carries no
-# key. It never touches a site it did not write: if another site, or another program, listens on port 443, nothing is
+# key. On a machine that watches Azure, each watch that is switched on is served too, on a path of its own
+# (/azure-mcp/, /azure-mcp-<name>/: its MCP server and its report), and asks for its own key.
+# It never touches a site it did not write: if another site, or another program, listens on port 443, nothing is
 # published and the block to add to that site is printed.
 
 MCP_SITE=intrusion-sentinel-mcp
@@ -17,6 +19,8 @@ MCP_TLS_DIR=/etc/nginx/sentinel-mcp
 MCP_LOG=/var/log/nginx/intrusion-sentinel-mcp.log
 MCP_LINK=/etc/nginx/sites-enabled/intrusion-sentinel-mcp
 MCP_RANGES=()
+# The watches of Azure in the site, as mcp_watches lists them: set when the site is published.
+MCP_WATCH_LINES=""
 
 # Ours only with our first line: a file of the same name that a person wrote is theirs.
 mcp_site_ours() { [[ -f "$1" && ! -L "$1" && "$(head -n 1 "$1")" == "$MCP_MARK" ]]; }
@@ -58,8 +62,75 @@ mcp_other_program_on_443() {
     { if (match($0, /users:\(\("[^"]*"/)) print substr($0, RSTART + 9, RLENGTH - 10); else print "another program"; exit }' || true
 }
 
-# The block to add by hand to a site of the customer's.
+# The watches of Azure a person switched on (their settings are there and their unit is enabled), one line each:
+# "<path> <port> <name>", the name "-" for the first watch. The site, the lines the install says and the block for a
+# customer's site all read this list. A name and a port come from a file only root writes, and are still checked here
+# before they reach nginx's configuration: a watch that fails is left out and said, and its name is never printed.
+mcp_watches() {
+  local etc="${ETC_DIR:-/etc/intrusion-sentinel}" unit="${SERVICE:-intrusion-sentinel}-azure" f name port taken=" "
+  # A line that gives an address or a mode, whatever its case: the same pattern the unit of a named watch counts.
+  local moves='^(urls|aspnetcore_urls|dotnet_urls|kestrel__|server__mode)'
+  if [[ -f "$etc/azure.env" ]] && systemctl is-enabled --quiet "$unit" 2>/dev/null; then
+    # The first watch's unit gives the port and the mode itself, and a line of its file would win over them: with
+    # one, what answers on 8472 (if anything) may not be this watch.
+    if grep -Eqi "$moves" "$etc/azure.env"; then
+      echo "Azure watch: not published, azure.env has a line that gives an address or a mode (Urls, Server__Mode…): its unit sets them" >&2
+    else
+      echo "azure-mcp 8472 -"
+    fi
+  fi
+  for f in "$etc"/azure.d/*.env; do
+    [[ -f "$f" ]] || continue
+    name="${f##*/}"; name="${name%.env}"
+    # Before the name goes anywhere, systemctl included.
+    if [[ ! "$name" =~ ^[a-z0-9]{1,20}$ ]]; then
+      echo "Azure watch: a file in $etc/azure.d is not published, its name must be lower-case letters and digits" >&2; continue
+    fi
+    systemctl is-enabled --quiet "$unit@$name" 2>/dev/null || continue
+    port="$(sed -n 's|^Urls=http://127\.0\.0\.1:\([0-9]\{1,5\}\)$|\1|p' "$f")"
+    if [[ "$(grep -Eci "$moves" "$f")" != 1 || ! "$port" =~ ^[0-9]{1,5}$ ]]; then
+      echo "Azure watch $name: not published, its file must have one line Urls=http://127.0.0.1:<port> and no other that gives an address or a mode" >&2; continue
+    fi
+    port=$((10#$port))
+    # Not a port of the toolkit's other services, nor CrowdSec's local API.
+    if (( port < 1024 || port > 65535 || port == 8470 || port == 8471 || port == 8472 || port == 8080 )) || [[ "$port" == "${DASHBOARD_PORT:-8471}" ]]; then
+      echo "Azure watch $name: not published, port $port is not a watch's own" >&2; continue
+    fi
+    if [[ "$taken" == *" $port "* ]]; then
+      echo "Azure watch $name: not published, port $port is already another watch's" >&2; continue
+    fi
+    taken="$taken$port "
+    echo "azure-mcp-$name $port $name"
+  done
+}
+
+# The block to add by hand to a site of the customer's, and one more for each watch of Azure that is switched on.
 mcp_block() {
+  local path port name
+  mcp_block_server
+  while read -r path port name; do
+    [[ -n "$path" ]] || continue
+    cat <<EOF
+
+  # the watch of Azure$([[ "$name" == - ]] || echo " '$name'"): it asks for its own key. Only these two paths: the rest
+  # of that service answers without a key.
+  location = /$path/mcp {
+      allow <AI agent address>;
+      deny  all;
+      proxy_pass http://127.0.0.1:$port/mcp;
+      proxy_http_version 1.1;
+      proxy_buffering off;
+  }
+  location = /$path/api/cloud {
+      allow <AI agent address>;
+      deny  all;
+      proxy_pass http://127.0.0.1:$port/api/cloud;
+  }
+EOF
+  done <<< "${MCP_WATCH_LINES:-$(mcp_watches 2>/dev/null)}"
+}
+
+mcp_block_server() {
   cat <<'EOF'
 
   location /intrusion-mcp/ {
@@ -93,9 +164,19 @@ mcp_certificate() {
 
 # The site's text, for the ranges given as arguments after the certificate and its key.
 mcp_site_text() {
-  local cert="$1" key="$2" allow="" a waf=""
+  local cert="$1" key="$2" allow="" a waf="" watches="" path port name
   shift 2
   for a in "$@"; do allow="$allow    allow $a;"$'\n'; done
+  # The watches of Azure (MCP_WATCH_LINES, as mcp_watches gives them): for each, its MCP server and its report, by their
+  # exact paths. Not the rest of that service, which has routes that answer without a key.
+  while read -r path port name; do
+    [[ -n "$path" ]] || continue
+    watches="$watches    location = /$path/mcp { proxy_pass http://127.0.0.1:$port/mcp; }"$'\n'
+    watches="$watches    location = /$path/api/cloud { proxy_pass http://127.0.0.1:$port/api/cloud; }"$'\n'
+  done <<< "${MCP_WATCH_LINES:-}"
+  if [[ -n "$watches" ]]; then
+    watches="    # The watches of Azure that are switched on: each is another service, and asks for its own key."$'\n'"$watches"
+  fi
   # A directive of the ModSecurity module: written only when nginx has the module, or it refuses the whole configuration.
   if nginx_has_modsecurity; then waf="    modsecurity off;"; fi
   cat <<SITE
@@ -130,7 +211,7 @@ $waf
     location /intrusion-mcp/api/ { proxy_pass http://127.0.0.1:8470/api/; }
     location = /intrusion-mcp/a2a { proxy_pass http://127.0.0.1:8470/a2a; }
     location = /intrusion-mcp/.well-known/agent-card.json { proxy_pass http://127.0.0.1:8470/.well-known/agent-card.json; }
-    location / { deny all; }
+$watches    location / { deny all; }
 }
 SITE
 }
@@ -148,6 +229,9 @@ mcp_site_publish() {
     echo "MCP server: not published, $MCP_LINK was not made by the install" >&2; return 1
   fi
   command -v nginx >/dev/null || dashboard_nginx || return 1
+  # Read once, before anything is decided: what is left out is said here, and the site, the lines said and the block
+  # for a customer's site cannot disagree.
+  MCP_WATCH_LINES="$(mcp_watches)"
   other="$(mcp_other_site_on_443 "$ours")"
   if [[ -n "$other" ]]; then
     echo "MCP server: not published, another site already listens on port 443 ($other): add the block below to it" >&2
@@ -178,6 +262,12 @@ mcp_site_publish() {
   fi
   [[ -z "$before" ]] || rm -f "$before"
   echo "MCP server: published on port 443 for ${MCP_RANGES[*]}"
+  local path port name
+  while read -r path port name; do
+    [[ -n "$path" ]] || continue
+    if [[ "$name" == - ]]; then echo "Azure watch: published at /$path/mcp (it asks for its own key)"
+    else echo "Azure watch $name: published at /$path/mcp (it asks for its own key)"; fi
+  done <<< "$MCP_WATCH_LINES"
 }
 
 # Removes a site of ours, and only that. 0: one was removed. A running nginx is told at once, also when the install

@@ -6,6 +6,24 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **The published site leads to the watches of Azure too** (specification 012). On a machine that watches Azure, the
+  site the install writes on port 443 (`MCP_ALLOW`) served only the machine's own MCP server: an AI agent that asked
+  "what happened in Azure" got the machine's `sshd` and `nginx`. The install now publishes every watch that is switched
+  on, each on its own path (`/azure-mcp/`, `/azure-mcp-<name>/`), for the same addresses: only the watch's MCP server
+  and its report, and each watch still asks for its own key. With no watch the site is unchanged. A run without
+  `MCP_ALLOW` leaves the site as it is: after an upgrade, or after a watch is switched on, switched off or moved to
+  another port, give `MCP_ALLOW` again. `xrc-check` names a watch that is on and not published, and reports as a fault
+  a path of the site that still leads to a watch that is gone. Not tried on a real machine yet.
+
+### Changed
+- **With `MCP_ALLOW` kept in the install's settings file, the first upgrade publishes the watches of Azure.** A machine
+  that gives `MCP_ALLOW` at every install (an `--env-file`) and has watches switched on gets their paths at the first
+  install of this version, for the same addresses as before. The install says one line for each. Each watch still asks
+  for its own key; to keep one out, switch it off.
+- **The block printed for a site of your own names two paths for a watch of Azure**, its MCP server and its report,
+  where the guide gave the whole service under `/azure-mcp/`: the rest of that service answers without a key.
+
 ### Fixed
 - **The website of a fork names the fork.** The pages built in a copy of the repository said "clone", "download" and
   "Website" with the original's addresses. The build now writes the copy's own repository and site in its pages, and
