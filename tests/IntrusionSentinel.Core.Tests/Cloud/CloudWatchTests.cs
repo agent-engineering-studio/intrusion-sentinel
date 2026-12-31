@@ -56,6 +56,28 @@ public sealed class CloudWatchTests : IDisposable
     }
 
     [Fact]
+    public async Task Each_round_writes_its_report_for_the_machines_own_server_with_no_key_in_it()
+    {
+        _logs.Hosts = CloudRulesTests.HostAnswer(("models.attacker.example", "https"));
+        var w = Watch();
+        await Round(w);
+
+        var text = File.ReadAllText(Path.Combine(_dir.FullName, CloudWatches.FileName));
+        var file = System.Text.Json.JsonSerializer.Deserialize<CloudReportFile>(text, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        Assert.True(CloudWatches.IsValid(file, _clock.Now));
+        Assert.Equal((CloudWatches.Azure, _clock.Now, "shop"), (file.Provider, file.WrittenAt, file.Report.Name));
+        // What the watch's own tool gives, for the last 30 days.
+        Assert.Equal(w.Report(CloudReport.MaxHours).Signals.Select(s => s.Subject), file.Report.Signals.Select(s => s.Subject));
+        Assert.Equal("models.attacker.example", Assert.Single(file.Report.Signals).Subject);
+        Assert.DoesNotContain("ApiKey", text, StringComparison.OrdinalIgnoreCase);
+        // Written again at every round, also a quiet one: its time says that the watch is alive.
+        _clock.Now += TimeSpan.FromMinutes(5);
+        _logs.Hosts = CloudRulesTests.HostAnswer();
+        await Round(w);
+        Assert.Contains(_clock.Now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm"), File.ReadAllText(Path.Combine(_dir.FullName, CloudWatches.FileName)));
+    }
+
+    [Fact]
     public async Task Each_round_writes_for_the_page_the_places_and_nothing_else()
     {
         _logs.Hosts = CloudRulesTests.HostAnswer(("models.attacker.example", "https"));

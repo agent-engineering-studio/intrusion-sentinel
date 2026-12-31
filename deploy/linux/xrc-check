@@ -174,6 +174,24 @@ if [[ -d /etc/nginx/sentinel-dashboard ]]; then
     if systemctl is-active --quiet "$SERVICE-azure@$name"; then places_of "the watch of Azure '$name'" "/var/lib/$SERVICE-azure-$name" "$SERVICE-azure@$name"; fi
   done
 fi
+# One MCP server for everything: the machine's own server answers an AI agent for every watch of a cloud, from the
+# report each watch writes at every reading. A watch that runs and wrote none lately is not seen by the agent.
+CLOUD_REPORTS=0
+for d in /var/lib/intrusion-sentinel-azure /var/lib/intrusion-sentinel-azure-*; do
+  [[ -d "$d" ]] || continue
+  w="${d#/var/lib/intrusion-sentinel-azure}"; w="${w#-}"
+  [[ -z "$w" || "$w" =~ ^[a-z0-9]{1,20}$ ]] || continue
+  if [[ -z "$w" ]]; then unit="$SERVICE-azure"; label="the watch of Azure"; else unit="$SERVICE-azure@$w"; label="the watch of Azure '$w'"; fi
+  systemctl is-active --quiet "$unit" || continue
+  # A watch writes at every reading, at most once an hour: three hours without a report is a watch that is stuck. No
+  # report at all is a watch that has just started: it comes at its first reading.
+  if [[ ! -e "$d/report.json" ]]; then note "$label" "it has not written its report for the machine's MCP server yet: it comes at its first reading, in a few minutes"
+  elif [[ -n "$(find "$d/report.json" -mmin -180 2>/dev/null)" ]]; then CLOUD_REPORTS=$((CLOUD_REPORTS + 1))
+  else off "$label" "it runs and wrote no report for the machine's MCP server in the last 3 hours: an AI agent sees it as stopped" "sudo systemctl restart $unit; then sudo journalctl -u $unit -n 50"; fi
+done
+if [[ $CLOUD_REPORTS -gt 0 ]]; then
+  ok "one MCP server for everything: the machine's own answers for $CLOUD_REPORTS watch(es) of a cloud (intrusion_cloud_alerts), with the machine's keys"
+fi
 # The MCP server published by the package (MCP_ALLOW): said only when a site of ours is there.
 MCP_FILE=/etc/nginx/sites-available/intrusion-sentinel-mcp
 [[ -f "$MCP_FILE" ]] || MCP_FILE=/etc/nginx/conf.d/intrusion-sentinel-mcp.conf
@@ -187,40 +205,12 @@ if [[ -f "$MCP_FILE" && ! -L "$MCP_FILE" ]] && head -n 1 "$MCP_FILE" | grep -q '
     off "the MCP server on port 443" "its site is written but nginx does not listen on port 443" "sudo nginx -t; sudo systemctl reload nginx; another program may hold the port: sudo ss -ltnp 'sport = :443'"
   else
     ok "the MCP server: published on port 443 for $MCP_FOR (every call still needs its key)"
-    # The watches of Azure that are switched on: in the site, each on its own path, or not yet (a watch switched on
-    # after the site was written: not a fault of the setup, but an AI agent cannot reach it). mcp_published <label> <path>.
-    mcp_published() {
-      if grep -qF "    location = /$2/mcp { proxy_pass " "$MCP_FILE"; then
-        ok "$1: published at /$2/mcp (it asks for its own key)"
-      else
-        note "$1" "the published site does not lead to it. To publish it: enable its unit if it is only started, then run install.sh again from the package's folder with MCP_ALLOW=\"$MCP_FOR\"; the install says why when it leaves a watch out"
-      fi
-    }
-    mcp_on() { systemctl is-enabled --quiet "$1" 2>/dev/null || systemctl is-active --quiet "$1"; }
-    if [[ -f "$ETC_DIR/azure.env" ]] && mcp_on "$SERVICE-azure"; then mcp_published "the watch of Azure" azure-mcp; fi
-    for f in "$ETC_DIR"/azure.d/*.env; do
-      [[ -f "$f" ]] || continue
-      name="${f##*/}"; name="${name%.env}"
-      [[ "$name" =~ ^[a-z0-9]{1,20}$ ]] || continue
-      if mcp_on "$SERVICE-azure@$name"; then mcp_published "the watch of Azure '$name'" "azure-mcp-$name"; fi
-    done
-    # The other way round: a path of the site whose watch was switched off or moved to another port. Nothing of the
-    # toolkit listens there any more, and a program that did would receive the callers' keys. The site's own lines are
-    # read, as mcp-site.sh writes them: a name there is lower-case letters and digits.
-    while read -r mcp_path mcp_port; do
-      [[ -n "$mcp_path" ]] || continue
-      if [[ "$mcp_path" == azure-mcp ]]; then
-        mcp_file="$ETC_DIR/azure.env"; mcp_unit="$SERVICE-azure"; mcp_want=8472
-      else
-        mcp_file="$ETC_DIR/azure.d/${mcp_path#azure-mcp-}.env"; mcp_unit="$SERVICE-azure@${mcp_path#azure-mcp-}"
-        mcp_want="$(sed -n 's|^Urls=http://127\.0\.0\.1:0*\([1-9][0-9]*\)$|\1|p' "$mcp_file" 2>/dev/null | tail -n 1)"
-      fi
-      if [[ ! -f "$mcp_file" ]] || ! systemctl is-enabled --quiet "$mcp_unit" 2>/dev/null; then
-        off "the published site" "/$mcp_path/ leads to a watch of Azure that is no longer switched on (port $mcp_port)" "run install.sh again from the package's folder with MCP_ALLOW=\"$MCP_FOR\": the path is taken away"
-      elif [[ "$mcp_want" != "$mcp_port" ]]; then
-        off "the published site" "/$mcp_path/ leads to port $mcp_port, and that watch of Azure now answers on another" "run install.sh again from the package's folder with MCP_ALLOW=\"$MCP_FOR\""
-      fi
-    done < <(sed -n 's|^    location = /\(azure-mcp[a-z0-9-]*\)/mcp { proxy_pass http://127\.0\.0\.1:\([0-9]*\)/mcp; }$|\1 \2|p' "$MCP_FILE")
+    # One server for everything (specification 015): the machine's own server answers for the watches of a cloud. A
+    # path of a watch left in the site by an earlier version is a second door nobody needs any more.
+    MCP_OLD="$(grep -cE '^    location = /azure-mcp[a-z0-9-]*/mcp ' "$MCP_FILE" || true)"
+    if [[ "$MCP_OLD" =~ ^[0-9]+$ && "$MCP_OLD" -gt 0 ]]; then
+      off "the published site" "it still has $MCP_OLD path(s) of a watch of Azure, from an earlier version" "run install.sh again from the package's folder: the paths are taken away, the addresses stay"
+    fi
   fi
 fi
 if [[ -d /etc/nginx/sentinel-dashboard ]]; then

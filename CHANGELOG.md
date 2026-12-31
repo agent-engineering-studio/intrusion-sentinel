@@ -6,6 +6,34 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **One MCP server for everything an installation watches** (specification 015). A machine that watched four
+  workspaces answered on five MCP servers, each with its own address and key. Now the machine's own server answers for
+  the machine and for every watch of a cloud on it: `intrusion_cloud_alerts` gives what every watch recognised in one
+  answer (`watch` for one of them in full), and `intrusion_coverage` says what the installation watches, the machine
+  with its guardians and each watch with its cloud. Both are read-only. The same answer is at `/api/cloud`. The server
+  reads the report each watch writes at every reading: it holds no key of a watch and asks no cloud anything. A watch
+  that stopped, never read or cannot be read is named, never left out. The answer is not shaped for Azure alone: a
+  watch of another cloud, when there is one, fits the same tool.
+- **A key that reads the machine now reads every watch on it**: the main key, the propose key and every read key. A
+  program that was given a read key sees every workspace the machine watches.
+- **No watch of Azure is published by itself any more.** The paths versions 0.18 and 0.19 wrote for each watch
+  (`/azure-mcp/`, `/azure-mcp-<name>/`) are taken away from the site at the first run of the install, also without
+  `MCP_ALLOW`; the addresses that may call and the certificate stay. An AI agent connected to one of those paths must
+  be connected to `/intrusion-mcp/mcp` instead, with the machine's key. `xrc-check` no longer asks to publish each
+  watch, and reports a path that is still there. On a machine with a site of your own on port 443, the blocks for
+  `/azure-mcp/…` you added by hand are yours to remove: the install does not touch your site. An upgrade says all of
+  this in a block that begins with `CHANGED:`.
+- **An administrator of the monitoring page reads the watches too**, through the page's own key (`GET /api/cloud`). A
+  viewer of the page does not.
+- **No watch can be named `default`**: it is the id of the first watch in the answers.
+
+### Not tried yet
+- The one server on a real machine with real watches. The machine's service may not open the folder of the watches'
+  settings, so the install lists the watches that are set up for it (`/var/lib/sentinel-toolkit/cloud-watches.tsv`):
+  that the service reads that list on a real machine was not seen. Until this version is installed there is no list,
+  and the answer says that the watches could not all be listed.
+
 ## [0.19.0] - 2026-12-31
 
 ### Changed

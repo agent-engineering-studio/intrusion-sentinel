@@ -22,6 +22,7 @@ public sealed class ToolkitRecordFiles : IToolkitRecords
     public const string MaintenanceName = "maintenance.log";
     public const string GuardiansName = "guardians.tsv";
     public const string LeftOutName = "guardians-left-out.tsv";
+    public const string CloudWatchesName = "cloud-watches.tsv";
 
     /// <summary>Who owns a path and its mode, as <c>stat</c> gives them (type bits included: 0o100000 a file, 0o040000 a
     /// directory, 0o120000 a link).</summary>
@@ -39,6 +40,7 @@ public sealed class ToolkitRecordFiles : IToolkitRecords
     private readonly Cached<MaintenanceWindows> _maintenance;
     private readonly Cached<IReadOnlyDictionary<string, GuardianOutcome>> _outcomes;
     private readonly Cached<IReadOnlyDictionary<string, DateOnly>> _leftOut;
+    private readonly Cached<IReadOnlyList<string>?> _cloudWatches;
 
     /// <param name="stat">Who owns a path; null on a failure (then the record is not trusted). By default <c>statx</c>
     /// on Linux; elsewhere (a developer's machine) nothing is checked.</param>
@@ -51,6 +53,25 @@ public sealed class ToolkitRecordFiles : IToolkitRecords
         _maintenance = new(this, Path.Combine(directory, MaintenanceName), MaintenanceWindows.Parse, MaintenanceWindows.None);
         _outcomes = new(this, Path.Combine(directory, GuardiansName), GuardianRecords.ParseOutcomes, GuardianRecords.None.Outcomes);
         _leftOut = new(this, Path.Combine(directory, LeftOutName), GuardianRecords.ParseLeftOut, GuardianRecords.None.LeftOut);
+        _cloudWatches = new(this, Path.Combine(directory, CloudWatchesName), ParseCloudWatches, null);
+    }
+
+    /// <summary>The watches of a cloud that were set up, as the install and <c>azure init</c> list them, as root: the
+    /// service may not open the folder of their settings. Null: no list, an install of an earlier version.</summary>
+    public IReadOnlyList<string>? CloudWatches() => _cloudWatches.Get();
+
+    // One "id<TAB>provider" a line. An id is "default" or a watch's name; the provider is one this version watches.
+    internal static IReadOnlyList<string>? ParseCloudWatches(string text)
+    {
+        var ids = new List<string>();
+        foreach (var raw in text.Split('\n'))
+        {
+            var f = raw.TrimEnd('\r').Split('\t');
+            if (f.Length != 2 || !IntrusionSentinel.Core.Cloud.CloudWatches.Providers.Contains(f[1], StringComparer.Ordinal)) continue;
+            if (f[0] == IntrusionSentinel.Core.Cloud.CloudWatches.DefaultId || IntrusionSentinel.Server.Cloud.AzureEnvFile.IsInstanceName(f[0]))
+                if (!ids.Contains(f[0], StringComparer.Ordinal)) ids.Add(f[0]);
+        }
+        return ids;
     }
 
     public GuardianRecords Guardians() => new(_outcomes.Get(), _leftOut.Get());

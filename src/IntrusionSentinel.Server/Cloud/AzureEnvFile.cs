@@ -122,7 +122,29 @@ public static class AzureEnvFile
         return Path.Combine(directory, "azure.d", instance + ".env");
     }
 
-    public static bool IsInstanceName(string name) => name.Length is >= 1 and <= 20 && name.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9');
+    /// <summary>A watch's name: lower-case letters and digits. Never <c>default</c>, which is the id of the first watch in the
+    /// answers of the machine's own server.</summary>
+    public static bool IsInstanceName(string name) =>
+        name.Length is >= 1 and <= 20 && name.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9') && name != IntrusionSentinel.Core.Cloud.CloudWatches.DefaultId;
+
+    /// <summary>
+    /// The list of the watches that are set up, for the machine's own server, which may not open this folder: the names of
+    /// the settings files and nothing of what is in them. Written whole, in the installer's own folder (root's). Nothing is
+    /// written when that folder is not there: the install makes it, and writes the list itself at every run.
+    /// </summary>
+    public static bool WriteWatchList(string directory, string records)
+    {
+        if (!Directory.Exists(records)) return false;
+        var ids = new List<string>();
+        if (File.Exists(Path.Combine(directory, "azure.env"))) ids.Add(IntrusionSentinel.Core.Cloud.CloudWatches.DefaultId);
+        var named = Path.Combine(directory, "azure.d");
+        if (Directory.Exists(named))
+            ids.AddRange(Directory.EnumerateFiles(named, "*.env").Select(f => Path.GetFileNameWithoutExtension(f)).Where(IsInstanceName).Order(StringComparer.Ordinal));
+        var path = Path.Combine(records, IntrusionSentinel.Server.Sources.ToolkitRecordFiles.CloudWatchesName);
+        File.WriteAllText(path + ".tmp", string.Concat(ids.Select(id => $"{id}\t{IntrusionSentinel.Core.Cloud.CloudWatches.Azure}\n")));
+        File.Move(path + ".tmp", path, overwrite: true);
+        return true;
+    }
 
     /// <summary>
     /// A port for a new named watch: the first from <see cref="FirstInstancePort"/> that no other named watch has in its

@@ -51,185 +51,120 @@ public sealed class McpSiteScriptTests
     }
 
     [Fact]
-    public void The_watches_of_Azure_that_are_switched_on_are_listed_and_the_others_are_left_out_and_said()
+    public void No_watch_of_a_cloud_has_a_path_in_the_site_the_one_server_answers_for_them()
     {
         if (NoBash) return;
-        var dir = Directory.CreateTempSubdirectory("xrc-mcp-etc-");
-        try
-        {
-            var d = Directory.CreateDirectory(Path.Combine(dir.FullName, "azure.d")).FullName;
-            File.WriteAllText(Path.Combine(dir.FullName, "azure.env"), "ApiKeys__Hash=x\n");
-            File.WriteAllText(Path.Combine(d, "staging.env"), "ApiKeys__Hash=x\nUrls=http://127.0.0.1:8473\n");
-            File.WriteAllText(Path.Combine(d, "draft.env"), "Urls=http://127.0.0.1:8474\n");            // never switched on
-            File.WriteAllText(Path.Combine(d, "a; return 200.env"), "Urls=http://127.0.0.1:8475\n");    // a name nginx would read
-            File.WriteAllText(Path.Combine(d, "UPPER.env"), "Urls=http://127.0.0.1:8476\n");
-            File.WriteAllText(Path.Combine(d, "noport.env"), "ApiKeys__Hash=x\n");
-            File.WriteAllText(Path.Combine(d, "twice.env"), "Urls=http://127.0.0.1:8477\nurls=http://127.0.0.1:8478\n");
-            File.WriteAllText(Path.Combine(d, "public.env"), "Urls=http://0.0.0.0:8479\n");
-            File.WriteAllText(Path.Combine(d, "server.env"), "Urls=http://127.0.0.1:8470\n");
-            File.WriteAllText(Path.Combine(d, "page.env"), "Urls=http://127.0.0.1:8471\n");
-            File.WriteAllText(Path.Combine(d, "first.env"), "Urls=http://127.0.0.1:8472\n");
-            File.WriteAllText(Path.Combine(d, "low.env"), "Urls=http://127.0.0.1:443\n");
-            File.WriteAllText(Path.Combine(d, "high.env"), "Urls=http://127.0.0.1:70000\n");
-            File.WriteAllText(Path.Combine(d, "zsame.env"), "Urls=http://127.0.0.1:8473\n");            // staging's port
-            File.WriteAllText(Path.Combine(d, "prod2.env"), "Urls=http://127.0.0.1:08480\n");
-            File.WriteAllText(Path.Combine(d, "notes.txt"), "Urls=http://127.0.0.1:8481\n");
-            File.WriteAllText(Path.Combine(d, "with-dash.env"), "Urls=http://127.0.0.1:8482\n");
-            File.WriteAllText(Path.Combine(d, "aaaaaaaaaaaaaaaaaaaaa.env"), "Urls=http://127.0.0.1:8483\n");   // 21 characters
-            File.WriteAllText(Path.Combine(d, "crlf.env"), "Urls=http://127.0.0.1:8484\r\n");
-            File.WriteAllText(Path.Combine(d, "slash.env"), "Urls=http://127.0.0.1:8485/\n");
-            File.WriteAllText(Path.Combine(d, "byname.env"), "Urls=http://localhost:8486\n");
-            File.WriteAllText(Path.Combine(d, "other.env"), "Urls=http://127.0.0.1:8487\nASPNETCORE_URLS=http://0.0.0.0:9000\n");
-            File.WriteAllText(Path.Combine(d, "mode.env"), "Urls=http://127.0.0.1:8488\nServer__Mode=host\n");
-            File.WriteAllText(Path.Combine(d, "indent.env"), " Urls=http://127.0.0.1:8489\n");
-            File.WriteAllText(Path.Combine(d, "crowdsec.env"), "Urls=http://127.0.0.1:8080\n");
-            File.WriteAllText(Path.Combine(d, "movedpage.env"), "Urls=http://127.0.0.1:9443\n");
-
-            // Every unit is enabled but the draft's.
-            // Every unit is enabled but the draft's; a name systemd would refuse is never given to it.
-            var run = Run("systemctl() { [[ \"$*\" =~ ^is-enabled\\ --quiet\\ intrusion-sentinel-azure(@[a-z0-9]+)?$ ]] || { echo \"asked: $*\" >&2; return 1; }; [[ \"$*\" != *@draft ]]; }\nmcp_watches",
-                ("ETC_DIR", dir.FullName), ("DASHBOARD_PORT", "9443"));
-            Assert.Equal("azure-mcp 8472 -\nazure-mcp-prod2 8480 prod2\nazure-mcp-staging 8473 staging\n", run.Out);
-            Assert.DoesNotContain("asked:", run.Err);
-            Assert.Equal(4, Count(run.Err, "its name must be lower-case letters and digits"));
-            foreach (var hidden in new[] { "return 200", "UPPER", "with-dash", "aaaaaaaa" }) Assert.DoesNotContain(hidden, run.Err);
-            foreach (var name in new[] { "noport", "twice", "public", "crlf", "slash", "byname", "other", "mode", "indent" })
-                Assert.Contains($"Azure watch {name}: not published, its file must have one line Urls=http://127.0.0.1:<port> and no other that gives an address or a mode", run.Err);
-            Assert.Contains("Azure watch crowdsec: not published, port 8080 is not a watch's own", run.Err);
-            Assert.Contains("Azure watch movedpage: not published, port 9443 is not a watch's own", run.Err);
-            Assert.Contains("Azure watch server: not published, port 8470 is not a watch's own", run.Err);
-            Assert.Contains("Azure watch page: not published, port 8471 is not a watch's own", run.Err);
-            Assert.Contains("Azure watch first: not published, port 8472 is not a watch's own", run.Err);
-            Assert.Contains("Azure watch low: not published, port 443 is not a watch's own", run.Err);
-            Assert.Contains("Azure watch high: not published, port 70000 is not a watch's own", run.Err);
-            Assert.Contains("Azure watch zsame: not published, port 8473 is already another watch's", run.Err);
-            Assert.DoesNotContain("draft", run.Err);
-
-            // The first watch's unit gives its port and its mode: with a line of the file that would win over them, what
-            // answers on 8472 may be something else, and it is not published.
-            File.AppendAllText(Path.Combine(dir.FullName, "azure.env"), "server__mode=host\n");
-            var moved = Run("mcp_watches", ("ETC_DIR", dir.FullName));
-            Assert.DoesNotContain("azure-mcp 8472", moved.Out);
-            Assert.Contains("Azure watch: not published, azure.env has a line that gives an address or a mode", moved.Err);
-
-            // No watch is switched on: nothing published. A machine with none: nothing, and nothing said.
-            Assert.Equal("", Run("systemctl() { return 1; }\nmcp_watches", ("ETC_DIR", dir.FullName)).Out);
-            var empty = Run("mcp_watches", ("ETC_DIR", Path.Combine(dir.FullName, "missing")));
-            Assert.Equal(("", ""), (empty.Out, empty.Err));
-        }
-        finally { dir.Delete(true); }
+        // One server for everything (specification 015): whatever watches the machine has, the site is the machine's alone.
+        var site = Run("nginx_has_modsecurity() { return 1; }\nMCP_WATCH_LINES=$'azure-mcp 8472 -\\nazure-mcp-staging 8473 staging'\nmcp_site_text /c/tls.crt /c/tls.key 10.90.1.0/27").Out;
+        Assert.DoesNotContain("azure-mcp", site);
+        Assert.DoesNotContain("8472", site);
+        Assert.Equal(4, Count(site, "proxy_pass "));
+        Assert.Contains("One server for everything: it answers for the watches of a cloud on", site);
+        // The script no longer lists the watches for the site, and the block for a customer's site is one block.
+        Assert.DoesNotContain("mcp_watches()", Script);
+        Assert.DoesNotContain("MCP_WATCH_LINES", Script);
+        var block = Run("mcp_block").Out;
+        Assert.Contains("  location /intrusion-mcp/ {\n", block);
+        Assert.DoesNotContain("azure-mcp", block);
+        Assert.Equal(1, Count(block, "proxy_pass "));
     }
 
     [Fact]
-    public void A_watch_gets_its_MCP_server_and_its_report_by_their_exact_paths_and_nothing_else()
-    {
-        if (NoBash) return;
-        const string text = "nginx_has_modsecurity() { return 1; }\nmcp_site_text /c/tls.crt /c/tls.key 10.90.1.0/27";
-        var plain = Run(text).Out;
-        var site = Run("MCP_WATCH_LINES=$'azure-mcp 8472 -\\nazure-mcp-staging 8473 staging'\n" + text).Out;
-
-        var locations = site.Split('\n').Where(l => l.TrimStart().StartsWith("location ", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(
-            [
-                "    location = /azure-mcp/mcp { proxy_pass http://127.0.0.1:8472/mcp; }",
-                "    location = /azure-mcp/api/cloud { proxy_pass http://127.0.0.1:8472/api/cloud; }",
-                "    location = /azure-mcp-staging/mcp { proxy_pass http://127.0.0.1:8473/mcp; }",
-                "    location = /azure-mcp-staging/api/cloud { proxy_pass http://127.0.0.1:8473/api/cloud; }",
-                "    location / { deny all; }",
-            ],
-            locations[4..]);
-        Assert.Equal(8, Count(site, "proxy_pass "));
-        // Inside the same server block: the ranges and "deny all" stand before them, once, and no key is written.
-        Assert.Equal(1, Count(site, "server {"));
-        Assert.True(site.IndexOf("    deny all;\n", StringComparison.Ordinal) < site.IndexOf("/azure-mcp/mcp", StringComparison.Ordinal));
-        Assert.DoesNotContain("X-API-Key", site);
-        Assert.DoesNotContain("healthz", site);
-        // Without a watch the site is the one it was: only the watches' lines and their comment are added.
-        Assert.DoesNotContain("azure-mcp", plain);
-        Assert.Equal(plain, string.Join('\n', site.Split('\n').Where(l => !l.Contains("azure-mcp", StringComparison.Ordinal) && !l.Contains("The watches of Azure", StringComparison.Ordinal))));
-    }
-
-    [Fact]
-    public void Publishing_says_each_watch_and_the_block_for_a_site_of_the_customers_has_one_more_for_each()
+    public void Publishing_says_that_the_one_server_answers_for_every_watch()
     {
         if (NoBash) return;
         var dir = Directory.CreateTempSubdirectory("xrc-mcp-");
         try
         {
             var site = Path.Combine(dir.FullName, "site");
-            const string watches = "mcp_watches() { printf 'azure-mcp 8472 -\\nazure-mcp-staging 8473 staging\\n'; }\n";
-            var run = Run(watches + $"mcp_site_file() {{ echo '{site}'; }}\nnginx_has_modsecurity() {{ return 1; }}\nss() {{ :; }}\n" +
+            var run = Run($"mcp_site_file() {{ echo '{site}'; }}\nnginx_has_modsecurity() {{ return 1; }}\nss() {{ :; }}\n" +
                           "mcp_certificate() { printf '/c/a\\n/c/b\\n'; }\nnginx() { :; }\nMCP_RANGES=(10.90.1.0/27)\nmcp_site_publish");
-            Assert.Equal(
-                "MCP server: published on port 443 for 10.90.1.0/27\n" +
-                "Azure watch: published at /azure-mcp/mcp (it asks for its own key)\n" +
-                "Azure watch staging: published at /azure-mcp-staging/mcp (it asks for its own key)\n", run.Out);
-            Assert.Contains("    location = /azure-mcp-staging/api/cloud { proxy_pass http://127.0.0.1:8473/api/cloud; }\n", File.ReadAllText(site));
-
-            // A watch switched off since: published again, its paths are gone.
-            Run($"mcp_watches() {{ echo 'azure-mcp 8472 -'; }}\nmcp_site_file() {{ echo '{site}'; }}\nnginx_has_modsecurity() {{ return 1; }}\nss() {{ :; }}\n" +
-                "mcp_certificate() { printf '/c/a\\n/c/b\\n'; }\nnginx() { :; }\nMCP_RANGES=(10.90.1.0/27)\nmcp_site_publish");
-            Assert.DoesNotContain("staging", File.ReadAllText(site));
-            Assert.Contains("/azure-mcp/mcp", File.ReadAllText(site));
-
-            var block = Run(watches + "mcp_block").Out;
-            Assert.Contains("  location /intrusion-mcp/ {\n", block);
-            // For a watch the same two exact paths as the site, each with its own lock: never the whole service.
-            Assert.Contains("  # the watch of Azure: it asks for its own key.", block);
-            Assert.Contains("  location = /azure-mcp/mcp {\n      allow <AI agent address>;\n      deny  all;\n      proxy_pass http://127.0.0.1:8472/mcp;\n", block);
-            Assert.Contains("  location = /azure-mcp/api/cloud {\n      allow <AI agent address>;\n      deny  all;\n      proxy_pass http://127.0.0.1:8472/api/cloud;\n", block);
-            Assert.Contains("  # the watch of Azure 'staging': it asks for its own key.", block);
-            Assert.Contains("  location = /azure-mcp-staging/mcp {\n", block);
-            Assert.Contains("      proxy_pass http://127.0.0.1:8473/api/cloud;\n", block);
-            Assert.DoesNotContain("location /azure-mcp", block);
-            Assert.Equal(4, Count(block, "location = /azure-mcp"));
-            Assert.DoesNotContain("azure-mcp", Run("mcp_watches() { :; }\nmcp_block").Out);
+            Assert.Equal("MCP server: published on port 443 for 10.90.1.0/27. It answers for the machine and for every watch of a cloud on it, with the machine's own keys\n", run.Out);
+            Assert.DoesNotContain("azure-mcp", File.ReadAllText(site));
         }
         finally { dir.Delete(true); }
     }
 
     [Fact]
-    public void The_check_says_a_watch_published_or_not_and_a_path_whose_watch_is_gone_or_moved()
+    public void The_paths_an_earlier_version_gave_to_the_watches_are_taken_away_and_nothing_else_of_the_site_changes()
     {
         if (NoBash) return;
-        var check = File.ReadAllText(RepoFile("deploy", "linux", "xrc-check"));
-        // That part of the check, taken from its text and run on a site and a folder of settings made for the test.
-        var from = check.IndexOf("    mcp_published() {", StringComparison.Ordinal);
-        var to = check.IndexOf("  fi\nfi\nif [[ -d /etc/nginx/sentinel-dashboard ]]; then\n  if [[ ! -e /etc/nginx/sites-available/sentinel-dashboard", StringComparison.Ordinal);
-        Assert.True(from > 0 && to > from);
-        var dir = Directory.CreateTempSubdirectory("xrc-mcp-check-");
+        var dir = Directory.CreateTempSubdirectory("xrc-mcp-old-");
         try
         {
-            var d = Directory.CreateDirectory(Path.Combine(dir.FullName, "azure.d")).FullName;
-            File.WriteAllText(Path.Combine(dir.FullName, "azure.env"), "ApiKeys__Hash=x\n");
-            File.WriteAllText(Path.Combine(d, "staging.env"), "Urls=http://127.0.0.1:8473\n");   // published
-            File.WriteAllText(Path.Combine(d, "added.env"), "Urls=http://127.0.0.1:8475\n");     // switched on after the site
-            File.WriteAllText(Path.Combine(d, "started.env"), "Urls=http://127.0.0.1:8476\n");   // started, never enabled
-            File.WriteAllText(Path.Combine(d, "moved.env"), "Urls=http://127.0.0.1:8490\n");     // the site has its old port
-            File.WriteAllText(Path.Combine(d, "off.env"), "Urls=http://127.0.0.1:8478\n");       // switched off since
             var site = Path.Combine(dir.FullName, "site");
-            File.WriteAllText(site, string.Concat(new[] { ("azure-mcp", 8472), ("azure-mcp-staging", 8473), ("azure-mcp-moved", 8477), ("azure-mcp-off", 8478), ("azure-mcp-gone", 8479) }
-                .Select(w => $"    location = /{w.Item1}/mcp {{ proxy_pass http://127.0.0.1:{w.Item2}/mcp; }}\n    location = /{w.Item1}/api/cloud {{ proxy_pass http://127.0.0.1:{w.Item2}/api/cloud; }}\n")));
-            var run = RunText(
-                "set -uo pipefail\nSERVICE=intrusion-sentinel\nMCP_FOR=192.0.2.7\n" + $"ETC_DIR='{dir.FullName}'\nMCP_FILE='{site}'\n" +
-                "ok() { echo \"ok $1\"; }\nnote() { echo \"note $1: $2\"; }\noff() { echo \"OFF $1: $2 | $3\"; }\n" +
-                "systemctl() { case \"$1 $3\" in 'is-enabled '*@off|'is-enabled '*@started|'is-enabled '*@gone) return 1;; 'is-enabled '*) return 0;; 'is-active '*@started) return 0;; *) return 1;; esac; }\n" +
-                check[from..to]);
-            Assert.True(run.Code == 0, run.Err);
-            Assert.Equal(
-                [
-                    "ok the watch of Azure: published at /azure-mcp/mcp (it asks for its own key)",
-                    "note the watch of Azure 'added': the published site does not lead to it. To publish it: enable its unit if it is only started, then run install.sh again from the package's folder with MCP_ALLOW=\"192.0.2.7\"; the install says why when it leaves a watch out",
-                    "ok the watch of Azure 'moved': published at /azure-mcp-moved/mcp (it asks for its own key)",
-                    "ok the watch of Azure 'staging': published at /azure-mcp-staging/mcp (it asks for its own key)",
-                    "note the watch of Azure 'started': the published site does not lead to it. To publish it: enable its unit if it is only started, then run install.sh again from the package's folder with MCP_ALLOW=\"192.0.2.7\"; the install says why when it leaves a watch out",
-                    "OFF the published site: /azure-mcp-moved/ leads to port 8477, and that watch of Azure now answers on another | run install.sh again from the package's folder with MCP_ALLOW=\"192.0.2.7\"",
-                    "OFF the published site: /azure-mcp-off/ leads to a watch of Azure that is no longer switched on (port 8478) | run install.sh again from the package's folder with MCP_ALLOW=\"192.0.2.7\": the path is taken away",
-                    "OFF the published site: /azure-mcp-gone/ leads to a watch of Azure that is no longer switched on (port 8479) | run install.sh again from the package's folder with MCP_ALLOW=\"192.0.2.7\": the path is taken away",
-                ],
-                run.Out.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+            // The site as version 0.18 wrote it: the machine's paths, then two for each watch, for a person's addresses and certificate.
+            var plain = Run("nginx_has_modsecurity() { return 1; }\nmcp_site_text /c/mine.crt /c/mine.key 192.0.2.7 198.51.100.0/24").Out;
+            var old = plain.Replace("    location / { deny all; }\n",
+                "    # The watches of Azure that are switched on: each is another service, and asks for its own key.\n" +
+                "    location = /azure-mcp/mcp { proxy_pass http://127.0.0.1:8472/mcp; }\n" +
+                "    location = /azure-mcp/api/cloud { proxy_pass http://127.0.0.1:8472/api/cloud; }\n" +
+                "    location = /azure-mcp-staging/mcp { proxy_pass http://127.0.0.1:8473/mcp; }\n" +
+                "    location = /azure-mcp-staging/api/cloud { proxy_pass http://127.0.0.1:8473/api/cloud; }\n" +
+                "    location / { deny all; }\n", StringComparison.Ordinal);
+            Assert.NotEqual(plain, old);
+            File.WriteAllText(site, old);
+
+            var run = Run($"mcp_site_file() {{ echo '{site}'; }}\nnginx() {{ :; }}\nmcp_site_unpublish_watches\necho \"rc=$?\"");
+            Assert.Contains("MCP server: 2 path(s) of the watches of Azure were taken away from the site. The machine's own server answers for every watch now, with the machine's keys (intrusion_cloud_alerts)\n", run.Out);
+            Assert.Contains("rc=0\n", run.Out);
+            // Exactly the site of today for the same addresses and the same certificate.
+            Assert.Equal(plain, File.ReadAllText(site));
+
+            // Nothing left to take away: nothing is said and nothing is written.
+            var again = Run($"mcp_site_file() {{ echo '{site}'; }}\nnginx() {{ echo called; }}\nmcp_site_unpublish_watches\necho \"rc=$?\"");
+            Assert.Equal("rc=1\n", again.Out);
+
+            // nginx refuses the site without them: the one that was there comes back, and that is said.
+            File.WriteAllText(site, old);
+            var refused = Run($"mcp_site_file() {{ echo '{site}'; }}\nnginx() {{ echo 'nginx: [emerg] no'; return 1; }}\nmcp_site_unpublish_watches\necho \"rc=$?\"");
+            Assert.Contains("rc=1\n", refused.Out);
+            Assert.Contains("could not be taken away, nginx refused the site without them (the one that was there is kept)", refused.Err);
+            Assert.Equal(old, File.ReadAllText(site));
+
+            // The rewrite fails half-way (a full disk): the site is as it was, and nothing says that it went well.
+            File.WriteAllText(site, old);
+            var full = Run($"mcp_site_file() {{ echo '{site}'; }}\nnginx() {{ :; }}\nsed() {{ return 1; }}\nmcp_site_unpublish_watches\necho \"rc=$?\"");
+            Assert.Contains("rc=1\n", full.Out);
+            Assert.DoesNotContain("were taken away", full.Out);
+            Assert.Contains("could not be taken away from the site (it is left as it was)", full.Err);
+            Assert.Equal(old, File.ReadAllText(site));
+
+            // A site a person wrote is theirs, whatever is in it.
+            File.WriteAllText(site, "server {\n    location = /azure-mcp/mcp { proxy_pass http://127.0.0.1:8472/mcp; }\n}\n");
+            Assert.Equal("rc=1\n", Run($"mcp_site_file() {{ echo '{site}'; }}\nnginx() {{ :; }}\nmcp_site_unpublish_watches\necho \"rc=$?\"").Out);
+            Assert.Contains("/azure-mcp/mcp", File.ReadAllText(site));
         }
         finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void An_upgrade_takes_the_old_paths_away_without_being_asked_and_the_check_says_what_is_left()
+    {
+        // A run that does not give MCP_ALLOW leaves the site's addresses as they are, and still takes the watches' paths away.
+        Assert.Contains("(kept)\"\n  # The paths an earlier version gave to each watch of Azure go: this server answers for every watch now.\n  if mcp_site_unpublish_watches; then\n    MCP_STATE=changed\n", Install);
+        // Where nothing is started, the paths still answer until nginx is reloaded: said.
+        Assert.Contains("[[ $START -eq 1 ]] || echo \"MCP server: nginx still serves those paths until its next reload (sudo systemctl reload nginx)\"", Install);
+        // An upgrade says in plain words what a key now reads and what stops answering, once.
+        Assert.Contains("echo \"CHANGED: one MCP server for everything.", Install);
+        Assert.Contains("Every key that reads the machine now reads every watch too: the main key, the propose key and every read key.", Install);
+        Assert.Contains("must be connected to /intrusion-mcp/mcp instead, with the machine's key.", Install);
+        Assert.Contains("remove them by hand: the install does not touch your site.", Install);
+        Assert.Contains("[[ -f \"$TOOLKIT_STATE_DIR/cloud-watches.tsv\" ]] || CLOUD_FIRST=1", Install);
+        // The watches that are set up are listed for the machine's server by name only: nothing of a settings file is read.
+        Assert.Contains("if [[ \"$name\" =~ ^[a-z0-9]{1,20}$ && \"$name\" != default ]]; then printf '%s\\tazure\\n' \"$name\"; fi", Install);
+        Assert.DoesNotContain("each with\nits own key", Install);
+        var check = File.ReadAllText(RepoFile("deploy", "linux", "xrc-check"));
+        // The check no longer tells a person to publish each watch for an AI agent.
+        Assert.DoesNotContain("the published site does not lead to it", check);
+        Assert.DoesNotContain("it asks for its own key", check);
+        Assert.Contains("off \"the published site\" \"it still has $MCP_OLD path(s) of a watch of Azure, from an earlier version\"", check);
+        Assert.Contains("ok \"one MCP server for everything: the machine's own answers for $CLOUD_REPORTS watch(es) of a cloud (intrusion_cloud_alerts), with the machine's keys\"", check);
+        // A watch that has just started is a note; one that wrote nothing for three hours is off.
+        Assert.Contains("it has not written its report for the machine's MCP server yet: it comes at its first reading", check);
+        Assert.Contains("it runs and wrote no report for the machine's MCP server in the last 3 hours: an AI agent sees it as stopped", check);
+        // A watch's folder is named in lower-case letters and digits before its name goes anywhere.
+        Assert.Contains("[[ -z \"$w\" || \"$w\" =~ ^[a-z0-9]{1,20}$ ]] || continue", check);
     }
 
     [Fact]
@@ -362,7 +297,7 @@ public sealed class McpSiteScriptTests
 
             // And when nginx accepts it, the site is there, ours, and said with its ranges.
             var good = Run(body.Replace("if [[ -f '" + site + "' ]]; then echo 'nginx: [emerg] bind refused' >&2; return 1; fi; ", ""));
-            Assert.Equal("MCP server: published on port 443 for 10.90.1.0/27", good.Out.Trim());
+            Assert.StartsWith("MCP server: published on port 443 for 10.90.1.0/27. ", good.Out.Trim());
             Assert.Equal("yes", Run($"mcp_site_ours '{site}' && echo yes").Out.Trim());
 
             // A change nginx refuses leaves the site that worked, word for word.

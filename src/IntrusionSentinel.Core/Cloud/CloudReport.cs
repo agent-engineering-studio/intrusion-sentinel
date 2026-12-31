@@ -2,8 +2,9 @@ namespace IntrusionSentinel.Core.Cloud;
 
 public sealed record CloudSourceView(string Id, string Status, DateTimeOffset? LastRead, DateTimeOffset? LastData, string? Error, DateTimeOffset? LastCut);
 
+/// <summary><c>SeenAt</c>: when the watch last read it, which can be later than <c>Last</c>: a log can arrive a day late.</summary>
 public sealed record CloudSignalView(string Rule, string Severity, string Subject, DateTimeOffset First, DateTimeOffset Last, long Count,
-    IReadOnlyDictionary<string, string> Details, string Check);
+    IReadOnlyDictionary<string, string> Details, string Check, DateTimeOffset? SeenAt = null);
 
 /// <summary>The answer of <c>intrusion_cloud_alerts</c>. <c>Healthy</c> is true only when every source that is on is read, complete
 /// and, if it always has data, not silent. <c>RulesOff</c>: the rules that are not running, for lack of a source or of a list, or switched off by name.
@@ -30,7 +31,7 @@ public sealed record CloudReport(string Name, bool Experimental, bool Healthy, i
         return new CloudReport(name, true, healthy, hours, alertsOn, rulesOff, views,
             state.Signals.Values.Where(s => now - s.SeenAt <= TimeSpan.FromHours(hours))
                 .OrderBy(s => Array.IndexOf(Order, s.Severity)).ThenByDescending(s => s.Last)
-                .Select(s => new CloudSignalView(s.Rule, s.Severity, s.Subject, s.First, s.Last, s.Count, s.Details, CloudRules.Checks.GetValueOrDefault(s.Rule, ""))).ToList(),
+                .Select(s => new CloudSignalView(s.Rule, s.Severity, s.Subject, s.First, s.Last, s.Count, s.Details, CloudRules.Checks.GetValueOrDefault(s.Rule, ""), s.SeenAt)).ToList(),
             ["signals[].subject", "signals[].details", "sources[].error"],
             (healthy ? "" : "Some sources are not being watched, or not completely (see sources[]): no signal there does not mean no attack. ")
             + (never.Count == 0 ? "" : $"No data was ever seen from {string.Join(", ", never)}: a person should check that it is sent to this workspace. ")

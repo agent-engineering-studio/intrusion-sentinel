@@ -90,7 +90,8 @@ public static class AzureSetupCommand
         return clean.Length > 80 ? clean[..80] + "…" : clean;
     }
 
-    public static int Init(string[] args, TextWriter output, string directory = AzureEnvFile.DefaultDirectory)
+    public static int Init(string[] args, TextWriter output, string directory = AzureEnvFile.DefaultDirectory,
+        string records = IntrusionSentinel.Server.Sources.ToolkitRecordFiles.DefaultDirectory)
     {
         if (!Options(args, ["--workspace", "--name", "--key-hash", "--client-id", "--instance", "--env-file"], out var o, out var rest) || rest.Count > 0)
         {
@@ -124,6 +125,8 @@ public static class AzureSetupCommand
 
             var before = File.Exists(path) ? File.ReadAllLines(path) : [];
             AzureEnvFile.Write(path, AzureEnvFile.WithSettings(before, settings));
+            // The machine's own server names this watch from now on, also before it starts: it reads the list, not this folder.
+            if (!o.ContainsKey("--env-file")) AzureEnvFile.WriteWatchList(directory, records);
             output.WriteLine($"written\t{path}\t{(before.Length == 0 ? "new" : "updated")}\thosts={AzureEnvFile.Hosts(before).Count.ToString(CultureInfo.InvariantCulture)}");
             return 0;
         }

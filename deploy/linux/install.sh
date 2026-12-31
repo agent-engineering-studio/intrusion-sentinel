@@ -75,9 +75,9 @@
 #                   never the whole internet (MCP_ALLOW="10.90.1.0/27"). The key is still asked of every call.
 #                   MCP_ALLOW=none removes the site. Not given: the site is left as it is. Nothing is published when
 #                   another site already listens on port 443: the block to add to it is printed instead.
-#                   The watches of Azure that are switched on are published with it, each on its own path
-#                   (/azure-mcp/, /azure-mcp-<name>/) and with its own key; after you switch one more on, give
-#                   MCP_ALLOW again
+#                   One server for everything: it answers for the machine and for every watch of a cloud on it
+#                   (intrusion_cloud_alerts), with the machine's keys. No watch has a path of its own: the paths an
+#                   earlier version published (/azure-mcp/, /azure-mcp-<name>/) are taken away at the first run
 #   MCP_CERT, MCP_CERT_KEY
 #                   the files of a certificate you hold and of its key, both or neither; without them the machine's own
 #                   self-signed certificate
@@ -562,6 +562,11 @@ elif [[ ${#MCP_RANGES[@]} -gt 0 ]]; then
   fi
 elif mcp_site_ours "$(mcp_site_file)"; then
   echo "MCP server: published on port 443 for $(mcp_site_ranges "$(mcp_site_file)") (kept)"
+  # The paths an earlier version gave to each watch of Azure go: this server answers for every watch now.
+  if mcp_site_unpublish_watches; then
+    MCP_STATE=changed
+    [[ $START -eq 1 ]] || echo "MCP server: nginx still serves those paths until its next reload (sudo systemctl reload nginx)"
+  fi
 fi
 if [[ -f "$ETC_DIR/page.env" ]]; then chgrp "$USER_NAME" "$ETC_DIR/page.env" && chmod 0640 "$ETC_DIR/page.env"; echo "page sign-in: $ETC_DIR/page.env kept"; fi
 
@@ -591,6 +596,28 @@ managed_record "/etc/systemd/system/$SERVICE-azure.service"
 install -d -m 0750 -g "$USER_NAME" "$ETC_DIR/azure.d"
 install -m 0644 "$HERE/$SERVICE-azure@.service" "/etc/systemd/system/$SERVICE-azure@.service"
 managed_record "/etc/systemd/system/$SERVICE-azure@.service"
+# One MCP server for everything: the machine's own server answers for every watch, and may not open the folder of their
+# settings. So the watches that are set up are listed for it here, by name only, in the install's own folder (root's):
+# it can then name one that never started. azure init keeps the list when a watch is added between two installs.
+CLOUD_WATCHES=0
+CLOUD_FIRST=0
+cloud_watches_list() {
+  local f name tmp
+  toolkit_state_dir
+  # No list yet: the first install of a version with one server for everything.
+  [[ -f "$TOOLKIT_STATE_DIR/cloud-watches.tsv" ]] || CLOUD_FIRST=1
+  tmp="$(mktemp "$TOOLKIT_STATE_DIR/.cloud-watches.XXXXXX")"
+  {
+    if [[ -f "$ETC_DIR/azure.env" ]]; then printf 'default\tazure\n'; fi
+    for f in "$ETC_DIR"/azure.d/*.env; do
+      [[ -f "$f" ]] || continue
+      name="${f##*/}"; name="${name%.env}"
+      if [[ "$name" =~ ^[a-z0-9]{1,20}$ && "$name" != default ]]; then printf '%s\tazure\n' "$name"; fi
+    done
+  } > "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$TOOLKIT_STATE_DIR/cloud-watches.tsv"
+  CLOUD_WATCHES="$(wc -l < "$TOOLKIT_STATE_DIR/cloud-watches.tsv" | tr -d ' ')"
+}
+cloud_watches_list
 # azure_restart <unit> <url>: only if a person switched it on, it takes the new program too. A failure is said and does not
 # stop the installation.
 azure_restart() {
@@ -653,6 +680,21 @@ if [[ -n "${DASHBOARD_NEW_PASSWORD:-}" ]]; then
   echo "The password is shown only now. To change it: sudo xrc-page password $DASHBOARD_USER"
   echo "For people who see the map only: sudo xrc-page add <name> --viewer"
 fi
+# One MCP server for everything (specification 015): said in plain words on an upgrade of a machine that watches a
+# cloud, because a key now reads more, and an agent connected to a watch's own path stops being answered.
+if [[ -n "$OLD_VERSION" ]] && { [[ $CLOUD_FIRST -eq 1 && "$CLOUD_WATCHES" -gt 0 ]] || [[ -n "${MCP_WATCH_PATHS_REMOVED:-}" ]]; }; then
+  echo
+  echo "CHANGED: one MCP server for everything. The machine's own server (/intrusion-mcp/mcp) now answers for the machine"
+  echo "  and for the $CLOUD_WATCHES watch(es) of a cloud on it: intrusion_coverage says what it watches, intrusion_cloud_alerts reads them."
+  echo "  Every key that reads the machine now reads every watch too: the main key, the propose key and every read key."
+  echo "  A program you gave a read key to sees every workspace this machine watches: take the key away if it should not"
+  echo "  (sudo ./install.sh --remove-key <id>)."
+  if [[ -n "${MCP_WATCH_PATHS_REMOVED:-}" ]]; then
+    echo "  The $MCP_WATCH_PATHS_REMOVED path(s) of the watches (/azure-mcp/..., each with its own key) are gone from the site: an AI agent"
+    echo "  connected to one of them must be connected to /intrusion-mcp/mcp instead, with the machine's key."
+  fi
+  echo "  If you added blocks for /azure-mcp/... to a site of your own, remove them by hand: the install does not touch your site."
+fi
 # The upgrade from a version where the map was open to anyone who reached the page: said in plain words when it
 # happens, because a screen on a wall or a link kept by someone now shows the sign-in.
 if [[ -n "${DASHBOARD_CLOSED:-}" ]]; then
@@ -689,8 +731,8 @@ if mcp_site_ours "$(mcp_site_file)"; then
 
 Installed. The server listens on 127.0.0.1:8470 only (not 8080: CrowdSec's local API is there). The MCP server and the
 API are published on port 443 under /intrusion-mcp/ (mcp, api/, a2a), for the addresses in MCP_ALLOW; every call still
-needs its key. The watches of Azure that were switched on then are under /azure-mcp/ and /azure-mcp-<name>/, each with
-its own key: sudo xrc-check lists them.
+needs its key. This one server answers for the machine and for every watch of a cloud set up on it: ask it what it
+watches (intrusion_coverage). A key that reads the machine reads the watches too.
 EOF
 else
   cat <<'EOF'

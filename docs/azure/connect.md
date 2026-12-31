@@ -345,48 +345,52 @@ The log must say `alerts on (teams)`, or the channels you set. If it says `OFF`,
 
 ## 8. Connect Claude
 
-The service answers only on the machine itself, on port 8472. The install publishes it together with the machine's own
-MCP server (see [Install](../install.md), step 3): `https`, only from the addresses you give, on its own path.
+**One server for everything.** You connect Claude to the machine's own MCP server, once, with the machine's key. That
+server answers for the machine itself and for **every watch** set up on it: there is no server to add for each
+workspace, and no key of a watch to keep for Claude.
+
+The machine's server answers only on the machine itself. The install publishes it (see [Install](../install.md),
+step 3): `https`, only from the addresses you give.
 
 ```bash
 sudo MCP_ALLOW="198.51.100.25" ./install.sh     # example: your office or VPN
 ```
 
-The install says `Azure watch: published at /azure-mcp/mcp`. It publishes every watch that is switched on when it
-runs, and only the watch's MCP server (`/azure-mcp/mcp`) and its report (`/azure-mcp/api/cloud`). A watch asks for the
-key of [step 4](#4-write-the-settings), its own, not the key of the machine's server.
-
-The site is written only when you give `MCP_ALLOW`. Give it again after you switch a watch on, switch one off or change
-its port: `sudo xrc-check` names a watch that is on and not published, and reports as a fault a path that still leads
-to a watch that is gone, with the addresses to give.
-
-If the machine **already has a site** on port 443, the install publishes nothing and prints the blocks to add to that
-site, two for each watch. Only these two paths: the rest of the service answers without a key.
-
-```nginx
-location = /azure-mcp/mcp {
-    allow 198.51.100.25;     # example: your office or VPN
-    deny all;
-    proxy_pass http://127.0.0.1:8472/mcp;
-    proxy_http_version 1.1;
-    proxy_buffering off;
-}
-location = /azure-mcp/api/cloud {
-    allow 198.51.100.25;
-    deny all;
-    proxy_pass http://127.0.0.1:8472/api/cloud;
-}
-```
-
-Then, on your computer, with the key of step 4:
+Then, on your computer, with the machine's key:
 
 ```bash
-claude mcp add --transport http intrusion-sentinel-azure \
-  https://sentinel.example.com/azure-mcp/mcp \
+claude mcp add --transport http intrusion-sentinel \
+  https://sentinel.example.com/intrusion-mcp/mcp \
   --header "X-API-Key: CHANGE-the-key"
 ```
 
-Ask: *"What happened in Azure in the last 24 hours, and is every source being watched?"*
+Ask: *"What does this installation watch, and what happened in Azure in the last 24 hours?"* Claude has two tools for
+it, both read-only:
+
+| Tool | Answers |
+|---|---|
+| `intrusion_coverage` | What the installation watches: the machine with its guardians, and each watch of a cloud with its name and whether it is watching. A cloud that is not listed is **not watched** |
+| `intrusion_cloud_alerts` | What every watch recognised, in one answer; `watch` gives one of them in full. A watch that stopped, never read or cannot be read is named, never left out |
+
+Three things to know:
+
+- **A key that reads the machine reads every watch.** The main key, the propose key and every read key
+  (`--read-key`): a program you gave a read key to now sees every workspace the machine watches.
+- **A watch has no address of its own any more.** Versions 0.18 and 0.19 published one path for each watch
+  (`/azure-mcp/`, `/azure-mcp-<name>/`), each with its own key. The install takes those paths away from the site it
+  wrote, at its first run, and keeps the addresses that may call. A watch's own service still answers on the machine
+  itself, and its key still opens it there.
+- **What Claude reads is what each watch wrote at its last reading**, at most a few minutes old. A watch that stopped
+  is shown with the time it last wrote: its signals are of then, not of now. `sudo xrc-check` says the same on the
+  machine.
+
+If the machine **already has a site** on port 443, the install publishes nothing and prints the one block to add to
+that site, for `/intrusion-mcp/`. If you added blocks for `/azure-mcp/…` to that site with version 0.18 or 0.19, remove
+them by hand: the install does not touch your site.
+
+To take a watch away for good, stop its service, remove its settings file and its folder in `/var/lib`
+(`intrusion-sentinel-azure-<name>`), and run the install again: a watch that is still set up is named as stopped for
+as long as it is, however long ago it last wrote.
 
 **During an attack, connect it to a Claude on your computer, not to the application under attack.** Its list of MCP
 servers may be what the attacker changes.
@@ -419,11 +423,9 @@ your staging environment, start one more **instance** on the same machine. Give 
    journalctl -u intrusion-sentinel-azure@staging -n 20
    ```
 
-4. For Claude, publish it as in [step 8](#8-connect-claude): run the install again with `MCP_ALLOW`, and the watch
-   answers at `/azure-mcp-staging/mcp`, with its own key. Give the server a name of its own in Claude
-   (`claude mcp add … intrusion-sentinel-azure-staging`): every watch has the same tool, and the name is how Claude
-   and you tell them apart. On a machine with a site of its own: the two blocks of step 8, with
-   `/azure-mcp-staging/` and port 8473.
+4. For Claude there is nothing to do: the machine's own server answers for this watch too, a few minutes after it
+   starts ([step 8](#8-connect-claude)). Ask Claude what the installation watches: the new watch is in the list, by
+   the name `staging`.
 
 All the instances write to the same Telegram chat: `Azure__Name` says which one is speaking. Each keeps its own memory of
 what it already said. An update of the package restarts the instances that are running.
