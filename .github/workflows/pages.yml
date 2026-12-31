@@ -25,8 +25,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/configure-pages@v6
+      - id: pages
+        uses: actions/configure-pages@v6
       - name: Build the site
+        # The address of this repository's own site: a fork's pages name the fork, not the original.
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
         run: .github/pages/build.sh
       - uses: actions/upload-pages-artifact@v5
         with:
