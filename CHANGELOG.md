@@ -6,7 +6,21 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-31
+
 ### Added
+- **Trials of an application on Azure, from the lab, with a permit**
+  ([specification 010](specs/010-azure-lab/spec.md)). The lab can test what an application of yours on Azure and its web
+  firewall stop, and whether the watch of Azure reports what passes: three hand-written scenarios for the rules a web
+  request can cause, a scanner (Nuclei) and a web-firewall tester (GoTestWAF), both at fixed versions and with a list of
+  checks kept in the repository. Outside `lab-01` a trial starts only with a permit, which an administrator who signed
+  in with Microsoft Entra ID asks on the watching server's page (`Trials:Targets`, empty by default): the server asks
+  Azure again for the role and writes who asked, for what and until when. The limits are in the code: 10 requests a
+  second and 2000 for a trial on staging, 2 and 300 on production. No MCP tool is added, and an AI agent cannot ask for a
+  permit or start a trial outside the lab. The application's host is also in the lab's `TRIAL_TARGETS`; the nginx
+  location of the API must pass the caller's address (`X-Real-IP`). `make lab-check-trials` runs everything against `lab-01`. Proven against
+  `lab-01` and with tests; not yet run against a real application. See
+  [Test an application on Azure](docs/lab.md#test-an-application-on-azure).
 - Guide [Protecting the machine on Azure](docs/azure/architecture.md): a diagram of every way in and out of the machine
   that watches, what closes each one, and a private way in for an application of yours through Azure Private Link. The
   private way is written from Microsoft's documentation and was not tried on a real subscription yet.
@@ -58,18 +72,6 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
   now the page's first administrator; the password must be at least 10 characters.
 
 ### Added
-- **Trials of an application on Azure, from the lab, with a permit**
-  ([specification 010](specs/010-azure-lab/spec.md)). The lab can test what an application of yours on Azure and its web
-  firewall stop, and whether the watch of Azure reports what passes: three hand-written scenarios for the rules a web
-  request can cause, a scanner (Nuclei) and a web-firewall tester (GoTestWAF), both at fixed versions and with a list of
-  checks kept in the repository. Outside `lab-01` a trial starts only with a permit, which an administrator who signed
-  in with Microsoft Entra ID asks on the watching server's page (`Trials:Targets`, empty by default): the server asks
-  Azure again for the role and writes who asked, for what and until when. The limits are in the code: 10 requests a
-  second and 2000 for a trial on staging, 2 and 300 on production. No MCP tool is added, and an AI agent cannot ask for a
-  permit or start a trial outside the lab. The application's host is also in the lab's `TRIAL_TARGETS`; the nginx
-  location of the API must pass the caller's address (`X-Real-IP`). `make lab-check-trials` runs everything against `lab-01`. Proven against
-  `lab-01` and with tests; not yet run against a real application. See
-  [Test an application on Azure](docs/lab.md#test-an-application-on-azure).
 - **Accounts for the page, with `xrc-page`.** `sudo xrc-page add <name> --viewer|--admin [--generate]`, `password`,
   `remove`, `list`, `status`. Two kinds: a viewer sees the map, an administrator everything. The accounts are in
   `/etc/intrusion-sentinel/page-users`, passwords hashed with PBKDF2-SHA256, readable by root and the service only. A
@@ -422,7 +424,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.13.0...v0.14.0
