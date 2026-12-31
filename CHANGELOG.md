@@ -6,6 +6,12 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **The website of a fork names the fork.** The pages built in a copy of the repository said "clone", "download" and
+  "Website" with the original's addresses. The build now writes the copy's own repository and site in its pages, and
+  says at the foot of each page which repository it is a fork of. The files are the same in both; in the original
+  nothing changes.
+
 ## [0.17.0] - 2026-12-31
 
 ### Added

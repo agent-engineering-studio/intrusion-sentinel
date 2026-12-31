@@ -5,7 +5,20 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-REPO_URL=https://github.com/${GITHUB_REPOSITORY:-agent-engineering-studio/intrusion-sentinel}
+
+# The guides name the repository they were written in and its website. A copy of the repository (a fork) builds a site
+# of its own: there the pages name the copy and its site, so that "clone", "download" and every link lead to the
+# repository the reader is looking at. The files stay the same in both: only the built pages differ.
+#   GITHUB_REPOSITORY  owner/name of the repository that builds (set by GitHub Actions)
+#   SITE_URL           the address of the site being built (the workflow passes it); empty: the address is left as written
+ORIGIN=agent-engineering-studio/intrusion-sentinel
+ORIGIN_SITE=agentengineering.it/intrusion-sentinel
+REPO=${GITHUB_REPOSITORY:-$ORIGIN}
+[[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || { echo "build.sh: GITHUB_REPOSITORY is not owner/name: $REPO" >&2; exit 2; }
+SITE=${SITE_URL:-}
+SITE=${SITE#http://}; SITE=${SITE#https://}; SITE=${SITE%/}
+[[ -z "$SITE" || "$SITE" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "build.sh: SITE_URL is not an address: $SITE_URL" >&2; exit 2; }
+REPO_URL=https://github.com/$REPO
 PANDOC_IMAGE=pandoc/core:3.5
 OUT=_site
 TEMPLATE=.github/pages/template.html
@@ -23,7 +36,17 @@ links() {
     -e "s#\]\((\.\./)*(docs/)?reference\.md#](${REPO_URL}/blob/main/docs/reference.md#g" \
     -e "s#\]\(((\.\./)*([a-z0-9-]+/)*)README\.md#](\1index.html#g" \
     -e "s#\]\(((\.\./)*([a-z0-9-]+/)*[a-z0-9-]+)\.md#](\1.html#g" \
-    "$1"
+    "$1" | names
+}
+
+# In a copy of the repository: its own name and its own site instead of the original's. In the original: nothing changes.
+names() {
+  if [[ "$REPO" == "$ORIGIN" ]]; then cat; return; fi
+  if [[ -n "$SITE" ]]; then
+    sed -E -e "s#https?://${ORIGIN_SITE//./\\.}/?#https://${SITE}/#g" -e "s#${ORIGIN//./\\.}#${REPO}#g"
+  else
+    sed -E -e "s#${ORIGIN//./\\.}#${REPO}#g"
+  fi
 }
 
 # An address that a guide had before it moved keeps working: a page that sends the browser to the new one.
@@ -33,13 +56,17 @@ moved() {
     "$2" "$2" "$2" "$2" > "$OUT/$1"
 }
 
+# A copy says, at the foot of every page, which repository it is a copy of.
+FORK=()
+[[ "$REPO" == "$ORIGIN" ]] || FORK=(--variable origin="$ORIGIN" --variable originurl="https://github.com/$ORIGIN")
+
 # $1: source, $2: page, $3: the site's root from the page, $4: the page's language, $5: its title in the browser tab.
 page() {
   mkdir -p "$(dirname "$OUT/$2")"
   links "$1" > "$OUT/.page.md"
   run_pandoc "$OUT/.page.md" --from gfm --to html5 --standalone --template "$TEMPLATE" \
     --toc --toc-depth=2 --metadata pagetitle="$5" --variable root="$3" --variable lang="$4" \
-    --variable repo="$REPO_URL" --output "$OUT/$2"
+    --variable repo="$REPO_URL" ${FORK[@]+"${FORK[@]}"} --output "$OUT/$2"
   rm -f "$OUT/.page.md"
 }
 
