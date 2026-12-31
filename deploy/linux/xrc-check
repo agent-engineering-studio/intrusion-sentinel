@@ -56,6 +56,37 @@ else
   ok "the watch of this machine: running"
 fi
 
+# ---- the guardians of the default set, as the last install left them ----
+# Read from the install's own record: a name, an outcome and a reason from its lists, two numbers. Anything else in the
+# file is not a line the install wrote and is not repeated.
+GUARDIANS_FILE=/var/lib/sentinel-toolkit/guardians.tsv
+if [[ -r "$GUARDIANS_FILE" ]]; then
+  seen=0; left=0
+  while IFS=$'\t' read -r name outcome reason has needs _rest; do
+    [[ "$name" =~ ^(fail2ban|crowdsec|suricata|falco|modsecurity|audit)$ ]] || continue
+    seen=$((seen + 1))
+    case "$outcome" in
+      installed|present) ok "the guardian $name: there at the last install" ;;
+      left-out) left=$((left + 1)); note "the guardian $name" "left out by a person. To have it back: sudo ./install.sh --with $name" ;;
+      unavailable)
+        case "$reason" in
+          memory)
+            if [[ "$has" =~ ^[0-9]{1,9}$ && "$needs" =~ ^[0-9]{1,9}$ ]]; then why="this machine has $has MB of memory, it needs $needs. To install it anyway: sudo ./install.sh --with $name"
+            else why="this machine has too little memory for it. To install it anyway: sudo ./install.sh --with $name"; fi ;;
+          kernel) why="this machine's kernel has no BTF, which it needs (kernel 5.8 or later)" ;;
+          no-web-server) why="there is no nginx on this machine, and it works inside nginx" ;;
+          web-server-broken) why="nginx's own test failed before any change: fix nginx, then run install.sh again" ;;
+          *) why="this machine cannot hold it" ;;
+        esac
+        note "the guardian $name" "not installed: $why" ;;
+      failed) off "the guardian $name" "its installation failed at the last install" "run install.sh again from the package's folder, and read the lines it says about $name" ;;
+    esac
+  done < "$GUARDIANS_FILE"
+  if [[ $seen -gt 0 && $left -eq $seen ]]; then note "the guardians" "every one was left out: this machine is watched by nothing but its own logs"; fi
+else
+  note "the guardians" "no record of the default set: installed by an earlier version (run install.sh of this one), or an image with a list of its own"
+fi
+
 # ---- the alerts ----
 channels=""
 # The Azure-only mode does not use Telegram: there a token that is set warns nobody.

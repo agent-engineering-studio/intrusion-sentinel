@@ -21,8 +21,21 @@
 #                then lowercase letters, digits or hyphens (my-platform)
 #   --remove-key ID
 #                remove the read key with this id: it stops working when the service restarts. The other keys stay
-#   --with fail2ban,crowdsec,suricata,falco,modsecurity,wireguard,egressfilter,audit,remediation,decoys
-#                also install and configure these security packages (guardians.sh), idempotently, in detection mode;
+# The guardians. A run that names none installs the default set, in detection mode (guardians.sh, idempotent):
+# fail2ban, crowdsec, suricata, falco, modsecurity and audit. An upgrade adds the ones that are missing, and says which
+# before it changes anything. A guardian that cannot run on this machine (too little memory for suricata, a kernel too
+# old for falco, no nginx for modsecurity) is left out and said; one whose installation fails does not stop the others,
+# and the install then ends with code 3. The outcome of each is in /var/lib/sentinel-toolkit/guardians.tsv.
+#   --without suricata,modsecurity
+#                leave these out of the default set. Remembered (/var/lib/sentinel-toolkit/guardians-left-out.tsv):
+#                later runs that say nothing leave them out too. Nothing is removed: one that is installed stays
+#   --only fail2ban,falco
+#                exactly these, and nothing remembered: for an image built once and started many times (the Docker
+#                image, the lab). Not together with --with or --without
+#   --with wireguard,egressfilter,remediation,decoys
+#                the default set and these. Naming a guardian of the default set installs it also where it was left
+#                out, or where the machine is under suricata's memory, and forgets that it was left out. A guardian
+#                named here stops the install if it fails.
 #                wireguard is the customer's VPN (VPN_ENDPOINT, VPN_SUBNET, VPN_PORT, VPN_LAN, VPN_DNS: see guardians.sh),
 #                whose users the customer adds with xrc-vpn; egressfilter filters what goes out through that VPN
 #                (needs wireguard with VPN_EGRESS=on): a resolver with a threat list, malicious networks in the
@@ -143,6 +156,9 @@ NEW_KEY=0
 PROPOSE_KEY=0
 DASHBOARD=1
 WITH=()
+WITHOUT=()
+ONLY=()
+ONLY_GIVEN=0
 ENV_FILE_IN=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -155,8 +171,13 @@ while [[ $# -gt 0 ]]; do
     --no-dashboard) DASHBOARD=0 ;;
     --env-file) [[ $# -ge 2 ]] || { echo "--env-file needs a file" >&2; exit 2; }; ENV_FILE_IN="$2"; shift ;;
     --env-file=*) ENV_FILE_IN="${1#--env-file=}" ;;
-    --with)     [[ $# -ge 2 ]] || { echo "--with needs a list, e.g. --with fail2ban,suricata" >&2; exit 2; }; IFS=, read -ra WITH <<< "$2"; shift ;;
+    --with)     [[ $# -ge 2 ]] || { echo "--with needs a list, e.g. --with wireguard,decoys" >&2; exit 2; }; IFS=, read -ra WITH <<< "$2"; shift ;;
     --with=*)   IFS=, read -ra WITH <<< "${1#--with=}" ;;
+    --without)  [[ $# -ge 2 ]] || { echo "--without needs a list, e.g. --without suricata" >&2; exit 2; }; IFS=, read -ra WITHOUT <<< "$2"; shift ;;
+    --without=*) IFS=, read -ra WITHOUT <<< "${1#--without=}" ;;
+    # An empty list is a list: an image built with no guardian at all.
+    --only)     [[ $# -ge 2 ]] || { echo "--only needs a list, e.g. --only fail2ban,falco" >&2; exit 2; }; IFS=, read -ra ONLY <<< "$2"; ONLY_GIVEN=1; shift ;;
+    --only=*)   IFS=, read -ra ONLY <<< "${1#--only=}"; ONLY_GIVEN=1 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -178,7 +199,7 @@ OLD_VERSION="$(cat "$APP_DIR/VERSION" 2>/dev/null || true)"
 
 # --env-file: KEY=value lines, read as data (never run as a script), only the toolkit's own settings. A variable already
 # in the environment wins. Errors name the line, never its value (it may be a key or a token).
-ENV_KEYS_RE='^(INTRUSION_MCP_(API_KEY|API_KEY_HASH|PROPOSE_KEY|READ_KEY)|PUBLIC_URL|SITE_(TITLE|LOGO)|TRUSTED_SOURCES|MCP_(ALLOW|CERT|CERT_KEY)|CROWDSEC_BOUNCER_COMMUNITY|DASHBOARD_(USER|PASSWORD|ALLOW|PORT)|VPN_[A-Z0-9_]+|SURICATA_INTERFACE|EGRESS_[A-Z0-9_]+|TELEGRAM_(BOT_TOKEN|CHAT_ID)|TEAMS_WORKFLOW_URL|ALERTS_(LANGUAGE|PAGE_URL)|INVESTIGATION_(CROWDSEC_CTI_KEY|ABUSEIPDB_KEY|GREYNOISE_KEY|RDAP|REVERSE_DNS)|ABUSE_REPORT_SIGNATURE|DECOY_(READERS|WEB_PATHS))$'
+ENV_KEYS_RE='^(INTRUSION_MCP_(API_KEY|API_KEY_HASH|PROPOSE_KEY|READ_KEY)|PUBLIC_URL|SITE_(TITLE|LOGO)|TRUSTED_SOURCES|MCP_(ALLOW|CERT|CERT_KEY)|CROWDSEC_BOUNCER_COMMUNITY|GUARDIANS_(WITH|WITHOUT)|DASHBOARD_(USER|PASSWORD|ALLOW|PORT)|VPN_[A-Z0-9_]+|SURICATA_INTERFACE|EGRESS_[A-Z0-9_]+|TELEGRAM_(BOT_TOKEN|CHAT_ID)|TEAMS_WORKFLOW_URL|ALERTS_(LANGUAGE|PAGE_URL)|INVESTIGATION_(CROWDSEC_CTI_KEY|ABUSEIPDB_KEY|GREYNOISE_KEY|RDAP|REVERSE_DNS)|ABUSE_REPORT_SIGNATURE|DECOY_(READERS|WEB_PATHS))$'
 load_env_file() {
   local file="$1" line key value n=0
   [[ -f "$file" && -r "$file" ]] || { echo "--env-file: $file not found" >&2; exit 2; }
@@ -207,14 +228,18 @@ TEAMS_URL="${TEAMS_WORKFLOW_URL:-}"; export -n TEAMS_WORKFLOW_URL 2>/dev/null ||
 . "$HERE/dashboard.sh"
 # shellcheck source=mcp-site.sh
 . "$HERE/mcp-site.sh"
-for g in "${WITH[@]}"; do
-  [[ " $GUARDIANS_SUPPORTED " == *" $g "* ]] || { echo "--with: unknown package '$g' (supported: $GUARDIANS_SUPPORTED)" >&2; exit 2; }
-done
-# The egress filter builds on the VPN: always after wireguard, whatever the order given.
-if [[ " ${WITH[*]} " == *" egressfilter "* ]]; then
-  rest=(); for g in "${WITH[@]}"; do [[ "$g" == egressfilter ]] || rest+=("$g"); done
-  WITH=("${rest[@]}" egressfilter)
+# The guardians of this run: the default set, what the settings and the options add, less what a person leaves out now
+# or left out before. Checked here, before anything changes; from here on WITH is what this run installs or configures.
+# --only is the exact list: the settings add nothing to it (a container's environment may carry them).
+if [[ $ONLY_GIVEN -eq 1 ]]; then
+  ONLY_WORDS="${ONLY[*]}"
+else
+  ONLY_WORDS="-"
+  if [[ -n "${GUARDIANS_WITH:-}" ]]; then IFS=', ' read -ra more <<< "$GUARDIANS_WITH"; WITH+=("${more[@]}"); fi
+  if [[ -n "${GUARDIANS_WITHOUT:-}" ]]; then IFS=', ' read -ra more <<< "$GUARDIANS_WITHOUT"; WITHOUT+=("${more[@]}"); fi
 fi
+guardians_plan "$ONLY_WORDS" "${WITH[*]}" "${WITHOUT[*]}" || exit 2
+WITH=("${GUARDIANS_RUN[@]}")
 
 # The decoys: what they need and their settings, before anything changes.
 decoys_check "${WITH[@]}" || exit 2
@@ -338,6 +363,8 @@ if [[ -n "${MCP_ALLOW:-}" && "${MCP_ALLOW,,}" != none ]]; then
 fi
 
 if [[ -n "$OLD_VERSION" ]]; then echo "upgrading $OLD_VERSION -> $NEW_VERSION"; else echo "installing $NEW_VERSION"; fi
+# Said before the host changes: the guardians this run adds, those this machine cannot hold, those a person left out.
+guardians_preview "$DASHBOARD"
 
 # From here on the host changes: the window in which Falco's alerts on accounts, sudoers and units are this install's,
 # closed whatever happens (an install stopped half-way still writes its end). On the way out, the links systemctl enable
@@ -357,8 +384,11 @@ fi
 # nginx first (the page and ModSecurity live in it), then the guardians: the service below then starts with their logs
 # (and groups) in place.
 [[ $DASHBOARD -eq 1 ]] && dashboard_nginx
-for g in "${WITH[@]}"; do "guardian_$g"; done
-command -v fail2ban-client >/dev/null || echo "warning: fail2ban is not installed (--with fail2ban): the server will only see sshd logins" >&2
+# Plainly, never inside a condition: see guardians_run. The choice of a person is written once the guardians are in:
+# a run that stops before leaves the choice as it was.
+guardians_run
+guardians_left_out_write
+command -v fail2ban-client >/dev/null || echo "warning: fail2ban is not installed: the server will only see sshd logins" >&2
 
 id -u "$USER_NAME" >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin "$USER_NAME"
 
@@ -510,7 +540,7 @@ if [[ -n "${TRUSTED_SOURCES:-}" ]]; then
 fi
 [[ -f "$ETC_DIR/site.env" ]] && echo "site settings: $ETC_DIR/site.env"
 # The decoys, now that site.env has its place (their web paths go there).
-[[ " ${WITH[*]} " != *" decoys "* ]] || /usr/local/sbin/xrc-decoys install
+[[ " ${GUARDIANS_START[*]} " != *" decoys "* ]] || /usr/local/sbin/xrc-decoys install
 # CrowdSec's whitelist follows the trusted sources just written (and the VPN's networks): rewritten on every run where
 # CrowdSec is installed, by the program just installed (xrc-crowdsec whitelist), with the service's own checks.
 crowdsec_whitelist || true
@@ -571,7 +601,7 @@ azure_restart() {
   echo "WARNING: $1 does not answer, Azure is not being watched: journalctl -u $1 -n 50" >&2
 }
 if [[ $START -eq 1 ]]; then
-  guardians_start "${WITH[@]}"
+  guardians_start_each
   actions_start
   [[ $DASHBOARD -eq 1 ]] && dashboard_start
   if [[ -n "$MCP_STATE" ]]; then mcp_site_start "$MCP_STATE"; fi
@@ -638,7 +668,22 @@ fi
 # Is the setup whole? Said at the end of every run that starts the services: an install must never look finished when a
 # part of it is off. It does not fail the install: what it finds is for a person to fix.
 if [[ $START -eq 1 ]]; then echo; /usr/local/sbin/xrc-check --quiet || true; fi
-[[ -n "$OLD_VERSION" ]] && { echo "upgraded to $NEW_VERSION"; exit 0; }
+# The guardians again, where a person reads last. One that failed changes the result: 3, the server is installed and a
+# guardian is not.
+guardians_said() {
+  echo
+  printf '%s' "$GUARDIANS_REPORT"
+  [[ $GUARDIANS_FAILED -eq 0 ]] || echo "A guardian was not installed: the server works without it. Run the install again once the cause is fixed." >&2
+}
+# The last line of a run that ends with 3, word for word: a program that reads the result asks for the line too, because
+# other commands also end with 3.
+ended_with_3() { echo "install: ended with code 3, the server is installed and a guardian is not"; exit 3; }
+if [[ -n "$OLD_VERSION" ]]; then
+  guardians_said
+  echo "upgraded to $NEW_VERSION"
+  [[ $GUARDIANS_FAILED -eq 0 ]] || ended_with_3
+  exit 0
+fi
 if mcp_site_ours "$(mcp_site_file)"; then
   cat <<'EOF'
 
@@ -665,3 +710,5 @@ Geolocation (optional): sudo xrc-geo update downloads DB-IP's "IP to City Lite" 
 network) into /opt/intrusion-sentinel/geo/ (dbip-city-lite.csv.gz, dbip-asn-lite.csv.gz); run it monthly
 (https://db-ip.com/db/lite.php, CC BY 4.0) and run: systemctl restart intrusion-sentinel
 EOF
+guardians_said
+[[ $GUARDIANS_FAILED -eq 0 ]] || ended_with_3

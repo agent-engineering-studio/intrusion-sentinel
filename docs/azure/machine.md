@@ -36,7 +36,7 @@ Everything below is what the template writes. Nothing is left to a default you c
 | Part | Value | Why |
 |---|---|---|
 | System | Ubuntu Server 24.04 LTS, Canonical's image, latest version at creation | The system the package is built and tried on |
-| Size | `Standard_B2s`: 2 vCPU, 4 GB of memory, burstable | Enough for the watch of Azure and of the machine itself. With Suricata take a size with 8 GB (`vmSize`) |
+| Size | `Standard_B2s`: 2 vCPU, 4 GB of memory, burstable | Enough for the watch of Azure and for the guardians of the machine itself, except Suricata: on 4 GB the install leaves it out and says so. For Suricata take a size with 8 GB (`vmSize`) |
 | System disk | 64 GB, Standard SSD, locally redundant, deleted with the machine | Room for the system, the package and the logs of the machine itself. Change it with `osDiskSizeGb` |
 | Start-up protection | Trusted Launch, with Secure Boot and a virtual TPM | The system that starts is the one that was installed |
 | Boot diagnostics | On, in Azure's own storage | To see why a machine does not start, without opening a port |
@@ -197,7 +197,7 @@ It prints the machine's **public address**. Azure sends an e-mail to every addre
 | `privateLinkPrefix` | `10.90.1.0/27` | With `privateLink`: the address range of the private way, added to the machine's network. It must not overlap `addressPrefix` or a network you connect |
 | `alertEmails` | nobody | Who is told when the machine stops: a list of e-mail addresses, like `'["a@example.com","b@example.com"]'` |
 | `entraLogin` | `false` | `true`: people sign in with their Microsoft Entra ID account. See [step 4](#4-open-a-terminal-on-the-machine) |
-| `vmSize` | `Standard_B2s` | Take a size with 8 GB if you add Suricata |
+| `vmSize` | `Standard_B2s` | 4 GB: every guardian of the default set but Suricata. Take a size with 8 GB to have Suricata too |
 | `adminUsername` | `sentinel` | The administrator on the machine |
 | `addressPrefix` | `10.90.0.0/24` | The machine's network. Change it if you already use this range |
 | `osDiskSizeGb` | 64 | Size of the disk |

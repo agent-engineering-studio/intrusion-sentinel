@@ -6,6 +6,11 @@ Research note for Intrusion Sentinel, November 2026: which open-source security 
 unprivileged user in group `adm`, reads only, and never blocks. Its catalogue has 11 attack types (`SshBruteForce` …
 `LoginAfterFailures`), see README "Attack types" and `Core/Analysis/AttackCatalog.cs`.
 
+> **Update, 31 December 2026: a default set.** `install.sh` now installs fail2ban, CrowdSec, Suricata, Falco,
+> ModSecurity and the host audit on every machine, without `--with`; `--without` leaves one out. Where this note says
+> "`install.sh --with <tool>` installs it", read "the install puts it there". The details are in the
+> [reference](reference.md#the-open-source-stack-what-is-installed-from-where-with-which-rules).
+>
 > **Update, 12 November 2026: Suricata is done** (version 0.2.0): the toolkit reads `eve.json`, `install.sh --with
 > suricata` installs it, and the Docker lab runs it with the ET Open rules. What the real install showed, and this note
 > had not verified, is at the end of the Suricata section.

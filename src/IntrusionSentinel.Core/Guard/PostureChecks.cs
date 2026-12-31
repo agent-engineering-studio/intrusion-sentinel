@@ -38,7 +38,7 @@ public static class PostureChecks
     // attacks ended, nobody fixed anything.
     private static readonly HashSet<string> ConfigurationIds = new(StringComparer.Ordinal)
     {
-        "lab-image", "ssh-password-auth", "ssh-root-login", "fail2ban-missing", "waf-missing", "ids-rules-stale", "ids-missing",
+        "lab-image", "ssh-password-auth", "ssh-root-login", "fail2ban-missing", "waf-missing", "ids-rules-stale", "ids-missing", "guardians-left-out",
         "host-monitor-missing", "crowdsec-bouncer-unexpected", "egress-dns-observe-only", "egress-ip-observe-only", "firewall-off", "vpn-unused-users", "vpn-endpoint-missing", "connection-temporary", "connection-tunnel-open",
     };
     private static readonly string[] ConfigurationPrefixes =
@@ -57,6 +57,16 @@ public static class PostureChecks
         var findings = new List<PostureFinding>();
         var g = facts.Guardians.ToDictionary(x => x.Name, StringComparer.Ordinal);
         bool Active(string name) => g.TryGetValue(name, out var x) && x.Installed && x.Running != false;
+        // What the install recorded about its default set. A guardian a person left out, and that is not on the machine,
+        // has no finding of its own: one finding names them all. One the machine cannot hold, or whose installation
+        // failed, keeps its finding, with the install's reason; the command is proposed only where it would work.
+        var install = facts.Install ?? GuardianRecords.None;
+        bool There(string name) => name == "audit" ? facts.Audit is not null : g.TryGetValue(name, out var x) && x.Installed;
+        bool LeftOut(string name) => !There(name) && install.LeftOut.ContainsKey(name);
+        string Why(string name) => !There(name) && GuardianRecords.Sentence(install.Outcomes.GetValueOrDefault(name)) is { } why ? " " + why : "";
+        string? Fix(string name) => !There(name) && install.Outcomes.GetValueOrDefault(name)?.Outcome == "unavailable" ? null
+            : !There(name) && install.Outcomes.GetValueOrDefault(name)?.Outcome == "failed" ? "sudo ./install.sh"
+            : $"sudo ./install.sh --with {name}";
         bool Has(string type) => attacks.ByAttackType.Any(t => t.Type == type);
         int Addresses(string type) => attacks.ByAttackType.FirstOrDefault(t => t.Type == type)?.Addresses ?? 0;
         var hours = (int)Math.Round((attacks.Period.To - attacks.Period.From).TotalHours);
@@ -116,11 +126,11 @@ public static class PostureChecks
                     "PermitRootLogin yes: root is the first account every brute force tries.",
                     "Log in as a named user and use sudo; set PermitRootLogin no.",
                     "printf 'PermitRootLogin no\\n' | sudo tee /etc/ssh/sshd_config.d/10-no-root.conf && sudo systemctl reload ssh"));
-            if (!Active("fail2ban"))
+            if (!Active("fail2ban") && !LeftOut("fail2ban"))
                 findings.Add(new("fail2ban-missing", (brute > 0 ? Severity.High : Severity.Medium).ToString(), "ssh", "Nothing bans SSH brute force",
-                    $"fail2ban is {(g.TryGetValue("fail2ban", out var f) && f.Installed ? "installed but not running" : "not installed")}; {brute} address(es) tried passwords.",
+                    $"fail2ban is {(g.TryGetValue("fail2ban", out var f) && f.Installed ? "installed but not running" : "not installed")}; {brute} address(es) tried passwords.{Why("fail2ban")}",
                     "Install fail2ban with its sshd jail: an address that fails five times is kept out for a while.",
-                    "sudo ./install.sh --with fail2ban"));
+                    Fix("fail2ban")));
         }
 
         // A slow brute force stays under fail2ban's threshold; CrowdSec saw it but, with no bouncer, nothing acted on it.
@@ -223,11 +233,13 @@ public static class PostureChecks
         {
             var web = Addresses(nameof(AttackType.WebExploitAttempt)) + Addresses(nameof(AttackType.WebVulnerabilityScan));
             if (!(g.TryGetValue("modsecurity", out var waf) && waf.Installed && waf.Mode is not null))
-                findings.Add(new("waf-missing", (Has(nameof(AttackType.WebExploitAttempt)) ? Severity.Medium : Severity.Low).ToString(), "web",
+            {
+                if (!LeftOut("modsecurity")) findings.Add(new("waf-missing", (Has(nameof(AttackType.WebExploitAttempt)) ? Severity.Medium : Severity.Low).ToString(), "web",
                     "No web application firewall reads the requests",
-                    $"{web} address(es) scanned or attacked the site in the last {period}; the access log does not show request bodies, where many attacks travel.",
+                    $"{web} address(es) scanned or attacked the site in the last {period}; the access log does not show request bodies, where many attacks travel.{Why("modsecurity")}",
                     "Install ModSecurity with the OWASP Core Rule Set in detection mode: it sees SQL injection, XSS and command injection in every request, POST bodies included, and blocks nothing.",
-                    "sudo ./install.sh --with modsecurity"));
+                    Fix("modsecurity")));
+            }
             else if (waf.Mode == "detection" && attacks.Totals.WafAlerts > 0)
                 findings.Add(new("waf-detection-only", nameof(Severity.Low), "web", "The web firewall only watches",
                     $"ModSecurity is in detection mode: in the last {period} it would have blocked {attacks.Totals.WafAlerts} request(s).",
@@ -263,14 +275,15 @@ public static class PostureChecks
             findings.Add(new("ids-rules-stale", nameof(Severity.Medium), "network", "Suricata's rules are old",
                 $"Last update {updated:u}: new attacks are published every day.",
                 "Check the nightly update (sentinel-suricata-update.timer) and the host's internet access.", "sudo suricata-update && sudo suricatasc -c reload-rules"));
-        if (!Active("suricata"))
+        if (!Active("suricata") && !LeftOut("suricata"))
             findings.Add(new("ids-missing", nameof(Severity.Low), "network", "No network IDS",
-                "Suricata is not running: nobody would notice the host calling a malware controller.",
-                "Install Suricata (needs about 1.5 GB of RAM).", "sudo ./install.sh --with suricata"));
-        if (!Active("falco"))
+                $"Suricata is not running: nobody would notice the host calling a malware controller.{Why("suricata")}",
+                Fix("suricata") is null ? "Suricata is made for a machine with more memory: give this one more, or install it all the same with sudo ./install.sh --with suricata and watch the memory."
+                    : "Install Suricata (needs about 1.5 GB of RAM).", Fix("suricata")));
+        if (!Active("falco") && !LeftOut("falco"))
             findings.Add(new("host-monitor-missing", nameof(Severity.Low), "host", "Nothing watches what happens inside the host",
-                "Falco is not running: after a break-in, keys read, accounts added or a miner started would go unseen.",
-                "Install Falco (about 230 MB of RAM, kernel 5.8+).", "sudo ./install.sh --with falco"));
+                $"Falco is not running: after a break-in, keys read, accounts added or a miner started would go unseen.{Why("falco")}",
+                "Install Falco (about 230 MB of RAM, kernel 5.8+).", Fix("falco")));
         if (g.TryGetValue("ufw", out var ufw) && ufw.Mode != "blocking")
             findings.Add(new("firewall-off", nameof(Severity.Low), "network", "The host firewall is off",
                 $"UFW is {(ufw.Installed ? "installed but not enabled" : "not installed")}: every listening service is reachable.",
@@ -292,13 +305,24 @@ public static class PostureChecks
                 findings.AddRange(HardeningChecks.Evaluate(hardening, facts.Time, facts.Listening.Count > 0 ? facts.Listening : null));
         }
         // In the Docker install an audit would read the container, not the host: nothing to propose.
-        else if (!facts.Container || facts.Lab is not null)
+        else if ((!facts.Container || facts.Lab is not null) && !LeftOut("audit"))
             findings.Add(new("audit-missing", nameof(Severity.Low), AuditChecks.Area, "Nothing checks the host itself for signs of a break-in",
                 "The logs show who knocked and who was let in. They do not show an SSH key added, a new account, a job that starts by itself "
-                + "or a program running from /tmp: what an intruder leaves to come back, also after cleaning the logs.",
+                + "or a program running from /tmp: what an intruder leaves to come back, also after cleaning the logs." + Why("audit"),
                 "Install the audit: every 15 minutes it reads accounts, SSH keys, scheduled jobs, services and running programs, as root and "
                 + "without changing anything, and says what is different from the day you accepted the host as it was.",
-                "sudo ./install.sh --with audit"));
+                Fix("audit")));
+
+        // ---- The guardians a person left out of the default set: said once, as a choice ----
+        var left = GuardianRecords.DefaultSet.Where(LeftOut).ToList();
+        if (left.Count > 0)
+            findings.Add(new("guardians-left-out", nameof(Severity.Low), "guardians",
+                left.Count == GuardianRecords.DefaultSet.Count ? "A person left every guardian out: only the logs watch this machine"
+                    : "A person left guardians out of the default set",
+                "Left out on the server, with the install's --without: " + string.Join(", ", left.Select(n => $"{n} (since {install.LeftOut[n]:yyyy-MM-dd})")) + ".",
+                "Nothing to do if the choice still holds, for example because the organisation runs its own. To have one back, a person names it "
+                + "on the server: sudo ./install.sh --with <name>.",
+                null));
 
         // ---- The VPN: who holds a key is the customer's decision; these say when a key looks out of place ----
         if (vpn is { Installed: true })

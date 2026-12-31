@@ -82,7 +82,7 @@ public sealed class SystemHostInspector(LogFileOptions logs, ConnectionOptions c
             [logs.VpnStateFile], note: vpn is null ? null : VpnNote(vpn, now));
         guardians.Add(wireguard);
         return new HostFacts(now, guardians, Listening(), Ssh(), TunnelUrl(), vpn, Lab(), Audit(), File.Exists("/.dockerenv") || File.Exists("/run/.containerenv"),
-            records?.Managed());
+            records?.Managed(), records?.Guardians());
     }
 
     private GuardianFacts Guardian(string name, string? version, bool? running, string? mode, bool managed, List<string> patterns,

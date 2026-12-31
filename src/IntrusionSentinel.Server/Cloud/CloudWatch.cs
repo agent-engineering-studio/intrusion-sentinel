@@ -29,7 +29,8 @@ public sealed class CloudWatch(AzureOptions options, ILogAnalytics logs, IAlertS
 
     public CloudReport Report(int hours)
     {
-        lock (_gate) return CloudReport.Build(State, options.ActiveSources, clock.GetUtcNow(), options.Limits, options.Name, alerts.Enabled && !_sendFailing, options.RulesOff, hours);
+        lock (_gate) return CloudReport.Build(State, options.ActiveSources, clock.GetUtcNow(), options.Limits, options.Name, alerts.Enabled && !_sendFailing, options.RulesOff, hours,
+            options.Policy.KnownSqlOrigins);
     }
 
     private CloudState State => _state ??= Load();

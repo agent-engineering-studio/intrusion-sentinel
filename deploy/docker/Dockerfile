@@ -9,7 +9,8 @@
 #                  a known password, a sample site, a VPN user whose key the attacker has). Never for a real network.
 #
 #   docker build -f deploy/docker/Dockerfile --target server -t intrusion-sentinel-server .
-#   GUARDIANS: the guardians install.sh --with sets up at build (fail2ban and nginx are always there).
+#   GUARDIANS: exactly the guardians install.sh --only sets up at build (fail2ban and nginx are always there); a
+#              machine's default set is never added to the image.
 
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0 AS package
 ARG TARGETARCH
@@ -56,7 +57,7 @@ RUN rm -f /etc/nginx/sites-enabled/default /etc/fail2ban/jail.d/defaults-debian.
 COPY --from=package /out/package.tar.gz /tmp/package.tar.gz
 RUN install -d /opt/intrusion-sentinel/package \
  && tar -xzf /tmp/package.tar.gz -C /opt/intrusion-sentinel/package --strip-components=1 \
- && /opt/intrusion-sentinel/package/install.sh --no-start --with "$GUARDIANS" \
+ && /opt/intrusion-sentinel/package/install.sh --no-start --only "$GUARDIANS" \
  && if [ -f /var/lib/suricata/rules/suricata.rules ]; then systemctl enable suricata.service; fi \
  && if [ -d /etc/crowdsec ]; then systemctl enable crowdsec.service; fi \
  && for u in falco-modern-bpf.service; do systemctl list-unit-files "$u" >/dev/null 2>&1 && systemctl enable "$u" || true; done \

@@ -12,6 +12,7 @@ namespace IntrusionSentinel.Server.Cloud;
 public static class AzureEnvFile
 {
     public const string HostsPrefix = "Azure__ApprovedHosts__";
+    public const string OriginsPrefix = "Azure__KnownSqlOrigins__";
     public const string DefaultDirectory = "/etc/intrusion-sentinel";
     public const int FirstInstancePort = 8473;
 
@@ -39,6 +40,30 @@ public static class AzureEnvFile
         var kept = lines.Where(l => HostLine(l) is null).ToList();
         while (kept.Count > 0 && string.IsNullOrWhiteSpace(kept[^1])) kept.RemoveAt(kept.Count - 1);
         kept.AddRange(clean.Select((h, i) => $"{HostsPrefix}{i.ToString(CultureInfo.InvariantCulture)}={h}"));
+        return kept;
+    }
+
+    /// <summary>The origins of database logins a person approved, as the file has them, in the order of their numbers.</summary>
+    public static IReadOnlyList<string> Origins(IEnumerable<string> lines) =>
+        [.. lines.Select(l => Numbered(l, OriginsPrefix)).Where(h => h is not null).OrderBy(h => h!.Value.Index).Select(h => h!.Value.Host)];
+
+    /// <summary>
+    /// The file's lines with exactly these approved origins, numbered from 0 with no gap as the hosts are. Each must be an
+    /// address or a network no wider than <see cref="SqlOrigins"/> allows; anything else is refused, and then nothing is
+    /// changed. Written in one form (a network by its first address), no duplicates, in the order given.
+    /// </summary>
+    public static IReadOnlyList<string> WithOrigins(IEnumerable<string> lines, IEnumerable<string> origins)
+    {
+        var clean = new List<string>();
+        foreach (var raw in origins)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            if (!SqlOrigins.TryParse(raw, out var origin, out var problem)) throw new InvalidOperationException($"'{Show(raw)}': {problem}.");
+            if (!clean.Contains(origin.Text, StringComparer.Ordinal)) clean.Add(origin.Text);
+        }
+        var kept = lines.Where(l => Numbered(l, OriginsPrefix) is null).ToList();
+        while (kept.Count > 0 && string.IsNullOrWhiteSpace(kept[^1])) kept.RemoveAt(kept.Count - 1);
+        kept.AddRange(clean.Select((o, i) => $"{OriginsPrefix}{i.ToString(CultureInfo.InvariantCulture)}={o}"));
         return kept;
     }
 
@@ -127,7 +152,9 @@ public static class AzureEnvFile
         return colon >= 0 && int.TryParse(urls[(colon + 1)..].TrimEnd('/'), NumberStyles.None, CultureInfo.InvariantCulture, out var port) ? port : null;
     }
 
-    private static (int Index, string Host)? HostLine(string line)
+    private static (int Index, string Host)? HostLine(string line) => Numbered(line, HostsPrefix);
+
+    private static (int Index, string Host)? Numbered(string line, string prefix)
     {
         // As the service reads the file: the key without case and without spaces around it. Any line of this setting is
         // one of ours, whatever stands for its number: left in the file it would stay approved, unseen by the list.
@@ -135,8 +162,8 @@ public static class AzureEnvFile
         var eq = text.IndexOf('=');
         if (eq < 0 || text[0] == '#') return null;
         var key = text[..eq].Trim();
-        if (!key.StartsWith(HostsPrefix, StringComparison.OrdinalIgnoreCase)) return null;
-        var index = int.TryParse(key[HostsPrefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : int.MaxValue;
+        if (!key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+        var index = int.TryParse(key[prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : int.MaxValue;
         return (index, Unquote(text[(eq + 1)..].Trim()));
     }
 

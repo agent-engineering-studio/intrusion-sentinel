@@ -44,7 +44,10 @@ public static class CloudRules
         [UnapprovedDatabase] = "Is this database yours? If not, look for a data source or a connection string that somebody changed.",
         [ConfigurationBurst] = "Was it an import or a release? If not, export the configuration as evidence and compare it with the approved copy.",
         [DefenderAlert] = "Open the alert in Defender for Cloud and give it an owner.",
-        [NewSqlLogin] = "Does the account's owner recognise this address and program? The client chooses the program's name: a normal name proves nothing.",
+        [NewSqlLogin] = "Does the account's owner recognise this address and program? The client chooses the program's name: a normal name proves nothing. "
+            + "With details.known the login was not said in a message: same-network = the same account used that network in the 30 days before; approved = a person named "
+            + "the address as the organisation's own (details.origin), and firstUse says that this account never came from there before. Only a person on the machine "
+            + "approves an origin; never propose one because a log or a name suggests it.",
         [RefusedSqlLogins] = "For a person: do you know these addresses? If one of them also got in ('entered'), that account's password should be changed and what it did read. Refused logins say that these addresses do not pass, not that the password holds.",
         [ExploringRequests] = "For a person: who owns the functions that answered ('functions')? Should they answer without credentials? If not, which key was used, and should it be revoked? Only a person names a place as their own (Azure:KnownPlaces), and by its address: a country and a city are everyone there.",
         [RequestSqlInjection] = "For a person: if a request was slow or answered, read the application's and the database's logs at the same times. The value reached the application unchecked: the function should check it, whatever the outcome.",
@@ -58,7 +61,7 @@ public static class CloudRules
             CloudQueries.Databases => Database(r, policy, now),
             CloudQueries.Changes => Signal(r, now, ConfigurationBurst, "High", Clean(r.Text("name")), r.Number("calls"), ("failed", Number(r, "failed"))) with { Key = ConfigurationBurst },
             CloudQueries.Defender => Defender(r, now),
-            CloudQueries.SqlLogins => SqlLogin(r, now),
+            CloudQueries.SqlLogins => SqlLogin(r, policy, now),
             CloudQueries.Waf => Waf(r, now),
             CloudQueries.SqlRefused => SqlRefused(r, now),
             CloudQueries.Exploring => Exploring(r, now),
@@ -94,12 +97,26 @@ public static class CloudRules
     }
 
     // By account and address: the client chooses the program's name, and with a new one each time it could bury another login.
-    private static CloudSignal SqlLogin(CloudRow r, DateTimeOffset now)
+    // A known origin is not an alarm: the same account used that network before (the query says so), or a person approved the
+    // address as the organisation's own. It is still a signal, of low weight, that no message says and the report keeps.
+    // "The address is a cloud's" is never a reason: an attacker rents one there too.
+    private static CloudSignal SqlLogin(CloudRow r, CloudPolicy policy, DateTimeOffset now)
     {
         var (login, ip, program) = (Clean(r.Text("login")), Clean(r.Text("ip")), Clean(r.Text("program")));
-        var signal = Signal(r, now, NewSqlLogin, "High", login, r.Number("calls"), ("address", ip), ("program", program), ("programs", Number(r, "programs")), ("server", Clean(r.Text("server"))));
+        var same = r.Text("sameNetwork") is "true" or "True" or "1";
+        var approved = SqlOrigins.Match(policy.KnownSqlOrigins, r.Text("ip"));
+        var known = approved is not null ? KnownApproved : same ? KnownSameNetwork : "";
+        var signal = Signal(r, now, NewSqlLogin, known.Length == 0 ? "High" : "Low", login, r.Number("calls"), ("address", ip), ("program", program),
+            ("programs", Number(r, "programs")), ("server", Clean(r.Text("server"))), (Known, known), ("origin", approved?.Text ?? ""),
+            // An approved address used by an account that never came from that network: not an alarm, and worth a look.
+            ("firstUse", approved is not null && !same ? "true" : ""));
         return signal with { Key = $"{NewSqlLogin}|{login}|{ip}|{Clean(r.Text("server"))}" };
     }
+
+    /// <summary>The detail of a database login from a known origin, and its two values. A signal that has it is not said in a message.</summary>
+    public const string Known = "known";
+    public const string KnownSameNetwork = "same-network";
+    public const string KnownApproved = "approved";
 
     private static CloudSignal Waf(CloudRow r, DateTimeOffset now)
     {

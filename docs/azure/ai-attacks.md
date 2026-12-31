@@ -116,7 +116,8 @@ audit
 | join kind=leftanti known on server_principal_name_s, client_ip_s, application_name_s
 ```
 
-If the attacker was already in during those 30 days, they count as known. During an investigation, end that period at a
+If the attacker was already in during those 30 days, they count as known, and so does the small network (256 addresses)
+they logged in from, once they used it for a week and on two days. During an investigation, end that period at a
 date you trust. The program's name is chosen by the client: a normal name proves nothing.
 
 ### 7. Serious alerts that nobody has looked at

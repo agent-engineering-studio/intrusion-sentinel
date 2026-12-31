@@ -324,9 +324,14 @@ public sealed class IntrusionTools(QueryScope scope, IHttpContextAccessor http, 
     [McpServerTool(Name = "intrusion_guardians", ReadOnly = true),
      Description(
         "The host's protection as it is configured now: each guardian (sshd, nginx, ufw, fail2ban, crowdsec, suricata, falco, modsecurity, wireguard = the VPN) " +
-        "with its role, status (ok, stopped, log-unreadable, missing), version, mode (detection = reports only, blocking = stops traffic), " +
-        "whether install.sh --with configured it, when its log and its rules were last updated; the TCP ports open to the network; " +
-        "and sshd's settings (password logins, root login); lab is set only on the Docker lab's test server. Read it before advising a change: it says what is there to build on.")]
+        "with its role, status (ok, stopped, log-unreadable, missing; for one that is not installed also left-out = a person left it out of the " +
+        "install's default set, on leftOutSince, and unavailable = this machine cannot hold it), outcome (what the install did with it) and reason " +
+        "(why it is not there, written by the toolkit), version, mode (detection = reports only, blocking = stops traffic), " +
+        "whether the install configured it, when its log and its rules were last updated; defaultSet: the six guardians a plain install puts on " +
+        "every machine (fail2ban, crowdsec, suricata, falco, modsecurity, audit) with the same, empty when the install kept no record; " +
+        "the TCP ports open to the network; and sshd's settings (password logins, root login); lab is set only on the Docker lab's test server. " +
+        "A guardian a person left out is their choice, not a fault: say it, do not propose it again. Only a person on the server installs or " +
+        "leaves out a guardian. Read it before advising a change: it says what is there to build on.")]
     public GuardiansResult Guardians() => Guard.Guardians(clock.GetUtcNow());
 
     [McpServerTool(Name = "intrusion_vpn", ReadOnly = true),
