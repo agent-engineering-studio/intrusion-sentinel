@@ -1,13 +1,15 @@
 using System.Runtime.InteropServices;
 using IntrusionSentinel.Core.Analysis;
 using IntrusionSentinel.Core.Audit;
+using IntrusionSentinel.Core.Guard;
 using IntrusionSentinel.Core.Sources;
 
 namespace IntrusionSentinel.Server.Sources;
 
 /// <summary>
 /// Reads what <c>install.sh</c> recorded, as root, in <c>/var/lib/sentinel-toolkit</c>: <c>managed.tsv</c> (the
-/// files it wrote, with their SHA-256) and <c>maintenance.log</c> (when it ran). The directory is root's and the files
+/// files it wrote, with their SHA-256), <c>maintenance.log</c> (when it ran), and <c>guardians.tsv</c> with
+/// <c>guardians-left-out.tsv</c> (what it did with each guardian, and which ones a person left out). The directory is root's and the files
 /// 0644: the service reads them and cannot change them, so an intruder who took the service cannot bless his own unit.
 /// A record anyone but root could have written (the directory or the file not root's, group- or world-writable, a link
 /// instead of a file) is ignored, with a warning: as without it. A file is read again when it changes; a missing or
@@ -18,6 +20,8 @@ public sealed class ToolkitRecordFiles : IToolkitRecords
     public const string DefaultDirectory = "/var/lib/sentinel-toolkit";
     public const string ManagedName = "managed.tsv";
     public const string MaintenanceName = "maintenance.log";
+    public const string GuardiansName = "guardians.tsv";
+    public const string LeftOutName = "guardians-left-out.tsv";
 
     /// <summary>Who owns a path and its mode, as <c>stat</c> gives them (type bits included: 0o100000 a file, 0o040000 a
     /// directory, 0o120000 a link).</summary>
@@ -33,6 +37,8 @@ public sealed class ToolkitRecordFiles : IToolkitRecords
     private readonly Func<string, Ownership?>? _stat;
     private readonly Cached<ManagedFiles> _managed;
     private readonly Cached<MaintenanceWindows> _maintenance;
+    private readonly Cached<IReadOnlyDictionary<string, GuardianOutcome>> _outcomes;
+    private readonly Cached<IReadOnlyDictionary<string, DateOnly>> _leftOut;
 
     /// <param name="stat">Who owns a path; null on a failure (then the record is not trusted). By default <c>statx</c>
     /// on Linux; elsewhere (a developer's machine) nothing is checked.</param>
@@ -43,7 +49,11 @@ public sealed class ToolkitRecordFiles : IToolkitRecords
         _stat = stat ?? (OperatingSystem.IsLinux() ? LinuxStat : null);
         _managed = new(this, Path.Combine(directory, ManagedName), ManagedFiles.Parse, ManagedFiles.None);
         _maintenance = new(this, Path.Combine(directory, MaintenanceName), MaintenanceWindows.Parse, MaintenanceWindows.None);
+        _outcomes = new(this, Path.Combine(directory, GuardiansName), GuardianRecords.ParseOutcomes, GuardianRecords.None.Outcomes);
+        _leftOut = new(this, Path.Combine(directory, LeftOutName), GuardianRecords.ParseLeftOut, GuardianRecords.None.LeftOut);
     }
+
+    public GuardianRecords Guardians() => new(_outcomes.Get(), _leftOut.Get());
 
     public ManagedFiles Managed() => _managed.Get();
 

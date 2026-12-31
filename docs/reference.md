@@ -864,26 +864,59 @@ mistake can lock everyone out of SSH.
 ## The open-source stack: what is installed, from where, with which rules
 
 **In plain words:** the toolkit does not reinvent security. The watching is done by well-known free programs, each
-maintained by its own community; the toolkit installs the ones you ask for, sets them to **watch without blocking**,
-and reads what they write. This table is the whole list in one place; the details of each are in
+maintained by its own community; the toolkit installs a default set of them on every machine, sets them to **watch
+without blocking**, and reads what they write. This table is the whole list in one place; the details of each are in
 [What it reads](#what-it-reads-the-security-packages) and [Every tool explained](#every-tool-explained).
 
-One command installs the toolkit and the guardians you name (none is installed unless named):
+One command installs the toolkit and its **default set** of guardians: fail2ban, CrowdSec, Suricata, Falco, ModSecurity
+and the host audit. The others are installed only when you name them:
 
 ```bash
-sudo ./install.sh --with fail2ban,crowdsec,suricata,falco,modsecurity,wireguard,egressfilter,audit,remediation,decoys
+sudo ./install.sh                                                   # the default set
+sudo ./install.sh --with wireguard,egressfilter,remediation,decoys  # the default set and these
+sudo ./install.sh --without suricata                                # the default set less one, remembered
 ```
+
+**The machine that watches is itself a target**, also when it is not the one that faces the internet: that is why the
+set is the same everywhere. What holds for it:
+
+- **Nothing more is blocked and nothing more is opened.** Every guardian of the set watches. CrowdSec's bouncer stays
+  off, ModSecurity stays in detection, UFW is never switched on, and no guardian of the set listens on the network
+  (Falco's own web server is switched off in the toolkit's configuration).
+- **A person leaves one out**, with `--without`. The choice is kept on the machine with its day, and later runs that say
+  nothing respect it. `--with <name>` installs it again and forgets the choice. Leaving out a guardian that is
+  installed removes nothing: the install says that it is still there.
+- **What a guardian needs is checked first.** Suricata is left out on a machine with less than 6 GB of memory
+  (`--with suricata` installs it all the same), Falco on a kernel without BTF, ModSecurity where there is no nginx or
+  nginx's own test fails. The install says which and why, and ends normally: on that machine it is the expected state.
+- **One that fails does not stop the others**, whether its installation fails or its service does not start. Its
+  service is stopped if this run brought it, the server and the other guardians are installed and started, and the
+  install ends with **code 3** and the line `install: ended with code 3, the server is installed and a guardian is
+  not`. Run it again once the cause is fixed. A guardian you named with `--with` still stops the install when it fails.
+- **A guardian that is yours is left as it is.** One of the set that is already on the machine and that the toolkit
+  never set up (no file of ours beside it) is not configured, not started and not given a package by a plain run: a
+  fail2ban you keep stopped stays stopped, your ModSecurity keeps your rules. The toolkit reads its log if it can.
+  `--with <name>` sets it up, as it always did. One exception is older than the default set: with `TRUSTED_SOURCES`,
+  the install writes them as CrowdSec's whitelist on any CrowdSec.
+- **An upgrade adds what is missing.** Before it changes anything, the install says which guardians it will add, which
+  this machine cannot hold, and which you left out.
+- **Each outcome is said and recorded**: one line a guardian at the end of the install, the same in `sudo xrc-check`,
+  and in the answers of `intrusion_guardians` and `intrusion_posture`, where a guardian that is not there is "left out
+  by a person", "this machine cannot hold it" or "its installation failed", never only "missing".
+
+The 6 GB for Suricata sit between the two machine sizes these guides name (4 GB and 8 GB). Nobody measured Suricata
+beside the other guardians on 4 GB: if yours holds it, `--with suricata` is the way.
 
 | Program | Its job | Where the package comes from | Installed by | Rules or lists it loads | Kept up to date by | What it may do |
 |---|---|---|---|---|---|---|
-| **fail2ban** | Bans an address after too many wrong passwords | The distribution's archive (`apt`) | `--with fail2ban` | The `sshd` jail with the distribution's defaults. Our only file switches that jail on where the distribution did not | `apt` | Bans for a while: its normal job |
-| **CrowdSec** | Recognises attack patterns across many requests, with rules shared by a community | CrowdSec's own repository (`packagecloud.io/crowdsec`), because Ubuntu's package is years old | `--with crowdsec` | The scenarios CrowdSec's own installer picks for the services it finds on the server | CrowdSec's hub and `apt` | Watches. Its firewall bouncer is installed **off**; only the approved fix `crowdsec-enable-bouncer` switches it on |
-| **Suricata** | Checks all network traffic against known attack signatures | Ubuntu: the OISF stable PPA, its two signing keys checked by full fingerprint. Debian: the distribution's archive | `--with suricata` | **ET Open** (Emerging Threats, free), downloaded by `suricata-update` | A timer of ours, every night at 04:20 (`sentinel-suricata-update.timer`) | Watches (IDS). It never drops a packet |
-| **Falco** | Watches what programs do inside the server, through the kernel | Falco's own repository (`download.falco.org`), modern eBPF probe: no kernel module, no compiler | `--with falco` | Falco's default rules, plus [ten of ours](#the-falco-rules-the-toolkit-adds) in `/etc/falco/rules.d/sentinel.yaml`: a way back in, a miner, and the steps of an intruder or an AI attack agent in the minutes after a break-in. Alerts from priority *notice* up | `apt` | Watches |
-| **ModSecurity v3 + OWASP CRS** | Reads whole web requests inside nginx, bodies included | The distribution's archive (`libnginx-mod-http-modsecurity`, `modsecurity-crs`) | `--with modsecurity` | The **OWASP Core Rule Set**, plus one rule of ours for text written to take over an AI (prompt injection) | `apt` | Watches (`SecRuleEngine DetectionOnly`). Blocking is switched on only by an approved fix |
+| **fail2ban** | Bans an address after too many wrong passwords | The distribution's archive (`apt`) | The default set | The `sshd` jail with the distribution's defaults. Our only file switches that jail on where the distribution did not | `apt` | Bans for a while: its normal job |
+| **CrowdSec** | Recognises attack patterns across many requests, with rules shared by a community | CrowdSec's own repository (`packagecloud.io/crowdsec`), because Ubuntu's package is years old | The default set | The scenarios CrowdSec's own installer picks for the services it finds on the server | CrowdSec's hub and `apt` | Watches. Its firewall bouncer is installed **off**; only the approved fix `crowdsec-enable-bouncer` switches it on |
+| **Suricata** | Checks all network traffic against known attack signatures | Ubuntu: the OISF stable PPA, its two signing keys checked by full fingerprint. Debian: the distribution's archive | The default set | **ET Open** (Emerging Threats, free), downloaded by `suricata-update` | A timer of ours, every night at 04:20 (`sentinel-suricata-update.timer`) | Watches (IDS). It never drops a packet |
+| **Falco** | Watches what programs do inside the server, through the kernel | Falco's own repository (`download.falco.org`), modern eBPF probe: no kernel module, no compiler | The default set | Falco's default rules, plus [ten of ours](#the-falco-rules-the-toolkit-adds) in `/etc/falco/rules.d/sentinel.yaml`: a way back in, a miner, and the steps of an intruder or an AI attack agent in the minutes after a break-in. Alerts from priority *notice* up | `apt` | Watches |
+| **ModSecurity v3 + OWASP CRS** | Reads whole web requests inside nginx, bodies included | The distribution's archive (`libnginx-mod-http-modsecurity`, `modsecurity-crs`) | The default set | The **OWASP Core Rule Set**, plus one rule of ours for text written to take over an AI (prompt injection) | `apt` | Watches (`SecRuleEngine DetectionOnly`). Blocking is switched on only by an approved fix |
 | **WireGuard** | The company's VPN | The distribution's archive (`wireguard-tools`, `qrencode`) | `--with wireguard` | None: a VPN has keys, not rules | `apt` | Lets in only who holds a key the customer created with `xrc-vpn` |
 | **Unbound, ipset, rsyslog** (the egress filter) | Checks what VPN users ask for on the internet | The distribution's archive | `--with egressfilter` | Three public lists: **HaGeZi Threat Intelligence Feeds** (bad domains), **Spamhaus DROP** v4 and v6 and **Feodo Tracker** (bad networks) | A timer of ours, every day (`sentinel-egress-update.timer`) | Observes: what it would block is only logged. Blocking is approved over SSH |
-| **The host audit**, **the fixes**, **the agents' actions** | The toolkit's own programs (`xrc-audit`, `xrc-remediate`, `xrc-actions`) | This package | `--with audit`, `--with remediation` | Our own checks and our own catalogue of fixes | A new release of the toolkit | Read the host; change it only after a person approves on the server, except the few actions an agent may [take alone](#letting-an-agent-act-after-an-investigation) |
+| **The host audit**, **the fixes**, **the agents' actions** | The toolkit's own programs (`xrc-audit`, `xrc-remediate`, `xrc-actions`) | This package | The default set (the audit); `--with remediation` | Our own checks and our own catalogue of fixes | A new release of the toolkit | Read the host; change it only after a person approves on the server, except the few actions an agent may [take alone](#letting-an-agent-act-after-an-investigation) |
 | **The decoys** | A few fake secrets and web paths nobody has a reason to touch (`xrc-decoys`) | This package | `--with falco,decoys` | One Falco rule and a list of paths, [ours or yours](#the-decoys-files-and-pages-nobody-should-touch) | A new release of the toolkit | Creates files that did not exist; blocks nothing |
 | **sshd, UFW, nginx** | The login door, the firewall, the web server | Already on the server: the customer's | Never by us (nginx only to publish the page) | The customer's own | The customer | The toolkit reads their logs and **never** switches UFW on |
 
@@ -1312,7 +1345,7 @@ Or build it from this repository: `make package VERSION=0.18.0` (add `RID=linux-
 
 ### 2. Install it
 
-On the server (Debian or Ubuntu, with fail2ban already running):
+On the server (Debian or Ubuntu):
 
 ```bash
 cd /tmp
@@ -1327,6 +1360,8 @@ The script asks for the **key** the AI agent will send (at least 24 characters; 
 
 - checks that the package is for this server's processor, before touching anything;
 - installs `libicu` if missing (the only system library it needs);
+- installs the [default set of guardians](#the-open-source-stack-what-is-installed-from-where-with-which-rules), in
+  detection, and says one line for each;
 - copies the program to `/opt/intrusion-sentinel/`, the key's fingerprint to `/etc/intrusion-sentinel/env`;
 - creates the user `intrusion-sentinel`, who can read `/var/log` and nothing else (read-only system);
 - starts the service `intrusion-sentinel` and waits until it answers.
@@ -1887,10 +1922,11 @@ Telegram in the mode, and `sudo xrc-alerts telegram` is refused.
 **The table is about the toolkit's server**, and the mode is about it: "the server calls no service outside
 Microsoft's". It is not "no packet leaves the machine". What the mode does not change:
 
-- **The guardians a person installed beside the server.** The egress filter (`--with egressfilter`) downloads its
-  lists of bad sites and networks from their publishers every day, and its DNS forwards the VPN users' questions to a
-  public resolver. CrowdSec (`--with crowdsec`) talks to CrowdSec's own service as its configuration says. Suricata
-  updates its rules. Each is in [the open-source stack](#the-open-source-stack-what-is-installed-from-where-with-which-rules), and each can be left out at install.
+- **The guardians beside the server.** CrowdSec and Suricata are in the default set, so they are on every machine that
+  can hold them: CrowdSec talks to CrowdSec's own service as its configuration says, and Suricata updates its rules.
+  The egress filter (`--with egressfilter`) downloads its lists of bad sites and networks from their publishers every
+  day, and its DNS forwards the VPN users' questions to a public resolver. `sudo xrc-perimeter status` names the ones
+  on the machine. A machine that must have none is installed with `--without crowdsec,suricata`. Each is in [the open-source stack](#the-open-source-stack-what-is-installed-from-where-with-which-rules), and each can be left out at install.
 - **Names.** A name the server calls (Microsoft's) is resolved by the machine's resolver.
 - **An agent and a collector.** The link from an agent to its collector and the collector's storage are the
   customer's own, in other modes of the server. At start such a server says that the mode does not cover it.
@@ -2149,7 +2185,7 @@ The period is the last 24 hours by default (`hours`, max 720), or `since`/`until
 | `intrusion_abuse_report` | The abuse report as a package to send with the agent's own mail: recipients from the registry, the toolkit's text, the evidence as an attachment with its SHA-256, the state of its `report-abuse` action, `realConnections` and a `notice` that says what the package is. Only for an address the toolkit counts as an attacker (targeted or dangerous, seen in the last 7 days): for any other the answer says why there is none. |
 | `intrusion_abuse_report_sent` | **Writes; needs the `act` role.** Records that an approved abuse report was sent (by whom, the message id). |
 | `intrusion_host_activity` | What happened **inside** the server (Falco): each alert with its rule, attack type, severity, account, command, file, and the address it was tied to (`ssh-session` or `web-exploit`) or none. Filters: `attackType`, `unlinkedOnly`. |
-| `intrusion_guardians` | The server's protection as configured now: each guardian with its role, status (ok / stopped / log-unreadable / missing), version, mode (detection or blocking); the TCP ports open to the network; sshd's settings; and how the AI agent reaches the server (the customer's domain, or a temporary test tunnel). |
+| `intrusion_guardians` | The server's protection as configured now: each guardian with its role, status (ok / stopped / log-unreadable / missing, and for one that is not installed: left-out, when a person left it out of the default set, or unavailable, when this machine cannot hold it), what the install did with it and why it is not there, version, mode (detection or blocking); `defaultSet`, the six guardians of a plain install with the same, the host audit included; the TCP ports open to the network; sshd's settings; and how the AI agent reaches the server (the customer's domain, or a temporary test tunnel). |
 | `intrusion_vpn` | The customer's VPN, if there is one: up or down, the public address users connect to, the internal network it opens, and each user (a device, or a branch router with its networks), connected now or when last, from which address and city, and whether that country is expected. No key is ever returned. The agent can propose a revocation; the customer does it with `xrc-vpn`. |
 | `intrusion_audit` | The host itself, from the audit (`--with audit`): the accounts that can log in or become root, every SSH key that opens the host (fingerprint, file, date), what starts by itself that no package owns, the programs running from where none belongs, each marked `new` or `changed` since the baseline the customer accepted; what the audit could not read (`notRead`); how the host is kept (`hardening`: the security updates that wait, UFW's default and rules, the certificates nginx shows, the running containers and what they may do to the host); and the findings of the areas `integrity` and `hardening`. No password hash and no key is ever returned. |
 | `intrusion_posture` | Checks of the configuration against the attacks of the period: `lab-image` first on the Docker lab's test server (see [the test console](#the-test-console-docker-lab)), then incidents (someone got in), then SSH with passwords, services, industrial ports and AI services (Ollama, vector databases) open to the network, someone looking for AI services or writing instructions for an AI, a slow brute force nobody banned, no web firewall, guardians stopped, old rules, VPN users connected from an unexpected country or silent for 60 days, a VPN with no public address. Each finding has a severity, the evidence, a recommendation and — when this package can do it — the command that fixes it. Nothing is applied: it is the material for a security plan. |
@@ -2580,8 +2616,10 @@ Options, after `sudo ./install.sh`:
 
 | Option | What it does |
 |---|---|
-| *(none)* | Installs or updates the toolkit and the monitoring page; asks for the key the first time |
-| `--with a,b,c` | Also installs and configures these guardians: `fail2ban`, `crowdsec`, `suricata`, `falco`, `modsecurity`, `wireguard`, `egressfilter`, `audit`, `remediation`, `decoys` (needs `falco`). All in detection mode; UFW is never switched on; `remediation` changes nothing until a person approves a fix |
+| *(none)* | Installs or updates the toolkit, the monitoring page and the default set of guardians (`fail2ban`, `crowdsec`, `suricata`, `falco`, `modsecurity`, `audit`); asks for the key the first time. All in detection mode; UFW is never switched on |
+| `--with a,b,c` | The default set and these: `wireguard`, `egressfilter`, `remediation`, `decoys` (needs `falco`). `remediation` changes nothing until a person approves a fix. Naming a guardian of the default set installs it also where it was left out, or where the machine has less memory than Suricata is made for, and forgets that it was left out. A guardian named here stops the install if it fails |
+| `--without a,b` | Leaves these out of the default set, and remembers it for later runs (`/var/lib/sentinel-toolkit/guardians-left-out.tsv`). Removes nothing. A name that is not in the default set is refused |
+| `--only a,b` | Exactly these, nothing remembered and nothing recorded: for an image built once and started many times (the Docker image and the lab use it). Not together with `--with` or `--without` |
 | `--new-key` | Replaces the stored key (the old one stops working at once); a propose key stays |
 | `--propose-key` | Stores or replaces a second key with the `propose` role (reads and proposes fixes, never decides them), for [Claude Desktop](#connect-claude-desktop); asked on the terminal or from `INTRUSION_MCP_PROPOSE_KEY` |
 | `--read-key ID` | Stores or replaces a key that only reads (role `query`) with an id of its own, for another program such as an agent platform or a SIEM, which must never hold the main key. Asked on the terminal or from `INTRUSION_MCP_READ_KEY`; only its SHA-256 is stored. The id is a lowercase letter, then lowercase letters, digits or hyphens (2 to 31 characters), and not `propose`, `dashboard` or `platform`. A key that is already stored for another use is refused |
@@ -2597,7 +2635,8 @@ Variables, given before the command (`sudo VAR=value ./install.sh …`) or in th
 | `INTRUSION_MCP_API_KEY` | asked on the terminal | The key the AI agent will send (24 characters or more). Useful for an unattended install; only its SHA-256 is stored |
 | `PUBLIC_URL` | — | The address the AI agent uses, on the customer's own domain, `https://…` (e.g. `https://sentinel.example.com/intrusion-mcp`). Shown on the page and to the agent. Without it: a test tunnel, or none |
 | `TRUSTED_SOURCES` | — | The administrators' own addresses and networks (IPv4/IPv6, CIDR; `"203.0.113.10 10.88.0.0/24"`): never attackers or map points, shown apart as administration. `none` forgets them; kept by later runs that give none. At most a /8 (IPv4) or /32 (IPv6); a whole VPN network trusts every VPN user. With CrowdSec, also its whitelist (and allowlist): it takes no new decision against them, and switching the bouncer on removes the ones it had |
-| `CROWDSEC_BOUNCER_COMMUNITY` | `off` | With `--with crowdsec`: `on` lets the bouncer (once switched on) also block CrowdSec's community blocklist. Off by default: on a CrowdSec without allowlists (before 1.6.8) the whitelist does not stop those decisions. Kept by later runs |
+| `GUARDIANS_WITH`, `GUARDIANS_WITHOUT` | — | The same lists as `--with` and `--without`, for the `--env-file`; added to the options |
+| `CROWDSEC_BOUNCER_COMMUNITY` | `off` | With CrowdSec: `on` lets the bouncer (once switched on) also block CrowdSec's community blocklist. Off by default: on a CrowdSec without allowlists (before 1.6.8) the whitelist does not stop those decisions. Kept by later runs |
 | `DASHBOARD_PORT` | `8471` | Port of the monitoring page (HTTPS). Not 80 or 443, so the customer's sites are not touched |
 | `DASHBOARD_ALLOW` | loopback and private networks | Who may open the page: addresses or networks separated by spaces (`"192.168.1.0/24 10.8.0.0/24"`) |
 | `DASHBOARD_USER` | `admin` | The page's first administrator. Everyone signs in; more accounts, and viewers who see the map only, with `sudo xrc-page` |
@@ -2630,7 +2669,7 @@ is where.
 | `/etc/intrusion-sentinel/env` | `ApiKeys__Hash`: the SHA-256 of the AI agent's key; optionally a propose key's `ApiKeys__Keys__1__*` (see [Connect Claude Desktop](#connect-claude-desktop)) | root and the service |
 | `/etc/intrusion-sentinel/dashboard.env` | `ApiKeys__Keys__0__Id=dashboard`, `ApiKeys__Keys__0__Hash`: the fingerprint of the page's own key (the page reads the API through nginx, which adds that key; the browser never sees it) | root and the service |
 | `/etc/intrusion-sentinel/site.env` | `Connection__PublicUrl`, `Site__Title`, `Site__LogoFile`, `Site__TrustedSources__N` (and `Logs__DecoyPaths__N` with `--with decoys`), from `PUBLIC_URL`, `SITE_TITLE`, `SITE_LOGO`, `TRUSTED_SOURCES` (and the logo file beside it) | root and the service |
-| `/var/lib/sentinel-toolkit/` | `managed.tsv` (path, SHA-256 and time of each unit, drop-in, link and sudoers rule `install.sh` wrote) and `maintenance.log` (`start`/`end` of each run, with the version). Root's, outside the service's own state directory, which the service could rewrite | everyone reads, root writes |
+| `/var/lib/sentinel-toolkit/` | `managed.tsv` (path, SHA-256 and time of each unit, drop-in, link and sudoers rule `install.sh` wrote), `maintenance.log` (`start`/`end` of each run, with the version), `guardians.tsv` (the outcome of the last run for each guardian: `installed`, `present`, `left-out`, `unavailable` or `failed`, a reason from a fixed list, the memory the machine has and the memory needed) and `guardians-left-out.tsv` (the guardians a person left out, with the day). Root's, outside the service's own state directory, which the service could rewrite | everyone reads, root writes |
 | `/var/lib/sentinel-decoys/` | With `--with decoys`: which decoy files were made, with their SHA-256, the programs that may read them, the web paths | root only |
 | `/etc/falco/rules.d/sentinel-decoys.yaml` | With `--with decoys`: the Falco rule on the decoy files | root only |
 | `/etc/nginx/sentinel-dashboard/` | The page's certificate and the page's key for nginx (`key.conf`). No password file: the server decides who signs in | root, nginx |
@@ -2713,15 +2752,15 @@ Twenty-one tools, the same on MCP (`/mcp`) and REST (`/api`), all read-only but 
 |---|---|---|---|
 | **This toolkit** | Reads the guardians' logs and answers the agent and the page | `install.sh` | Apache-2.0 |
 | **nginx** | The web server; publishes the toolkit's API with TLS and the monitoring page | the customer, or `install.sh` for the page | BSD-2 |
-| **fail2ban** | Bans for a while an address that gets the password wrong too many times | `--with fail2ban` | GPL-2 |
+| **fail2ban** | Bans for a while an address that gets the password wrong too many times | The default set | GPL-2 |
 | **UFW** | The firewall: closed ports stay closed. The toolkit reads it, **never** switches it on | the customer | GPL-3 |
-| **CrowdSec** | Recognises attack patterns fail2ban misses (very slow brute force, scans); detection only | `--with crowdsec` | MIT |
-| **CrowdSec firewall bouncer** + **xrc-crowdsec** | Drops the addresses CrowdSec bans for an attack; installed off, switched on only by an approved fix | `--with crowdsec` | MIT; xrc-crowdsec: Apache-2.0 |
+| **CrowdSec** | Recognises attack patterns fail2ban misses (very slow brute force, scans); detection only | The default set | MIT |
+| **CrowdSec firewall bouncer** + **xrc-crowdsec** | Drops the addresses CrowdSec bans for an attack; installed off, switched on only by an approved fix | The default set | MIT; xrc-crowdsec: Apache-2.0 |
 | **xrc-alerts** | Sets up the Telegram alerts (token asked hidden, chat found by itself, or `from-env` with the `.env` settings), sends a test, switches them off | always | Apache-2.0 |
 | **xrc-perimeter** | Turns the [Azure-only mode](#7-the-azure-only-mode-optional) on and off for every service of the toolkit on the machine, and says what it refuses | always | Apache-2.0 |
-| **Suricata** + ET Open rules | Checks all network traffic against known attacks; sees the server calling a malware controller | `--with suricata` | GPL-2; rules: ET Open (free) |
-| **Falco** | Watches what programs do inside the server (eBPF), after a break-in | `--with falco` | Apache-2.0 |
-| **ModSecurity** + **OWASP CRS** | Web firewall inside nginx: reads whole requests, bodies included; detection only | `--with modsecurity` | Apache-2.0 |
+| **Suricata** + ET Open rules | Checks all network traffic against known attacks; sees the server calling a malware controller | The default set | GPL-2; rules: ET Open (free) |
+| **Falco** | Watches what programs do inside the server (eBPF), after a break-in | The default set | Apache-2.0 |
+| **ModSecurity** + **OWASP CRS** | Web firewall inside nginx: reads whole requests, bodies included; detection only | The default set | Apache-2.0 |
 | **WireGuard** + `qrencode` | The VPN for the customer's people and branches; QR codes for the phone app | `--with wireguard` | GPL-2 / LGPL-2.1 |
 | **xrc-vpn** | The command the customer uses to add, revoke and reissue VPN users | `--with wireguard` | Apache-2.0 |
 | **xrc-audit** | The host audit (the toolkit's own program, as root, read-only) and the command the customer uses to see what changed and accept it; it also reads how the host is kept (updates, firewall rules, certificates, containers) | `--with audit` | Apache-2.0 |

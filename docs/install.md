@@ -32,20 +32,36 @@ sha256sum -c SHA256SUMS --ignore-missing      # must say OK
 tar -xzf *-linux-x64.tar.gz && cd *-linux-x64
 ```
 
-**2. Install it**, choosing which security tools to add. fail2ban and nginx are always there; the others are
-optional:
+**2. Install it.** One command puts the toolkit and its security tools on the server:
 
 ```bash
-sudo ./install.sh --with fail2ban,crowdsec,falco,modsecurity --propose-key
+sudo ./install.sh --propose-key
 ```
 
-| Tool | What it watches |
+These six are installed on every machine, and only **watch**: none of them blocks anything fail2ban would not, and the
+firewall is never switched on for you.
+
+| Tool | What it watches | What it needs |
+|---|---|---|
+| `fail2ban` | Password guessing (SSH, web logins): bans the address after a few tries | — |
+| `crowdsec` | Known attackers, shared by a large community. Talks to CrowdSec's own service | — |
+| `suricata` | The network traffic. Downloads its rules every night | 6 GB of memory |
+| `falco` | What happens **inside** the server after someone logs in | A kernel from 5.8 on |
+| `modsecurity` | Attacks hidden in web requests (detection only, it does not block) | nginx |
+| `audit` | The server itself: accounts, SSH keys, what starts by itself | — |
+
+- **A tool the server cannot hold is left out and said**, for example Suricata on a 4 GB machine. Nothing fails. To
+  install it all the same: `sudo ./install.sh --with suricata`.
+- **To leave one out:** `sudo ./install.sh --without suricata`. The choice is remembered. Nothing is removed.
+- **If one fails to install or to start**, the others and the toolkit are installed anyway, the install says which
+  one, and ends with code 3. Run it again once the cause is fixed.
+- **A tool you already run yourself is left as it is**: the install says "already there, and not set up by this
+  toolkit". To let the toolkit set it up: `sudo ./install.sh --with <tool>`.
+
+These are added only when you ask, with `--with`:
+
+| Tool | What it is |
 |---|---|
-| `fail2ban` | Password guessing (SSH, web logins): bans the address after a few tries |
-| `crowdsec` | Known attackers, shared by a large community |
-| `falco` | What happens **inside** the server after someone logs in |
-| `modsecurity` | Attacks hidden in web requests (detection only, it does not block) |
-| `suricata` | The network traffic (needs more memory) |
 | `wireguard` | A private entrance for your team: see [The VPN](vpn.md) |
 | `decoys` | Traps: fake secrets nobody should open. Needs `falco`. See [below](#traps-optional) |
 
@@ -151,7 +167,9 @@ is looking around: you get a critical alert at once. It also watches for web pag
 
 ## Updating and removing
 
-- **Update:** download the new package and run `sudo ./install.sh` again with the same `--with`. Your key, your
-  settings and your approved fixes are kept.
+- **Update:** download the new package and run `sudo ./install.sh` again, with the same `--with` if you used one.
+  Your key, your settings and your approved fixes are kept, and so are the tools you left out. On a server installed
+  with version 0.18 or earlier, the update **adds the tools of the default set that are missing**: it lists them
+  before it changes anything.
 - **Change the key:** `sudo ./install.sh --new-key`.
 - **Something does not work:** see [When something does not work](reference.md#when-something-does-not-work).

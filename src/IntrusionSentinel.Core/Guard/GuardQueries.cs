@@ -70,14 +70,26 @@ public sealed record ConnectionInfo(string Mode, string? Url, string? Api, strin
 
 /// <summary>
 /// One guardian as the page and the agents see it. <c>Status</c>: <c>ok</c>, <c>stopped</c> (installed, not running),
-/// <c>log-unreadable</c>, <c>missing</c> (not installed). <c>Role</c>: what it is for, in one line.
+/// <c>log-unreadable</c>, <c>missing</c> (not installed), and for one that is not installed and of which the install
+/// kept a record: <c>left-out</c> (a person left it out of the default set, on <c>LeftOutSince</c>) or
+/// <c>unavailable</c> (this machine cannot hold it). <c>Outcome</c> is what the install did with it at its last run
+/// (see <see cref="GuardianOutcome"/>) and <c>Reason</c> why it is not there, when the install knows. What is on the
+/// machine wins over the record: one that is installed is never <c>left-out</c>. <c>Role</c>: what it is for, in one line.
 /// </summary>
 public sealed record GuardianStatus(string Name, string Role, string Status, bool Installed, string? Version, bool? Running, string? Mode,
-    bool Managed, string? Log, DateTimeOffset? LogUpdated, DateTimeOffset? RulesUpdated, string? Note);
+    bool Managed, string? Log, DateTimeOffset? LogUpdated, DateTimeOffset? RulesUpdated, string? Note, string? Outcome = null, string? Reason = null,
+    DateOnly? LeftOutSince = null);
 
-/// <summary><c>Lab</c>: set only on the Docker lab's test server (see <see cref="LabFacts"/>); null on every real host.</summary>
+/// <summary>One guardian of the default set as the install left it: the audit too, which is not a program with a log of
+/// its own. <c>State</c>: <c>ok</c> (on the machine), <c>left-out</c>, <c>unavailable</c>, <c>failed</c>, or
+/// <c>missing</c> when the install kept no record of it.</summary>
+public sealed record GuardianInstall(string Name, string State, string? Outcome, string? Reason, DateOnly? LeftOutSince, DateTimeOffset? At);
+
+/// <summary><c>Lab</c>: set only on the Docker lab's test server (see <see cref="LabFacts"/>); null on every real host.
+/// <c>DefaultSet</c>: the guardians a plain install puts on every machine, each with what the install did; empty on a
+/// host whose install kept no record (an earlier version, the Docker image).</summary>
 public sealed record GuardiansResult(string Host, bool Simulated, DateTimeOffset Now, SiteLocation Site, ConnectionInfo Connection, IReadOnlyList<GuardianStatus> Guardians,
-    IReadOnlyList<ListeningPort> Listening, SshFacts? Ssh, LabFacts? Lab = null);
+    IReadOnlyList<ListeningPort> Listening, SshFacts? Ssh, LabFacts? Lab = null, IReadOnlyList<GuardianInstall>? DefaultSet = null);
 
 /// <summary>What the page's public map tab needs about the server itself, and nothing more: its name, its place on the
 /// map and whether it is the lab's test server. The guardians, the ports and the connection stay in <see cref="GuardiansResult"/>.</summary>
@@ -167,9 +179,14 @@ public sealed class GuardQueries(IHostInspector inspector, IntrusionQueries intr
     {
         var facts = inspector.Inspect(now);
         return new GuardiansResult(intrusions.Host, intrusions.Simulated, now, site.Current, Connection(connection, facts.TunnelUrl),
-            facts.Guardians.Select(g => new GuardianStatus(g.Name, Roles.GetValueOrDefault(g.Name, ""), StatusOf(g), g.Installed, g.Version, g.Running,
-                g.Mode, g.Managed, g.Log, g.LogUpdated, g.RulesUpdated, g.Note)).ToList(),
-            facts.Listening, facts.Ssh, facts.Lab);
+            facts.Guardians.Select(g =>
+            {
+                var o = facts.Install?.Outcomes.GetValueOrDefault(g.Name);
+                DateOnly? leftOut = !g.Installed && facts.Install?.LeftOut.TryGetValue(g.Name, out var day) == true ? day : null;
+                return new GuardianStatus(g.Name, Roles.GetValueOrDefault(g.Name, ""), StatusOf(g, facts.Install), g.Installed, g.Version, g.Running,
+                    g.Mode, g.Managed, g.Log, g.LogUpdated, g.RulesUpdated, g.Note, o?.Outcome, g.Installed ? null : GuardianRecords.Sentence(o), leftOut);
+            }).ToList(),
+            facts.Listening, facts.Ssh, facts.Lab, DefaultSet(facts));
     }
 
     public PostureResult Posture(DateTimeOffset now, Period period)
@@ -280,6 +297,23 @@ public sealed class GuardQueries(IHostInspector inspector, IntrusionQueries intr
             "No public address: the AI agent cannot reach this server yet. Set the server's public address with install.sh PUBLIC_URL=https://… (Connection:PublicUrl).");
     }
 
-    public static string StatusOf(GuardianFacts g) =>
-        !g.Installed ? "missing" : g.Running == false ? "stopped" : g.LogExists && !g.LogReadable ? "log-unreadable" : "ok";
+    public static string StatusOf(GuardianFacts g, GuardianRecords? install = null) =>
+        g.Installed ? g.Running == false ? "stopped" : g.LogExists && !g.LogReadable ? "log-unreadable" : "ok"
+        : install?.LeftOut.ContainsKey(g.Name) == true ? "left-out"
+        : install?.Outcomes.GetValueOrDefault(g.Name)?.Outcome == "unavailable" ? "unavailable"
+        : "missing";
+
+    /// <summary>The default set as the install left it. Empty when the install kept no record.</summary>
+    public static IReadOnlyList<GuardianInstall> DefaultSet(HostFacts facts)
+    {
+        if (facts.Install is not { IsEmpty: false } install) return [];
+        return GuardianRecords.DefaultSet.Select(name =>
+        {
+            var there = name == "audit" ? facts.Audit is not null : facts.Guardians.Any(g => g.Name == name && g.Installed);
+            var o = install.Outcomes.GetValueOrDefault(name);
+            DateOnly? leftOut = !there && install.LeftOut.TryGetValue(name, out var day) ? day : null;
+            var state = there ? "ok" : leftOut is not null ? "left-out" : o?.Outcome is "unavailable" or "failed" ? o.Outcome : "missing";
+            return new GuardianInstall(name, state, o?.Outcome, there ? null : GuardianRecords.Sentence(o), leftOut, o?.At);
+        }).ToList();
+    }
 }

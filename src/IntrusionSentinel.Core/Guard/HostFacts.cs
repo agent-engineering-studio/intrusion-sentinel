@@ -13,6 +13,8 @@ namespace IntrusionSentinel.Core.Guard;
 /// containers), when <c>install.sh --with audit</c> set it up. <c>Container</c>: the toolkit runs in a container (the
 /// Docker install), where an audit would read the container, not the host. <c>Managed</c>: the files the toolkit's
 /// installer wrote, with their hashes (<see cref="ManagedFiles"/>), so its own units are not news in the audit.
+/// <c>Install</c>: what the installer did with each guardian of its default set and which ones a person left out
+/// (<see cref="GuardianRecords"/>); null or empty on a host installed by an earlier version.
 /// </summary>
 public sealed record HostFacts(
     DateTimeOffset Time,
@@ -24,7 +26,8 @@ public sealed record HostFacts(
     LabFacts? Lab = null,
     AuditState? Audit = null,
     bool Container = false,
-    ManagedFiles? Managed = null);
+    ManagedFiles? Managed = null,
+    GuardianRecords? Install = null);
 
 /// <summary>
 /// One guardian: <c>fail2ban</c>, <c>crowdsec</c>, <c>suricata</c>, <c>falco</c>, <c>modsecurity</c>, <c>ufw</c>, the

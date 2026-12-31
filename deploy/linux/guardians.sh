@@ -1,4 +1,5 @@
-# The security packages ("guardians") the toolkit reads, installed on request: install.sh --with fail2ban,crowdsec,suricata,falco,modsecurity,wireguard,egressfilter,audit,remediation,decoys
+# The security packages ("guardians") the toolkit reads. install.sh puts a default set on every machine (GUARDIANS_DEFAULT,
+# further down) and the others on request: --with wireguard,egressfilter,remediation,decoys. --without leaves one out.
 # Sourced by install.sh, as root. Every function is idempotent: a package already there is configured, not reinstalled,
 # and a configuration this script did not write is left alone. Everything runs in detection mode: nothing here blocks
 # traffic that fail2ban would not already block (CrowdSec's bouncer is installed off; only an approved fix switches it on). UFW is never switched on: a firewall turned on by a script can lock
@@ -460,6 +461,10 @@ guardian_falco() {
     install -d -m 0755 /etc/apt/keyrings
     [[ -f /etc/apt/keyrings/falco.gpg ]] || curl -fsSL https://falco.org/repo/falcosecurity-packages.asc | gpg --dearmor -o /etc/apt/keyrings/falco.gpg
     printf 'deb [signed-by=/etc/apt/keyrings/falco.gpg] https://download.falco.org/packages/deb stable main\n' > /etc/apt/sources.list.d/falcosecurity.list
+    # Before the package, which may start Falco at once with its own configuration: Falco's own web server off, so
+    # that it never listens. falco_configure writes the whole file afterwards.
+    install -d -m 0755 /etc/falco/config.d
+    [[ -f /etc/falco/config.d/sentinel.yaml ]] || printf 'webserver:\n  enabled: false\n' > /etc/falco/config.d/sentinel.yaml
     # The package asks which driver to use and starts it: no question, the modern eBPF probe; started by guardians_start.
     FALCO_FRONTEND=noninteractive FALCO_DRIVER_CHOICE=modern_ebpf apt_install falco
     touch "$FALCO_MARKER"
@@ -481,6 +486,9 @@ file_output:
   # Opened at every alert: a rotated file is replaced without signalling Falco.
   keep_alive: false
   filename: /var/log/falco/events.json
+# Falco's own web server (health, metrics) is nothing the toolkit asks: off, so that Falco opens no port.
+webserver:
+  enabled: false
 append_output:
   # Where the session came from and who logged in, and the process tree: the toolkit ties an alert to the SSH session
   # (SSH_CLIENT is the client's address; sudo clears it and sets SUDO_USER) or to the web server it came from.
@@ -671,6 +679,11 @@ decoys_check() {
   [[ "$with" == *" decoys "* ]] || return 0
   if [[ ! -f "$FALCO_MARKER" ]] && { [[ "$with" != *" falco "* ]] || installed falco; }; then
     echo "--with decoys needs the Falco this toolkit installs: --with falco,decoys (a Falco of your own is not changed)" >&2
+    return 2
+  fi
+  # The Falco of the default set, when this machine cannot hold it: said now, not after half the guardians are in.
+  if [[ ! -f "$FALCO_MARKER" ]] && ! in_words falco "${GUARDIANS_ASKED:-}" && ! guardian_needs falco; then
+    echo "--with decoys needs Falco, and this machine cannot hold it: $(guardian_reason_text "$NEED_REASON")" >&2
     return 2
   fi
   bash "$HERE/xrc-decoys" check
@@ -1254,6 +1267,318 @@ actions_start() {
   systemctl daemon-reload
   systemctl enable --now sentinel-actions.path sentinel-actions.timer >/dev/null 2>&1 \
     || echo "agent actions: the executor's units did not start: systemctl status sentinel-actions.path" >&2
+}
+
+# ---- The default set (specification 013) ----
+# A plain install puts these on every machine, in detection; a person leaves one out with --without, and the choice is
+# kept. The VPN, the egress filter, the decoys and xrc-remediate stay on request (--with).
+GUARDIANS_DEFAULT="fail2ban crowdsec suricata falco modsecurity audit"
+# Below this much memory the network IDS is left out, unless a person asks for it by name: between the 4 GB and the
+# 8 GB machines the guides name. Nobody measured Suricata beside the other guardians on 4 GB.
+SURICATA_MIN_MEM_MB=6000
+MEMINFO=/proc/meminfo
+KERNEL_BTF=/sys/kernel/btf/vmlinux
+# Both in TOOLKIT_STATE_DIR, root's, 0644: the service reads them and cannot change them. The first is the choice of a
+# person (name, day); the second the outcome of the last run (name, outcome, reason, has, needs, time). The reason is
+# a code of the list below, never text a package printed.
+GUARDIANS_LEFT_OUT_NAME=guardians-left-out.tsv
+# The one file the install writes for fail2ban, where the distribution did not switch the sshd jail on.
+FAIL2BAN_JAIL=/etc/fail2ban/jail.d/sentinel.conf
+GUARDIANS_OUTCOME_NAME=guardians.tsv
+
+in_words() { [[ " $2 " == *" $1 "* ]]; }
+has_nginx() { command -v nginx >/dev/null 2>&1; }
+
+# The choice a person made on an earlier run, one "name<TAB>day" a line. A line the install did not write is ignored
+# and said, without repeating it.
+guardians_left_out_read() {
+  local f="$TOOLKIT_STATE_DIR/$GUARDIANS_LEFT_OUT_NAME" name since rest
+  [[ -f "$f" ]] || return 0
+  while IFS=$'\t' read -r name since rest || [[ -n "$name" ]]; do
+    [[ -n "$name" ]] || continue
+    if in_words "$name" "$GUARDIANS_DEFAULT" && [[ "$name" != *" "* && -z "$rest" && "$since" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+      printf '%s\t%s\n' "$name" "$since"
+    else
+      echo "guardians: a line of $f is not a choice this install wrote: ignored" >&2
+    fi
+  done < "$f"
+}
+
+# guardians_plan <only> <with> <without>: each a list of names separated by spaces; <only> is "-" when --only was not
+# given. Changes nothing on the machine. Sets GUARDIANS_RUN (what this run installs or configures, in order),
+# GUARDIANS_ASKED (the names a person gave: their failure stops the install, as before the default set),
+# GUARDIANS_LEFT_OUT ("name<TAB>day" lines) and GUARDIANS_ONLY. Returns 2, with the reason said, for a wrong request.
+guardians_plan() {
+  local only="$1" g since kept today
+  local -a with=() without=() list=()
+  GUARDIANS_RUN=(); GUARDIANS_ASKED=""; GUARDIANS_LEFT_OUT=""; GUARDIANS_ONLY=0
+  read -ra with <<< "$2"; read -ra without <<< "$3"
+  if [[ "$only" != "-" ]]; then
+    if [[ ${#with[@]} -gt 0 || ${#without[@]} -gt 0 ]]; then echo "--only gives the exact list: not together with --with or --without" >&2; return 2; fi
+    read -ra list <<< "$only"
+    for g in ${list[@]+"${list[@]}"}; do
+      in_words "$g" "$GUARDIANS_SUPPORTED" || { echo "--only: unknown package '$g' (supported: $GUARDIANS_SUPPORTED)" >&2; return 2; }
+      in_words "$g" "$GUARDIANS_ASKED" || GUARDIANS_ASKED="${GUARDIANS_ASKED:+$GUARDIANS_ASKED }$g"
+    done
+    GUARDIANS_ONLY=1
+  else
+    for g in ${with[@]+"${with[@]}"}; do
+      in_words "$g" "$GUARDIANS_SUPPORTED" || { echo "--with: unknown package '$g' (supported: $GUARDIANS_SUPPORTED)" >&2; return 2; }
+    done
+    for g in ${without[@]+"${without[@]}"}; do
+      in_words "$g" "$GUARDIANS_DEFAULT" || { echo "--without: '$g' is not in the default set ($GUARDIANS_DEFAULT): what is not there is installed only with --with" >&2; return 2; }
+      ! in_words "$g" "${with[*]-}" || { echo "'$g' is both in --with and in --without" >&2; return 2; }
+    done
+    kept="$(guardians_left_out_read)"
+    today="$(date -u +%Y-%m-%d)"
+    for g in $GUARDIANS_DEFAULT; do
+      if in_words "$g" "${with[*]-}"; then
+        GUARDIANS_RUN+=("$g")
+      elif since="$(printf '%s\n' "$kept" | awk -F'\t' -v g="$g" '$1 == g { print $2; found = 1; exit } END { exit !found }')"; then
+        GUARDIANS_LEFT_OUT+="$g"$'\t'"$since"$'\n'
+      elif in_words "$g" "${without[*]-}"; then
+        GUARDIANS_LEFT_OUT+="$g"$'\t'"$today"$'\n'
+      else
+        GUARDIANS_RUN+=("$g")
+      fi
+    done
+    for g in ${with[@]+"${with[@]}"}; do
+      in_words "$g" "$GUARDIANS_ASKED" || GUARDIANS_ASKED="${GUARDIANS_ASKED:+$GUARDIANS_ASKED }$g"
+    done
+  fi
+  # What was asked and is not of the default set, in the order given; the egress filter builds on the VPN, so last.
+  for g in $GUARDIANS_ASKED; do
+    [[ "$g" == egressfilter ]] && continue
+    in_words "$g" "${GUARDIANS_RUN[*]-}" || GUARDIANS_RUN+=("$g")
+  done
+  if in_words egressfilter "$GUARDIANS_ASKED"; then GUARDIANS_RUN+=(egressfilter); fi
+  return 0
+}
+
+# Writes the choice as guardians_plan found it. Not with --only: an image's build remembers nothing.
+guardians_left_out_write() {
+  [[ "$GUARDIANS_ONLY" == 0 ]] || return 0
+  local f="$TOOLKIT_STATE_DIR/$GUARDIANS_LEFT_OUT_NAME" tmp
+  toolkit_state_dir
+  if [[ -z "$GUARDIANS_LEFT_OUT" ]]; then rm -f "$f"; return 0; fi
+  tmp="$(mktemp "$TOOLKIT_STATE_DIR/.left-out.XXXXXX")"
+  printf '%s' "$GUARDIANS_LEFT_OUT" > "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$f"
+}
+
+# Is it on the machine already, the toolkit's or the organisation's own?
+guardian_present() {
+  case "$1" in
+    modsecurity)  installed libnginx-mod-http-modsecurity && installed modsecurity-crs ;;
+    audit)        [[ -x /usr/local/sbin/xrc-audit ]] ;;
+    wireguard)    [[ -x /usr/local/sbin/xrc-vpn ]] ;;
+    egressfilter) [[ -x /usr/local/sbin/xrc-egress ]] ;;
+    remediation)  [[ -x /usr/local/sbin/xrc-remediate ]] ;;
+    decoys)       [[ -x /usr/local/sbin/xrc-decoys ]] ;;
+    *)            installed "$1" ;;
+  esac
+}
+
+# A guardian of the default set that is on the machine and that the toolkit never set up is the organisation's own: a
+# plain run leaves it exactly as it is (no configuration, no package beside it, no restart) and reads its log if it
+# can. Before the default set that was a person's choice, made by naming it; it still is: --with <name> sets it up.
+# One this toolkit began to install and did not finish is the toolkit's (guardian_brought, until it is finished), so
+# the next run finishes it. A fail2ban that is there is never started nor given a jail by a plain run: one a person
+# stopped stays stopped. One thing is older than this rule and stays: with trusted sources set, the install writes
+# them as CrowdSec's whitelist on any CrowdSec (crowdsec_whitelist), so that it takes no decision against them.
+guardian_theirs() {
+  [[ ! -f "$TOOLKIT_STATE_DIR/brought/$1" ]] || return 1
+  case "$1" in
+    fail2ban)    installed fail2ban && [[ ! -f "$FAIL2BAN_JAIL" ]] ;;
+    crowdsec)    installed crowdsec && [[ ! -f "$CROWDSEC_CONF/bouncer-mode" && ! -x /usr/local/sbin/xrc-crowdsec ]] ;;
+    suricata)    installed suricata && [[ ! -f "$SURICATA_MARKER" ]] ;;
+    falco)       installed falco && [[ ! -f "$FALCO_MARKER" ]] ;;
+    modsecurity) installed libnginx-mod-http-modsecurity && [[ ! -f "$MODSEC_DIR/main.conf" ]] ;;
+    *)           return 1 ;;
+  esac
+}
+guardian_brought() { toolkit_state_dir; install -d -m 0755 "$TOOLKIT_STATE_DIR/brought"; : > "$TOOLKIT_STATE_DIR/brought/$1"; }
+# Finished: from here on the guardian's own marker says whose it is.
+guardian_finished() { rm -f "${TOOLKIT_STATE_DIR:?}/brought/${1:?}"; }
+
+# What a guardian needs on this machine, asked before it is installed. Returns 1 with NEED_REASON (a code), and for
+# the memory NEED_HAS and NEED_NEEDS in megabytes. One that is there already needs nothing more. The same machine gives
+# the same answer at every run: total memory, never free memory. NGINX_COMING=1: the monitoring page installs nginx
+# later in this run.
+guardian_needs() {
+  local mb
+  NEED_REASON=""; NEED_HAS=""; NEED_NEEDS=""
+  if guardian_present "$1"; then return 0; fi
+  case "$1" in
+    suricata)
+      mb="$(awk '/^MemTotal:/ { print int($2 / 1024); exit }' "$MEMINFO" 2>/dev/null || true)"
+      [[ "$mb" =~ ^[0-9]+$ ]] || return 0
+      if (( mb < SURICATA_MIN_MEM_MB )); then NEED_REASON=memory; NEED_HAS="$mb"; NEED_NEEDS="$SURICATA_MIN_MEM_MB"; return 1; fi ;;
+    falco)
+      [[ -r "$KERNEL_BTF" ]] || { NEED_REASON=kernel; return 1; } ;;
+    modsecurity)
+      if ! has_nginx; then
+        [[ "${NGINX_COMING:-0}" == 1 ]] && return 0
+        NEED_REASON=no-web-server; return 1
+      fi
+      nginx -t >/dev/null 2>&1 || { NEED_REASON=web-server-broken; return 1; } ;;
+  esac
+  return 0
+}
+
+# The sentence for a reason: the codes are the install's own, the numbers were measured here.
+guardian_reason_text() {
+  case "$1" in
+    memory)            echo "this machine has $2 MB of memory, it needs $3. To install it anyway: --with suricata" ;;
+    kernel)            echo "this kernel has no BTF ($KERNEL_BTF): the watch inside the host needs kernel 5.8 or later" ;;
+    no-web-server)     echo "there is no nginx on this machine, and it works inside nginx" ;;
+    web-server-broken) echo "nginx -t fails before any change: fix nginx, then run the install again" ;;
+    needs-other)       echo "it needs a guardian that is not there" ;;
+    *)                 echo "its installation failed: read the lines above, then run the install again" ;;
+  esac
+}
+
+# One outcome: kept for the file and for the lines said again at the end.
+guardian_outcome() {
+  local line reason="${3:-}"
+  # Installed or already there: never with a reason. "theirs" only chooses the words said.
+  if [[ "$2" == installed || "$2" == present ]]; then reason=""; fi
+  GUARDIANS_OUTCOMES+="$1"$'\t'"$2"$'\t'"$reason"$'\t'"${4:-}"$'\t'"${5:-}"$'\n'
+  case "$2" in
+    installed)   if in_words "$1" "crowdsec suricata falco modsecurity egressfilter"; then line="installed, detection only"; else line="installed"; fi ;;
+    present)
+      if [[ "${3:-}" == theirs ]]; then line="already there, and not set up by this toolkit: left as it is. For the toolkit to set it up: --with $1"
+      else line="already there"; fi ;;
+    left-out)
+      line="left out by you since $3"
+      if guardian_present "$1"; then line+=". It is still installed: this install removes nothing"; fi ;;
+    unavailable) line="not installed: $(guardian_reason_text "$3" "${4:-}" "${5:-}")" ;;
+    *)
+      # One that was there before this run is still there: what failed is setting it up again.
+      if guardian_present "$1"; then line="NOT SET UP: it was there before this run and is left as it was, but setting it up again failed: read the lines above, then run the install again"
+      else line="NOT INSTALLED: $(guardian_reason_text "$3")"; fi ;;
+  esac
+  GUARDIANS_REPORT+="guardian $1: $line"$'\n'
+  echo "guardian $1: $line"
+}
+
+# The service of a guardian whose installation failed in this run is stopped: nothing runs half-configured. Only when
+# this run brought the package: one that was there before is left as it was.
+guardian_stop_failed() {
+  local unit=""
+  case "$1" in
+    fail2ban|crowdsec|suricata) unit="$1" ;;
+    falco) unit="$FALCO_SERVICE" ;;
+    audit) unit=sentinel-audit.timer ;;
+  esac
+  [[ -n "$unit" ]] || return 0
+  systemctl disable --now "$unit" >/dev/null 2>&1 || true
+}
+
+# Said before anything changes: what this run will add, what it cannot, what a person left out.
+guardians_preview() {
+  local g add="" not="" left
+  for g in ${GUARDIANS_RUN[@]+"${GUARDIANS_RUN[@]}"}; do
+    guardian_present "$g" && continue
+    if in_words "$g" "$GUARDIANS_ASKED" || NGINX_COMING="${1:-0}" guardian_needs "$g"; then add+="${add:+ }$g"
+    else not+="${not:+, }$g ($(guardian_reason_text "$NEED_REASON" "$NEED_HAS" "$NEED_NEEDS"))"; fi
+  done
+  left="$(printf '%s' "$GUARDIANS_LEFT_OUT" | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
+  [[ -n "$add$not$left" ]] || return 0
+  echo "guardians to add: ${add:-none}"
+  if grep -Eqs '^Perimeter__AzureOnly="?[Tt][Rr][Uu][Ee]"?[[:space:]]*$' /etc/intrusion-sentinel/perimeter.env && { in_words crowdsec "$add" || in_words suricata "$add"; }; then
+    echo "  the Azure-only mode is on, and it is about the toolkit's server: CrowdSec and Suricata fetch from outside Microsoft's services by themselves. To have none: stop now and run again with --without crowdsec,suricata"
+  fi
+  echo "guardians not added: ${not:-none}"
+  echo "guardians left out by you: ${left:-none}"
+}
+
+# Installs or configures what guardians_plan decided. A guardian of the default set runs apart from the others: one
+# that cannot run here, or whose installation fails, is recorded and the next one goes on. A guardian a person named
+# stops the install when it fails, as it always did. Sets GUARDIANS_START (what guardians_start may start) and
+# GUARDIANS_FAILED. Call it plainly, never inside a condition: bash would then ignore a failure half-way through a
+# guardian's function.
+guardians_run() {
+  local g rc was errexit=0 line name since
+  GUARDIANS_OUTCOMES=""; GUARDIANS_REPORT=""; GUARDIANS_START=(); GUARDIANS_FAILED=0
+  case $- in *e*) errexit=1 ;; esac
+  # The record of the run before is not this run's: if this one stops half-way, there is none, not an old one.
+  [[ "$GUARDIANS_ONLY" != 0 ]] || rm -f "${TOOLKIT_STATE_DIR:?}/${GUARDIANS_OUTCOME_NAME:?}"
+  for g in ${GUARDIANS_RUN[@]+"${GUARDIANS_RUN[@]}"}; do
+    was=0; if guardian_present "$g"; then was=1; fi
+    if in_words "$g" "$GUARDIANS_ASKED"; then
+      if ! guardian_needs "$g" && [[ "$NEED_REASON" == memory ]]; then
+        echo "guardian $g: this machine has $NEED_HAS MB of memory and it is made for $NEED_NEEDS: installed because you asked for it" >&2
+      fi
+      if [[ "$g" == decoys && ! -f "$FALCO_MARKER" ]]; then
+        echo "decoys: the Falco of this toolkit is not on this machine (see above), and the decoys need it" >&2
+        return 1
+      fi
+      "guardian_$g"
+      rc=$?
+    elif guardian_theirs "$g"; then
+      guardian_outcome "$g" present theirs
+      continue
+    elif ! guardian_needs "$g"; then
+      guardian_outcome "$g" unavailable "$NEED_REASON" "$NEED_HAS" "$NEED_NEEDS"
+      continue
+    else
+      [[ $was -eq 1 ]] || guardian_brought "$g"
+      set +e
+      ( set -e; "guardian_$g" )
+      rc=$?
+      [[ $errexit -eq 0 ]] || set -e
+    fi
+    if [[ $rc -eq 0 ]]; then
+      if [[ $was -eq 1 ]]; then guardian_outcome "$g" present; else guardian_outcome "$g" installed; fi
+      guardian_finished "$g"
+      GUARDIANS_START+=("$g")
+    else
+      GUARDIANS_FAILED=1
+      [[ $was -eq 1 ]] || guardian_stop_failed "$g"
+      guardian_outcome "$g" failed install-failed
+    fi
+  done
+  while IFS=$'\t' read -r name since; do
+    [[ -n "$name" ]] || continue
+    guardian_outcome "$name" left-out "$since"
+  done <<< "$GUARDIANS_LEFT_OUT"
+  guardians_outcome_write
+}
+
+# The outcome of this run, whole: the default set in its order, then what was asked beside it.
+guardians_outcome_write() {
+  local f="$TOOLKIT_STATE_DIR/$GUARDIANS_OUTCOME_NAME" tmp at g
+  # An image's build and each start of its container are not an install on a machine: no record.
+  [[ "$GUARDIANS_ONLY" == 0 ]] || return 0
+  toolkit_state_dir
+  at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  tmp="$(mktemp "$TOOLKIT_STATE_DIR/.guardians.XXXXXX")"
+  {
+    for g in $GUARDIANS_DEFAULT; do printf '%s' "$GUARDIANS_OUTCOMES" | awk -F'\t' -v g="$g" -v at="$at" 'BEGIN { OFS = "\t" } $1 == g { print $1, $2, ($2 == "left-out" ? "" : $3), $4, $5, at }'; done
+    printf '%s' "$GUARDIANS_OUTCOMES" | awk -F'\t' -v d=" $GUARDIANS_DEFAULT " -v at="$at" 'BEGIN { OFS = "\t" } index(d, " " $1 " ") == 0 { print $1, $2, $3, $4, $5, at }'
+  } > "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$f"
+}
+
+# Starts what guardians_run set up, one at a time. A guardian of the default set that does not start is said and
+# recorded as failed, and the install goes on to start the server: the watch must not wait for a guardian. One a
+# person named stops the install, as before. Call it plainly, as guardians_run.
+guardians_start_each() {
+  local g rc errexit=0 unit
+  case $- in *e*) errexit=1 ;; esac
+  for g in ${GUARDIANS_START[@]+"${GUARDIANS_START[@]}"}; do
+    if in_words "$g" "$GUARDIANS_ASKED"; then guardians_start "$g"; continue; fi
+    set +e
+    ( set -e; guardians_start "$g" )
+    rc=$?
+    [[ $errexit -eq 0 ]] || set -e
+    [[ $rc -ne 0 ]] || continue
+    GUARDIANS_FAILED=1
+    unit="$g"; [[ "$g" != falco ]] || unit="$FALCO_SERVICE"; [[ "$g" != audit ]] || unit=sentinel-audit; [[ "$g" != modsecurity ]] || unit=nginx
+    GUARDIANS_OUTCOMES="$(printf '%s' "$GUARDIANS_OUTCOMES" | awk -F'\t' -v g="$g" 'BEGIN { OFS = "\t" } $1 == g { print $1, "failed", "install-failed", "", ""; next } { print }')"$'\n'
+    GUARDIANS_REPORT="$(printf '%s' "$GUARDIANS_REPORT" | grep -v "^guardian $g: " || true)"$'\n'"guardian $g: NOT STARTED: it is installed and its service did not start: journalctl -u $unit -n 50, then run the install again"$'\n'
+    echo "guardian $g: NOT STARTED: it is installed and its service did not start" >&2
+  done
+  [[ $GUARDIANS_FAILED -eq 0 ]] || guardians_outcome_write
 }
 
 # The start of whatever was configured; called by install.sh once systemd is up (not with --no-start).

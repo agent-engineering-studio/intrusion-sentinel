@@ -537,7 +537,9 @@ The whole table of what leaves the machine, destination by destination, is in
 
 **What the mode promises, in exact words.** The toolkit's server calls no service outside Microsoft's. It does not
 promise that no packet leaves the machine: the guardians installed beside the server (the egress filter's lists,
-CrowdSec, Suricata's rules) have their own updates, which the mode does not touch. The
+CrowdSec, Suricata's rules) have their own updates, which the mode does not touch. CrowdSec is on every machine and
+Suricata on every machine with 6 GB of memory or more, because the install puts them there: `sudo xrc-perimeter status`
+names the ones on yours, and a machine that must have none is installed with `--without crowdsec,suricata`. The
 [reference](../reference.md#7-the-azure-only-mode-optional) has the whole table.
 
 **The permission for Microsoft's threat intelligence.** It is an application permission of Microsoft Graph,

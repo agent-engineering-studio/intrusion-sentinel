@@ -6,6 +6,49 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **The guardians are installed on every machine** (specification 013). `sudo ./install.sh` with no list now installs
+  a default set, in detection: fail2ban, CrowdSec (its bouncer off), Suricata, Falco, ModSecurity and the host audit.
+  Before, a guardian was installed only when named with `--with`, and the guided setup on Azure named fail2ban alone:
+  a machine that only watched Azure had nothing watching the machine itself. Nothing more is blocked and no port is
+  opened; UFW is still never switched on.
+- **An upgrade adds the guardians that are missing.** The first install of this version on a machine that exists lists
+  the guardians of the default set it will add, then adds them. To keep one out, say so in the same run:
+  `sudo ./install.sh --without suricata`.
+- **`--with` now means "the default set and these"**: WireGuard, the egress filter, the decoys and `xrc-remediate` stay
+  on request. A command that named guardians of the default set works as before.
+- **The guided setup on Azure installs the same set** as any machine. On the template's 4 GB size Suricata is left out
+  and said; the template's size does not change.
+- **The Docker image and the lab keep their own list**, now given with `--only`.
+
+### Added
+- **`--without a,b`** leaves guardians out of the default set. The choice is kept on the machine with its day
+  (`/var/lib/sentinel-toolkit/guardians-left-out.tsv`); `--with <name>` undoes it. Nothing is removed.
+  `GUARDIANS_WITH` and `GUARDIANS_WITHOUT` do the same from the settings file.
+- **`--only a,b`**: exactly this list, nothing remembered, for an image built once and started many times.
+- **What a guardian needs is checked before it is installed.** Suricata is left out under 6 GB of memory
+  (`--with suricata` installs it all the same), Falco on a kernel without BTF, ModSecurity without a working nginx.
+- **A guardian of the default set that fails no longer stops the install**, whether its installation fails or its
+  service does not start. The server and the other guardians are installed and started, and the install ends with
+  **code 3** and a last line that says so. A guardian named with `--with` still stops the install, as before.
+- **A guardian that is the organisation's own is left as it is** by a plain run: one of the default set that is on the
+  machine and that the toolkit never set up is not configured and not started. This includes fail2ban: a plain run no
+  longer starts a fail2ban that is installed and stopped. `--with <name>` sets it up.
+- **Each outcome is said and recorded**: one line a guardian at the end of the install and in `xrc-check`, and
+  `/var/lib/sentinel-toolkit/guardians.tsv` for the server. `intrusion_guardians` gains the statuses `left-out` and
+  `unavailable`, `outcome`, `reason`, `leftOutSince` and the list `defaultSet`; `intrusion_posture` gives the reason
+  with a `*-missing` finding and names the guardians a person left out in one finding, `guardians-left-out`.
+- **`xrc-perimeter` names the guardians that fetch from outside Microsoft's services** (CrowdSec, Suricata's rules,
+  the egress filter's lists), which the Azure-only mode does not cover.
+
+### Security
+- **Falco's own web server is switched off** in the configuration the toolkit writes, so that Falco listens on
+  nothing. Not yet seen on a machine with Falco: check `ss -ltn` after the first install.
+
+### Not tried yet
+- The default set on a real machine: the tests run the install's functions with every guardian's own installer
+  replaced. The 6 GB for Suricata are between the two sizes the guides name, not a measurement.
+
 ## [0.18.0] - 2026-12-31
 
 ### Added

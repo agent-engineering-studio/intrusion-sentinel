@@ -136,6 +136,16 @@ on_machine() {
   printf '%s\n' "$out" | sed -n '/^\[stdout\]$/,/^\[stderr\]$/p' | sed '1d;$d'
 }
 
+# guardians_said <file>: the install's own lines about the guardians, as the machine gave them. Only those lines, and
+# only letters, digits and plain punctuation of them: what comes from a machine is shown, never run.
+guardians_said() {
+  local line
+  while IFS= read -r line; do
+    say "  $(printf '%s' "$line" | tr -cd 'A-Za-z0-9 .,:()/_-')"
+    [[ "$line" != *"NOT INSTALLED"* && "$line" != *"NOT SET UP"* && "$line" != *"NOT STARTED"* ]] || warn "a guardian was not installed or not set up on the machine: the log is in /root/sentinel-install.log"
+  done < <(grep -E '^guardian [a-z0-9]+: ' "$1" 2>/dev/null || true)
+}
+
 # may <scope> <action>: whether the signed-in person may do this at this scope. Read before it is needed, so that no
 # step fails half-way on a permission. A Contributor has roleAssignments/write among the exceptions.
 may() {
@@ -411,10 +421,14 @@ curl -fsSLO https://github.com/$REPO/releases/download/v$RELEASE/SHA256SUMS
 curl -fsSLO https://github.com/$REPO/releases/download/v$RELEASE/\$f
 sha256sum -c SHA256SUMS --ignore-missing | grep -q "\$f: OK" || { echo "CHECKSUM FAILED"; exit 1; }
 tar -xzf \$f && cd intrusion-sentinel-$RELEASE-linux-x64
-./install.sh --no-start --with fail2ban > /root/sentinel-install.log 2>&1 || { echo "INSTALL FAILED: read /root/sentinel-install.log on the machine"; exit 1; }
+# The default set of guardians, as on any machine. 3: the server is installed and a guardian is not.
+rc=0; ./install.sh --no-start > /root/sentinel-install.log 2>&1 || rc=\$?
+[ \$rc -eq 0 ] || { [ \$rc -eq 3 ] && tail -n 1 /root/sentinel-install.log | grep -q '^install: ended with code 3, '; } || { echo "INSTALL FAILED: read /root/sentinel-install.log on the machine"; exit 1; }
+grep -E '^guardian [a-z0-9]+: ' /root/sentinel-install.log | awk '!seen[\$0]++' | tail -n 12 || true
 echo "UNPACKED \$(cat /opt/intrusion-sentinel/VERSION)"
 INSTALL
   on_machine "$WORK/install.sh" > "$WORK/installed" || true
+  guardians_said "$WORK/installed"
   grep -q "^UNPACKED $RELEASE" "$WORK/installed" \
     || stop "the install on the machine did not finish" "$(tail -1 "$WORK/installed" | tr -cd 'A-Za-z0-9 .:/_-')" "the whole log is on the machine in /root/sentinel-install.log; start this again after looking"
   NEEDS_START=1
@@ -438,7 +452,9 @@ fi
 if [[ $NEEDS_START -eq 1 ]]; then
   cat > "$WORK/first-start.sh" <<FIRST
 d=/root/intrusion-sentinel-$RELEASE-linux-x64
-if [ -x "\$d/install.sh" ]; then cd "\$d" && ./install.sh --with fail2ban >> /root/sentinel-install.log 2>&1 || { echo "INSTALL FAILED: read /root/sentinel-install.log on the machine"; exit 1; }
+if [ -x "\$d/install.sh" ]; then
+  rc=0; cd "\$d" && ./install.sh >> /root/sentinel-install.log 2>&1 || rc=\$?
+  [ \$rc -eq 0 ] || { [ \$rc -eq 3 ] && tail -n 1 /root/sentinel-install.log | grep -q '^install: ended with code 3, '; } || { echo "INSTALL FAILED: read /root/sentinel-install.log on the machine"; exit 1; }
 else systemctl restart intrusion-sentinel; fi
 echo "STARTED \$(cat /opt/intrusion-sentinel/VERSION)"
 FIRST

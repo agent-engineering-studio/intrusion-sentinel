@@ -68,7 +68,7 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: v
 .guardian b { font-weight: 600; }
 .guardian .light { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
 .guardian span { display: block; color: var(--muted); font-size: 11px; }
-.light.ok { background: var(--ok); } .light.stopped, .light.log-unreadable { background: var(--critical); } .light.missing { background: var(--line); border: 1px solid var(--muted); }
+.light.ok { background: var(--ok); } .light.stopped, .light.log-unreadable { background: var(--critical); } .light.missing, .light.left-out, .light.unavailable { background: var(--line); border: 1px solid var(--muted); }
 .vpn-users { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .trial-form { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: end; margin: 8px 0; font-size: 13px; }
 .trial-form label { display: flex; flex-direction: column; gap: 2px; }
@@ -401,8 +401,10 @@ const GUARDIANS_ = { it: {
   crowdsec: "CrowdSec · recognises attacks", "crowdsec-bouncer": "CrowdSec bouncer · blocks attackers", suricata: "Suricata · watches the network", falco: "Falco · watches inside the host",
   modsecurity: "ModSecurity · filters the web", "egress-dns": "Malicious sites filter · VPN", "egress-ip": "Malicious addresses filter · VPN", wireguard: "WireGuard · VPN for staff and sites",
 } };
-const STATUS_ = { it: { ok: "attivo", stopped: "FERMO", "log-unreadable": "log non leggibile", missing: "non installato" },
-  en: { ok: "running", stopped: "STOPPED", "log-unreadable": "log unreadable", missing: "not installed" } };
+const STATUS_ = { it: { ok: "attivo", stopped: "FERMO", "log-unreadable": "log non leggibile", missing: "non installato",
+    "left-out": "escluso da una persona", unavailable: "questa macchina non lo regge" },
+  en: { ok: "running", stopped: "STOPPED", "log-unreadable": "log unreadable", missing: "not installed",
+    "left-out": "left out by a person", unavailable: "this machine cannot hold it" } };
 const MODE_ = { it: { detection: "osserva", blocking: "blocca", off: "spento" }, en: { detection: "watches", blocking: "blocks", off: "off" } };
 // The findings in Italian: the API speaks English to the agents; the page to the customer.
 const FINDINGS = {
@@ -457,6 +459,7 @@ const FINDINGS = {
   "connection-tunnel-open": ["Un tunnel di test è ancora aperto accanto al dominio", "Chiudilo: l'agente AI deve usare il dominio del cliente, non l'indirizzo temporaneo del tunnel."],
 };
 const PREFIX = {
+  "guardians-left-out": ["Una persona ha escluso dei guardiani", "Niente da fare se la scelta vale ancora, per esempio perché l'organizzazione ne ha di propri. Per riaverne uno, una persona lo chiede sul server: sudo ./install.sh --with <nome>."],
   "guardian-stopped-": ["è installato ma fermo", "Avvialo e controlla perché si è fermato."],
   "log-unreadable-": ["ha un log che il guardiano non riesce a leggere", "Rendi il log leggibile al gruppo adm, come fa install.sh --with."],
   "exposed-industrial-": ["Un protocollo industriale è aperto sulla rete", "Mai su internet: raggiungilo solo dalla VPN, dalla rete dell'impianto."],
@@ -1296,9 +1299,9 @@ function drawSite(g) {
 }
 function drawGuardians(g) {
   $("guardians").innerHTML = (g.guardians || []).map(x => `
-    <div class="guardian" title="${esc(x.role)}${x.note ? " — " + esc(x.note) : ""}">
+    <div class="guardian" title="${esc(x.role)}${x.note ? " — " + esc(x.note) : ""}${x.reason ? " — " + esc(x.reason) : ""}">
       <b><i class="light ${esc(x.status)}"></i>${esc(pick(GUARDIANS_)[x.name] || x.name)}</b>
-      <span>${esc(pick(STATUS_)[x.status] || x.status)}${x.mode ? " · " + esc(pick(MODE_)[x.mode] || x.mode) : ""}${x.version ? " · " + esc(x.version) : ""}</span>
+      <span>${esc(pick(STATUS_)[x.status] || x.status)}${x.leftOutSince ? " · " + esc(x.leftOutSince) : ""}${x.mode ? " · " + esc(pick(MODE_)[x.mode] || x.mode) : ""}${x.version ? " · " + esc(x.version) : ""}</span>
     </div>`).join("");
   lastConn = g.connection;
   refreshConnection();

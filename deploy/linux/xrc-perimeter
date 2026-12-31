@@ -14,8 +14,8 @@
 #   xrc-perimeter off      turns the mode off: everything works as before it
 #   xrc-perimeter status   whether the mode is on in the settings and in each running service, and what it refuses
 #
-# It is about the toolkit's server. The guardians installed beside it (the egress filter's lists, CrowdSec) have their
-# own updates, which this does not change: docs/reference.md lists them.
+# It is about the toolkit's server. The guardians beside it (CrowdSec, Suricata's rules, the egress filter's lists) have
+# their own updates, which this does not change: on and status name the ones here, docs/reference.md lists them all.
 # What a person still gives by hand, once: the permission ThreatIntelligence.Read.All of Microsoft Graph to the
 # machine's identity (docs/azure/connect.md). Without it the dossier says that the owner and the reputation are not available.
 # Run as root.
@@ -128,9 +128,24 @@ on() {
   else echo "  places of the addresses: none (no workspace: give one with xrc-perimeter on --workspace <id>)"; fi
   echo "  owner and reputation of an address: Microsoft's threat intelligence, once the machine's identity has the"
   echo "  permission ThreatIntelligence.Read.All of Microsoft Graph (a person gives it: docs/azure/connect.md)"
+  guardians_outside
   # Last, and on the error output: it is the line a person must not miss.
   if grep -q '^Alerts__Teams__WorkflowUrl=.' "$ETC_DIR/alerts.env" 2>/dev/null; then echo "  alerts: Microsoft Teams"
   else echo "  ALERTS OFF: Telegram is not used in this mode and Teams is not set. NOBODY WILL BE WARNED until: sudo xrc-alerts teams" >&2; fi
+}
+
+# The guardians on this machine that fetch from services outside Microsoft's by themselves. The mode is about the
+# toolkit's server and does not touch them: said, so that nobody reads the mode as more than it is. Since the default
+# set, CrowdSec and Suricata are on every machine that can hold them.
+guardians_outside() {
+  local found=""
+  if command -v cscli >/dev/null 2>&1; then found="CrowdSec (its hub and its central service)"; fi
+  if command -v suricata-update >/dev/null 2>&1; then found="${found:+$found, }Suricata (its rules)"; fi
+  if [[ -x /usr/local/sbin/xrc-egress ]]; then found="${found:+$found, }the egress filter (its lists)"; fi
+  [[ -n "$found" ]] || return 0
+  echo "  NOT covered by the mode, they fetch from outside Microsoft's services by themselves: $found."
+  echo "  A new machine is installed without them with: sudo ./install.sh --without crowdsec,suricata. One that is"
+  echo "  installed is not removed by that: a person removes it (docs/reference.md has the whole table)"
 }
 
 off() {
@@ -149,6 +164,7 @@ status() {
   if is_on; then
     echo "azure-only: on in the settings. Refused: $REFUSED"
     sed -n 's/^Perimeter__WorkspaceId=/  places asked to the workspace: /p; s/^Perimeter__ManagedIdentityClientId=/  with the identity: /p' "$ENV_FILE"
+    guardians_outside
   else
     echo "azure-only: off in the settings"
   fi

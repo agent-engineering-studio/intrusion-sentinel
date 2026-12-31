@@ -1,11 +1,13 @@
 using IntrusionSentinel.Core.Analysis;
 using IntrusionSentinel.Core.Audit;
+using IntrusionSentinel.Core.Guard;
 
 namespace IntrusionSentinel.Core.Sources;
 
 /// <summary>
 /// What the toolkit's installer recorded about its own work on the host, as root: when it ran
-/// (<see cref="MaintenanceWindows"/>) and which files it wrote (<see cref="ManagedFiles"/>). Missing or unreadable
+/// (<see cref="MaintenanceWindows"/>), which files it wrote (<see cref="ManagedFiles"/>) and what it did with the guardians
+/// (<see cref="GuardianRecords"/>). Missing or unreadable
 /// records are empty: the analysis is then the same as without them.
 /// </summary>
 public interface IToolkitRecords
@@ -13,6 +15,9 @@ public interface IToolkitRecords
     MaintenanceWindows Maintenance();
 
     ManagedFiles Managed();
+
+    /// <summary>What the installer did with the guardians and which ones a person left out.</summary>
+    GuardianRecords Guardians() => GuardianRecords.None;
 }
 
 /// <summary>No records: a simulated host, a collector, a test.</summary>
