@@ -191,7 +191,7 @@ It prints the machine's **public address**. Azure sends an e-mail to every addre
 | `vmName` | `sentinel-01` | Name of the machine |
 | `adminPublicKey` | — | Your SSH **public** key. Required |
 | `identityId` | — | Your own identity. Empty: the machine gets one |
-| `allowedHttpsSources` | nobody | Who may reach port 443 |
+| `allowedHttpsSources` | nobody | Who may reach port 443, and only that port. The monitoring page listens on port 8471, and the template has no parameter and no rule for it: choose one of the [ways in for the page](architecture.md#the-page-from-outside-the-office) |
 | `alertEmails` | nobody | Who is told when the machine stops: a list of e-mail addresses, like `'["a@example.com","b@example.com"]'` |
 | `entraLogin` | `false` | `true`: people sign in with their Microsoft Entra ID account. See [step 4](#4-open-a-terminal-on-the-machine) |
 | `vmSize` | `Standard_B2s` | Take a size with 8 GB if you add Suricata |

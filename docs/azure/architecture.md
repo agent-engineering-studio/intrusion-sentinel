@@ -123,8 +123,18 @@ sequenceDiagram
   log's records is then that private one too.
 - The **key** is what says who is calling. Give the application a key of its own, with the role that only reads
   (`query`), never the machine's main key: it can be revoked alone, and it cannot propose a fix or ask for an action.
-- Private Link drops a connection that stays silent for about five minutes. A long MCP session needs a keep-alive
-  shorter than that.
+  On the machine, `sudo ./install.sh --read-key my-platform` stores one (it asks for the key and keeps only its
+  SHA-256), and `sudo ./install.sh --remove-key my-platform` removes it; the other keys stay as they are.
+- Each key is counted alone for the limit of 120 calls a minute, so a shared address does not mix two callers that
+  have two keys.
+- Private Link drops a connection that stays silent for about five minutes. The MCP server keeps nothing open between
+  two calls (each call is one request and its answer), and nginx closes a connection that stays idle after 75 seconds
+  by default, well before that: do not raise `keepalive_timeout` above four minutes in the site that serves
+  `/intrusion-mcp/`. A single call that stays silent for more than 60 seconds is cut by nginx (`proxy_read_timeout`),
+  not by Private Link.
+- A [test from the lab](../lab.md#test-an-application-on-azure) cannot be judged through this way: the server sees
+  the private address, not the lab's public one, and every trial ends `not judged` (`address-unknown`). Run the lab
+  through a way where nginx sees the lab's own public address.
 - Only IPv4 and TCP pass.
 
 **What it does not do.** A private endpoint serves an application inside Azure. It does not help a person at home: a

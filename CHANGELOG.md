@@ -10,6 +10,12 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 - Guide [Protecting the machine on Azure](docs/azure/architecture.md): a diagram of every way in and out of the machine
   that watches, what closes each one, and a private way in for an application of yours through Azure Private Link. The
   private way is a design from Microsoft's documentation: the template does not create it yet.
+- **A key that only reads, for another program.** `sudo ./install.sh --read-key <id>` stores a key with the role `query`
+  and an id of its own, for an agent platform or a SIEM; `--remove-key <id>` removes it alone. Before, such a key was
+  written by hand in `/etc/intrusion-sentinel/env`. The main key is never the one to give to another program.
+- [Protecting the machine on Azure](docs/azure/architecture.md) now says what holds behind a private endpoint: each key
+  is counted alone, idle connections close before Private Link drops them, and a test from the lab is not judged through
+  that way.
 
 ### Changed
 - **The guides of each cloud have a folder of their own.** The three guides for Azure moved to

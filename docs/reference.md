@@ -1237,7 +1237,7 @@ The password sign-in never gives a permit: there "administrator" is a kind of ac
 holds while it is not expired, its host is still a target of the same kind, production is inside its window, and its
 operator is an administrator of the machine now; the server log has a line `TRIAL PERMIT given to …` for each. One permit
 at a time is live for an application. At most 50 permits are kept. The address the lab's check came from is read from
-`X-Real-IP`, which the nginx location of the API must set (see [Where it answers](#3-where-it-answers)). A wrong code and an unknown one get the same answer.
+`X-Real-IP`, which the nginx location of the API must set (see [Where it answers](#3-where-it-answers)). Through a private endpoint that address is a private one, never the lab's: the trials then end `not judged` (`address-unknown`). A wrong code and an unknown one get the same answer.
 
 What the lab writes for each expected signal of a trial:
 
@@ -1392,7 +1392,7 @@ maintenance. A window lasts at most an hour.
   install. The server decides it, by the page's own key. A reverse proxy of your own that shows `/api/summary` to
   people with another key asks for the same view with the header `X-Xrc-Public-View: 1`, which is still honoured.
 
-Options: `--new-key` (replace the key), `--propose-key` (a second key that may also propose fixes), `--no-start` (install without starting, for images built ahead), and
+Options: `--new-key` (replace the key), `--propose-key` (a second key that may also propose fixes), `--read-key ID` and `--remove-key ID` (a key that only reads, for another program), `--no-start` (install without starting, for images built ahead), and
 `--with` to install the security packages the server does not have yet:
 
 ```bash
@@ -2252,7 +2252,7 @@ records the key's id as its source (`mcp:propose`, `api:propose`).
 |---|---|---|
 | `Server:Mode` | `logs` | `logs` or `simulated`; `collector` and `agent` are [experimental](#a-server-nobody-can-call-collector-and-agent-experimental), and so is [`azure`](#azure-experimental) |
 | `ApiKeys:Hash` | — | SHA-256 of the key |
-| `ApiKeys:Keys:n:Hash`, `:Id`, `:Roles` | — | Further keys; `Roles` is `query` (default) or `propose` (see [Authentication](#authentication)) |
+| `ApiKeys:Keys:n:Hash`, `:Id`, `:Roles` | — | Further keys; `Roles` is `query` (default) or `propose` (see [Authentication](#authentication)). The install writes them: number 1 is the propose key, the read keys of `--read-key` start at 3 |
 | `Remediation:ProposalsPath` | `proposals.json` in the service's state folder | Where the proposed fixes are kept (`/var/lib/intrusion-sentinel/proposals.json` on a server). Written only by the web service; the executor reads it |
 | `Remediation:DecisionsPath` | `/var/lib/sentinel-remediation/decisions.json` | The executor's decisions and outcomes. Read only by the web service: only the root executor writes it |
 | `Remediation:ExecutorPath` | `/usr/local/sbin/xrc-remediate` | Its presence is what `executorInstalled` reports |
@@ -2516,6 +2516,8 @@ Options, after `sudo ./install.sh`:
 | `--with a,b,c` | Also installs and configures these guardians: `fail2ban`, `crowdsec`, `suricata`, `falco`, `modsecurity`, `wireguard`, `egressfilter`, `audit`, `remediation`, `decoys` (needs `falco`). All in detection mode; UFW is never switched on; `remediation` changes nothing until a person approves a fix |
 | `--new-key` | Replaces the stored key (the old one stops working at once); a propose key stays |
 | `--propose-key` | Stores or replaces a second key with the `propose` role (reads and proposes fixes, never decides them), for [Claude Desktop](#connect-claude-desktop); asked on the terminal or from `INTRUSION_MCP_PROPOSE_KEY` |
+| `--read-key ID` | Stores or replaces a key that only reads (role `query`) with an id of its own, for another program such as an agent platform or a SIEM, which must never hold the main key. Asked on the terminal or from `INTRUSION_MCP_READ_KEY`; only its SHA-256 is stored. The id is a lowercase letter, then lowercase letters, digits or hyphens (2 to 31 characters), and not `propose`, `dashboard` or `platform`. A key that is already stored for another use is refused |
+| `--remove-key ID` | Removes the read key with this id: it stops working when the service restarts. The other keys stay |
 | `--env-file FILE` | Reads the variables below from a file of `KEY=value` lines ([`install.env.example`](deploy/linux/install.env.example), in the package): the way to give keys, passwords and the Telegram token without the command line or the shell's history. The file must be root's only (`chmod 600`, else the install stops), outside the package folder (a new package replaces it). Read as data, never run; only the toolkit's own variables are accepted (another name stops the install, naming the line, never its value). A variable already in the environment wins over the file |
 | `--no-dashboard` | No monitoring page (and no nginx site for it) |
 | `--no-start` | Installs everything but starts nothing: for a disk image prepared in advance (the VPN key is then made at the first start) |

@@ -14,6 +14,13 @@
 #                store (or replace) a second key, with the propose role: it may read and propose fixes, never decide
 #                them (for Claude Desktop through mcp-remote). Asked on the terminal, or read from
 #                INTRUSION_MCP_PROPOSE_KEY (which alone is enough, without the option); only its SHA-256 is stored
+#   --read-key ID
+#                store (or replace) a key that only reads (role query), with an id of its own, for another program: an
+#                agent platform, a SIEM. Never give such a program the main key. Asked on the terminal, or read from
+#                INTRUSION_MCP_READ_KEY; only its SHA-256 is stored. The id is 2 to 31 characters: a lowercase letter,
+#                then lowercase letters, digits or hyphens (my-platform)
+#   --remove-key ID
+#                remove the read key with this id: it stops working when the service restarts. The other keys stay
 #   --with fail2ban,crowdsec,suricata,falco,modsecurity,wireguard,egressfilter,audit,remediation,decoys
 #                also install and configure these security packages (guardians.sh), idempotently, in detection mode;
 #                wireguard is the customer's VPN (VPN_ENDPOINT, VPN_SUBNET, VPN_PORT, VPN_LAN, VPN_DNS: see guardians.sh),
@@ -83,7 +90,24 @@
 # The server's place on the map is found automatically from its public IP (geolocated); nothing to configure.
 set -euo pipefail
 
+# read-keys: begin
+# The number of the key with this id in $ETC_DIR/env, or nothing.
+key_index() { sed -n "/^ApiKeys__Keys__\([0-9][0-9]*\)__Id=$1\$/{s//\1/p;q;}" "$ETC_DIR/env" 2>/dev/null || true; }
+# The first number from 3 that no key uses: 1 is the propose key, 2 was the act key of an earlier version.
+free_key_index() {
+  local n=3
+  while grep -q "^ApiKeys__Keys__${n}__" "$ETC_DIR/env" 2>/dev/null; do n=$((n + 1)); done
+  echo "$n"
+}
+# An id of a read key: never one the toolkit uses itself.
+valid_key_id() { [[ "$1" =~ ^[a-z][a-z0-9-]{1,30}$ && "$1" != propose && "$1" != dashboard && "$1" != platform ]]; }
+# True when another key (not number $2) already has this SHA-256: a read key is never a copy of a stronger one.
+hash_in_use() { [[ -n "$(grep -v "^ApiKeys__Keys__${2}__" "$ETC_DIR/env" 2>/dev/null | grep "Hash=$1\$" || true)" ]]; }
+# read-keys: end
+
 START=1
+READ_KEY=""
+REMOVE_KEY=""
 NEW_KEY=0
 PROPOSE_KEY=0
 DASHBOARD=1
@@ -94,6 +118,9 @@ while [[ $# -gt 0 ]]; do
     --no-start) START=0 ;;
     --new-key)  NEW_KEY=1 ;;
     --propose-key) PROPOSE_KEY=1 ;;
+    --read-key|--remove-key)
+      [[ $# -ge 2 ]] && valid_key_id "$2" || { echo "$1 needs an id: a lowercase letter, then lowercase letters, digits or hyphens (2 to 31), not propose, dashboard or platform" >&2; exit 2; }
+      if [[ "$1" == --read-key ]]; then READ_KEY="$2"; else REMOVE_KEY="$2"; fi; shift ;;
     --no-dashboard) DASHBOARD=0 ;;
     --env-file) [[ $# -ge 2 ]] || { echo "--env-file needs a file" >&2; exit 2; }; ENV_FILE_IN="$2"; shift ;;
     --env-file=*) ENV_FILE_IN="${1#--env-file=}" ;;
@@ -304,6 +331,30 @@ fi
 if [[ -f "$ETC_DIR/env" ]] && grep -q '^ApiKeys__\(Keys__2__\|Roles__\)' "$ETC_DIR/env"; then
   set_key_lines 'ApiKeys__Keys__2__'; set_key_lines 'ApiKeys__Roles__'
   echo "act key: removed (the main key asks for the agents' actions)"
+fi
+
+# A read key of another program (ApiKeys:Keys:n from 3, role query): removed and added by its id, the others untouched.
+if [[ -n "$REMOVE_KEY" ]]; then
+  N="$(key_index "$REMOVE_KEY")"
+  if [[ -n "$N" && $N -ge 3 ]]; then
+    set_key_lines "ApiKeys__Keys__${N}__"
+    echo "read key $REMOVE_KEY: removed (it stops working when the service restarts)"
+  else
+    echo "read key $REMOVE_KEY: none stored"
+  fi
+fi
+if [[ -n "$READ_KEY" ]]; then
+  grep -q '^ApiKeys__Hash=' "$ETC_DIR/env" 2>/dev/null \
+    || { echo "a read key needs the main key first: run install.sh once without --no-start, or give INTRUSION_MCP_API_KEY" >&2; exit 1; }
+  if [[ -n "${INTRUSION_MCP_READ_KEY:-}" ]]; then RKEY="$INTRUSION_MCP_READ_KEY"; else read -rsp "Read key for $READ_KEY (reads only): " RKEY; echo; fi
+  [[ ${#RKEY} -ge 24 ]] || { echo "the read key must be at least 24 characters" >&2; exit 1; }
+  RHASH="$(printf '%s' "$RKEY" | sha256sum | cut -d' ' -f1)"
+  unset RKEY
+  N="$(key_index "$READ_KEY")"
+  [[ -n "$N" && $N -ge 3 ]] || N="$(free_key_index)"
+  hash_in_use "$RHASH" "$N" && { echo "this key is already stored for another use: a read key must be a key of its own" >&2; exit 1; }
+  set_key_lines "ApiKeys__Keys__${N}__" "ApiKeys__Keys__${N}__Id=$READ_KEY" "ApiKeys__Keys__${N}__Hash=$RHASH" "ApiKeys__Keys__${N}__Roles__0=query"
+  echo "read key $READ_KEY: stored (its SHA-256 only)"
 fi
 
 # The public address for the AI agent (Connection:PublicUrl), checked before the file is written. The server's place
