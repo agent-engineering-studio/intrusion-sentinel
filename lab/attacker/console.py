@@ -7,6 +7,11 @@ A different server running the package can be tested instead ("Server da testare
 - its host name is listed in EXTERNAL_TARGETS (lab/.env; empty, the default: external testing is off);
 - the operator confirms they hold written authorisation from the server's owner to test it;
 - GET {url}/status answers 200 with the server's own API key, proving the operator can already read it.
+A trial of an application on Azure that a server watches (specification 010) is another thing, with stricter rules: it
+starts only with a permit that an administrator got on the watching server's page, and the page of this console takes
+the permit's code and nothing else (arming.py). The watching server's address and key are in lab/.env, and the
+application's host is in TRIAL_TARGETS, a list of its own: a host there is never armed the older way below.
+
 Against an external server only the web-layer scenarios run (never the request flood, SSH, port scans or Metasploit),
 from this container's own address. Every arming and every run is written to the audit log (stdout, as JSON lines).
 See RESPONSIBLE_USE.md.
@@ -22,7 +27,12 @@ import urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
+import arming
+import checks
+import report
 import scenarios
+import trial
+import trials
 
 LAB_API = f"http://{os.environ.get('TARGET_IT', '198.51.100.20')}/intrusion-mcp/api/"
 KEY = os.environ["LAB_API_KEY"]
@@ -30,13 +40,32 @@ STATIC = Path(__file__).parent / "static"
 TUNNEL = os.environ.get("TUNNEL_CONTROLLER", "http://tunnel:8092")
 # The external hosts an operator may arm, besides lab-01: exact host names, comma-separated. Empty: none.
 ALLOWED_EXTERNAL = {h.strip().lower() for h in os.environ.get("EXTERNAL_TARGETS", "").split(",") if h.strip()}
+# The applications a trial with a permit may be sent to (specification 010): exact host names. A list of its own: a host
+# here is tested only with a permit, through the sender and its limits, never as a "server da testare".
+TRIAL_TARGETS = {h.strip().lower() for h in os.environ.get("TRIAL_TARGETS", "").split(",") if h.strip()}
+# The names this console is opened with. A request that names another host, or comes from a page of another site, is
+# not this console's page: refused before anything is read or done.
+OWN_HOSTS = {"localhost:8090", "127.0.0.1:8090"}
+OWN_ORIGINS = {"http://" + host for host in OWN_HOSTS}
 runner = scenarios.Runner()
+# What a trial says while it runs, for the page: the last lines, as plain text.
+_trial_log = []
+
+
+def trial_log(it, en=None):
+    _trial_log.append({"t": time.strftime("%H:%M:%S"), "msg": trials.clean_text(it, 200), "msg_en": trials.clean_text(en or it, 200)})
+    del _trial_log[:-200]
 
 
 def audit(event, **fields):
     """One JSON line per security-relevant action, on stdout (docker logs intrusion-lab-attacker). Never the key."""
     print(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "audit": event, **fields}, ensure_ascii=False), flush=True)
 scenarios.start_c2()
+
+# The desk of the trials. The check sets are read here: a set that breaks a rule stops the console at its start.
+desk = arming.Desk(TRIAL_TARGETS, checks.load(), server=os.environ.get("TRIAL_SERVER"), key=os.environ.get("TRIAL_SERVER_KEY"),
+                   watch=os.environ.get("TRIAL_WATCH_API"), watch_key=os.environ.get("TRIAL_WATCH_KEY"),
+                   lab_target=os.environ.get("TARGET_INTERNET", "203.0.113.250"), audit=audit, count=len(trials.read()))
 
 # The server under test. None = lab-01 (the default). Otherwise {"api": base, "key": key, "host": hostname, "web": host}
 # after its key has been verified. Guarded by a lock: the HTTP server is threaded.
@@ -86,10 +115,58 @@ class Handler(BaseHTTPRequestHandler):
             t = current_target()
             return self._send(200, {"mode": t["mode"], "host": t.get("host"), "api": None if t["mode"] == "lab" else t["api"],
                                     "external_enabled": bool(ALLOWED_EXTERNAL)})
+        if url.path == "/api/trial":
+            if not self._own_page(reading=True):
+                return self._send(403, {"error": "not a request of this console's page"})
+            state, kept = desk.state(), trials.read()
+            # The report of the armed application, or of the one tried last (lab-01, with no permit).
+            about = state.get("host") or next(iter(report.hosts(kept)), None)
+            return self._send(200, {**state, "log": _trial_log[-60:], "trials": kept[-20:][::-1],
+                                    "report": report.build(kept, about) if about else None,
+                                    "scenarios": [{"id": s[0], "expect": s[2], "title": s[3], "title_en": s[4]} for s in trial.SCENARIOS]})
+        return self._send(404, {"error": "not found"})
+
+    def _own_page(self, reading=False):
+        """Whether a request about the trials comes from this console's own page: asked for by the console's own name,
+        and, when it does something, sent as JSON by a page of the console itself. A form or a script of another site
+        cannot do that, and a name that was pointed at this machine is not the console's."""
+        if (self.headers.get("Host") or "").lower() not in OWN_HOSTS:
+            return False
+        origin = self.headers.get("Origin")
+        if origin is not None and origin.lower() not in OWN_ORIGINS:
+            return False
+        return reading or (self.headers.get("Content-Type") or "").lower().startswith("application/json")
+
+    def _trial(self, parts):
+        """The trials of specification 010: a code arms, a button starts one fixed scenario, a button stops it."""
+        if not self._own_page():
+            return self._send(403, {"error": "not a request of this console's page"})
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+            body = json.loads(self.rfile.read(max(0, min(length, 1024))) or b"{}")
+        except (ValueError, json.JSONDecodeError):
+            return self._send(400, {"error": "richiesta non valida"})
+        if not isinstance(body, dict):
+            body = {}
+        if parts == ["arm"]:
+            state, error = desk.arm(body.get("code"))
+            return self._send(200, state) if state else self._send(403, {"error": error})
+        if parts == ["disarm"]:
+            desk.disarm()
+            return self._send(200, desk.state())
+        if parts == ["stop"]:
+            return self._send(200, {"stopped": desk.stop()})
+        if len(parts) == 2 and parts[0] == "run":
+            # The target is named, and for an armed application the code is given again: who reaches this console
+            # without the code starts nothing outside the lab.
+            number, error = desk.start(parts[1], trial_log, target=str(body.get("target", "")), code=body.get("code"))
+            return self._send(202, {"trial": number}) if number else self._send(409, {"error": error})
         return self._send(404, {"error": "not found"})
 
     def do_POST(self):
         parts = urllib.parse.urlsplit(self.path).path.strip("/").split("/")
+        if parts[:2] == ["api", "trial"]:
+            return self._trial(parts[2:])
         if len(parts) == 4 and parts[:2] == ["api", "scenarios"] and parts[3] == "run":
             target = current_target()
             run, error = runner.start(parts[2], target)
@@ -129,6 +206,10 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             return self._send(400, {"error": "l'indirizzo deve essere http(s)://…"})
         host = parsed.hostname.lower()
+        # An application of the trials is tested only with a permit, through the sender and its limits.
+        if host in TRIAL_TARGETS:
+            audit("external-refused", host=host, reason="a host of TRIAL_TARGETS is tested only with a permit")
+            return self._send(403, {"error": f"{host} è in TRIAL_TARGETS: si prova solo con un permesso, dal riquadro delle prove"})
         # Outside the lab: only an allow-listed host, only with the owner's written authorisation, and always on record.
         # Checked before anything is sent to that host. lab-01's own public address (its Dev Tunnel) is the lab.
         if host not in ALLOWED_EXTERNAL and host != lab_tunnel_host():

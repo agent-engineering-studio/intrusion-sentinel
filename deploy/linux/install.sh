@@ -14,6 +14,13 @@
 #                store (or replace) a second key, with the propose role: it may read and propose fixes, never decide
 #                them (for Claude Desktop through mcp-remote). Asked on the terminal, or read from
 #                INTRUSION_MCP_PROPOSE_KEY (which alone is enough, without the option); only its SHA-256 is stored
+#   --read-key ID
+#                store (or replace) a key that only reads (role query), with an id of its own, for another program: an
+#                agent platform, a SIEM. Never give such a program the main key. Asked on the terminal, or read from
+#                INTRUSION_MCP_READ_KEY; only its SHA-256 is stored. The id is 2 to 31 characters: a lowercase letter,
+#                then lowercase letters, digits or hyphens (my-platform)
+#   --remove-key ID
+#                remove the read key with this id: it stops working when the service restarts. The other keys stay
 #   --with fail2ban,crowdsec,suricata,falco,modsecurity,wireguard,egressfilter,audit,remediation,decoys
 #                also install and configure these security packages (guardians.sh), idempotently, in detection mode;
 #                wireguard is the customer's VPN (VPN_ENDPOINT, VPN_SUBNET, VPN_PORT, VPN_LAN, VPN_DNS: see guardians.sh),
@@ -83,7 +90,44 @@
 # The server's place on the map is found automatically from its public IP (geolocated); nothing to configure.
 set -euo pipefail
 
+# read-keys: begin
+# The numbers of the keys with this id in $ETC_DIR/env, one a line.
+key_numbers() { sed -n "s/^ApiKeys__Keys__\([0-9][0-9]*\)__Id=$1[[:space:]]*\$/\1/p" "$ETC_DIR/env" 2>/dev/null || true; }
+# The number of the read key with this id (3 or more), or nothing.
+key_index() {
+  local n
+  while IFS= read -r n; do if (( 10#$n >= 3 )); then echo "$n"; return 0; fi; done < <(key_numbers "$1")
+  return 0
+}
+# The number of a key with this id that is not a read key (0 to 2, written by hand), or nothing.
+low_key_index() {
+  local n
+  while IFS= read -r n; do if (( 10#$n < 3 )); then echo "$n"; return 0; fi; done < <(key_numbers "$1")
+  return 0
+}
+# The first number from 3 that no key uses: 1 is the propose key, 2 was the act key of an earlier version.
+free_key_index() {
+  local n=3
+  while grep -q "^ApiKeys__Keys__${n}__" "$ETC_DIR/env" 2>/dev/null; do n=$((n + 1)); done
+  echo "$n"
+}
+# An id of a read key: never one the toolkit uses itself, the page's key included (Page:KeyId, if it was changed).
+valid_key_id() {
+  local LC_ALL=C
+  [[ "$1" =~ ^[a-z][a-z0-9-]{1,30}$ && "$1" != propose && "$1" != dashboard && "$1" != platform ]] || return 1
+  local etc="${ETC_DIR:-/etc/intrusion-sentinel}"
+  ! grep -qsh "^Page__KeyId=$1[[:space:]]*\$" "$etc/env" "$etc"/*.env
+}
+# True when another key (not number $2) already has this SHA-256, in the service's keys or the page's: a read key is
+# never a copy of another. Compared as the server does: any case, spaces at the end ignored.
+hash_in_use() {
+  [[ -n "$(cat "$ETC_DIR/env" "$ETC_DIR/dashboard.env" 2>/dev/null | grep -v "^ApiKeys__Keys__${2}__" | grep -i "Hash=$1[[:space:]]*\$" || true)" ]]
+}
+# read-keys: end
+
 START=1
+READ_KEY=""
+REMOVE_KEY=""
 NEW_KEY=0
 PROPOSE_KEY=0
 DASHBOARD=1
@@ -94,6 +138,9 @@ while [[ $# -gt 0 ]]; do
     --no-start) START=0 ;;
     --new-key)  NEW_KEY=1 ;;
     --propose-key) PROPOSE_KEY=1 ;;
+    --read-key|--remove-key)
+      [[ $# -ge 2 ]] && valid_key_id "$2" || { echo "$1 needs an id: a lowercase letter, then lowercase letters, digits or hyphens (2 to 31), not propose, dashboard or platform" >&2; exit 2; }
+      if [[ "$1" == --read-key ]]; then READ_KEY="$2"; else REMOVE_KEY="$2"; fi; shift ;;
     --no-dashboard) DASHBOARD=0 ;;
     --env-file) [[ $# -ge 2 ]] || { echo "--env-file needs a file" >&2; exit 2; }; ENV_FILE_IN="$2"; shift ;;
     --env-file=*) ENV_FILE_IN="${1#--env-file=}" ;;
@@ -120,7 +167,7 @@ OLD_VERSION="$(cat "$APP_DIR/VERSION" 2>/dev/null || true)"
 
 # --env-file: KEY=value lines, read as data (never run as a script), only the toolkit's own settings. A variable already
 # in the environment wins. Errors name the line, never its value (it may be a key or a token).
-ENV_KEYS_RE='^(INTRUSION_MCP_(API_KEY|API_KEY_HASH|PROPOSE_KEY)|PUBLIC_URL|SITE_(TITLE|LOGO)|TRUSTED_SOURCES|CROWDSEC_BOUNCER_COMMUNITY|DASHBOARD_(USER|PASSWORD|ALLOW|PORT)|VPN_[A-Z0-9_]+|SURICATA_INTERFACE|EGRESS_[A-Z0-9_]+|TELEGRAM_(BOT_TOKEN|CHAT_ID)|TEAMS_WORKFLOW_URL|ALERTS_(LANGUAGE|PAGE_URL)|INVESTIGATION_(CROWDSEC_CTI_KEY|ABUSEIPDB_KEY|GREYNOISE_KEY|RDAP|REVERSE_DNS)|ABUSE_REPORT_SIGNATURE|DECOY_(READERS|WEB_PATHS))$'
+ENV_KEYS_RE='^(INTRUSION_MCP_(API_KEY|API_KEY_HASH|PROPOSE_KEY|READ_KEY)|PUBLIC_URL|SITE_(TITLE|LOGO)|TRUSTED_SOURCES|CROWDSEC_BOUNCER_COMMUNITY|DASHBOARD_(USER|PASSWORD|ALLOW|PORT)|VPN_[A-Z0-9_]+|SURICATA_INTERFACE|EGRESS_[A-Z0-9_]+|TELEGRAM_(BOT_TOKEN|CHAT_ID)|TEAMS_WORKFLOW_URL|ALERTS_(LANGUAGE|PAGE_URL)|INVESTIGATION_(CROWDSEC_CTI_KEY|ABUSEIPDB_KEY|GREYNOISE_KEY|RDAP|REVERSE_DNS)|ABUSE_REPORT_SIGNATURE|DECOY_(READERS|WEB_PATHS))$'
 load_env_file() {
   local file="$1" line key value n=0
   [[ -f "$file" && -r "$file" ]] || { echo "--env-file: $file not found" >&2; exit 2; }
@@ -228,6 +275,27 @@ if [[ -n "${TRUSTED_SOURCES:-}" && "${TRUSTED_SOURCES,,}" != none ]]; then
   done
 fi
 
+# The read key of another program: asked and checked here, before anything on the host changes.
+RKEY="${INTRUSION_MCP_READ_KEY:-}"; export -n INTRUSION_MCP_READ_KEY 2>/dev/null || true; unset INTRUSION_MCP_READ_KEY
+RHASH=""
+for id in "$READ_KEY" "$REMOVE_KEY"; do
+  [[ -n "$id" ]] || continue
+  N="$(low_key_index "$id")"
+  [[ -z "$N" ]] || { echo "a key with the id $id is number $N in $ETC_DIR/env and is not a read key: change it by hand" >&2; exit 2; }
+done
+if [[ -n "$READ_KEY" ]]; then
+  if grep -qs '"Keys"' "$APP_DIR/appsettings.Production.json"; then
+    echo "--read-key: $APP_DIR/appsettings.Production.json has keys of its own (\"Keys\"): keep the keys in $ETC_DIR/env only, then run again" >&2; exit 2
+  fi
+  [[ -n "$RKEY" ]] || { read -rsp "Read key for $READ_KEY (reads only): " RKEY; echo; }
+  [[ ${#RKEY} -ge 24 ]] || { echo "the read key must be at least 24 characters" >&2; exit 2; }
+  RHASH="$(printf '%s' "$RKEY" | sha256sum | cut -d' ' -f1)"
+  if hash_in_use "$RHASH" "$(key_index "$READ_KEY")"; then
+    echo "this key is already stored for another use: a read key must be a key of its own" >&2; exit 2
+  fi
+fi
+unset RKEY
+
 if [[ -n "$OLD_VERSION" ]]; then echo "upgrading $OLD_VERSION -> $NEW_VERSION"; else echo "installing $NEW_VERSION"; fi
 
 # From here on the host changes: the window in which Falco's alerts on accounts, sudoers and units are this install's,
@@ -304,6 +372,38 @@ fi
 if [[ -f "$ETC_DIR/env" ]] && grep -q '^ApiKeys__\(Keys__2__\|Roles__\)' "$ETC_DIR/env"; then
   set_key_lines 'ApiKeys__Keys__2__'; set_key_lines 'ApiKeys__Roles__'
   echo "act key: removed (the main key asks for the agents' actions)"
+fi
+
+# A read key of another program (ApiKeys:Keys:n from 3, role query): removed and added by its id, the others untouched.
+# Every check is made before the first change: a refusal never leaves a key half removed.
+if [[ -n "$READ_KEY" ]]; then
+  grep -q '^ApiKeys__Hash=' "$ETC_DIR/env" 2>/dev/null \
+    || { echo "a read key needs the main key first: run install.sh once without --no-start, or give INTRUSION_MCP_API_KEY" >&2; exit 1; }
+  # Again, now that this run's main and propose keys are written.
+  if hash_in_use "$RHASH" "$(key_index "$READ_KEY")"; then
+    echo "this key is already stored for another use: a read key must be a key of its own" >&2; exit 1
+  fi
+fi
+if [[ -n "$REMOVE_KEY" ]]; then
+  N="$(key_index "$REMOVE_KEY")"
+  if [[ -n "$N" ]]; then
+    set_key_lines "ApiKeys__Keys__${N}__"
+    echo "read key $REMOVE_KEY: removed (it stops working when the service restarts)"
+  else
+    echo "read key $REMOVE_KEY: none stored"
+  fi
+fi
+if [[ -n "$READ_KEY" ]]; then
+  N="$(key_index "$READ_KEY")"
+  if [[ -n "$N" ]]; then
+    # The key is replaced; its other lines (a tenant, written by hand) stay.
+    set_key_lines "ApiKeys__Keys__${N}__Hash=" "ApiKeys__Keys__${N}__Hash=$RHASH"
+    set_key_lines "ApiKeys__Keys__${N}__Roles__" "ApiKeys__Keys__${N}__Roles__0=query"
+  else
+    N="$(free_key_index)"
+    set_key_lines "ApiKeys__Keys__${N}__" "ApiKeys__Keys__${N}__Id=$READ_KEY" "ApiKeys__Keys__${N}__Hash=$RHASH" "ApiKeys__Keys__${N}__Roles__0=query"
+  fi
+  echo "read key $READ_KEY: stored (its SHA-256 only; it works when the service restarts)"
 fi
 
 # The public address for the AI agent (Connection:PublicUrl), checked before the file is written. The server's place
@@ -400,7 +500,7 @@ unset TG_TOKEN TEAMS_URL
 
 install -m 0644 "$HERE/$SERVICE.service" "$UNIT"
 managed_record "$UNIT"
-# The azure mode (experimental, docs/azure.md): a second service, installed switched off. Only a person enables it.
+# The azure mode (experimental, docs/azure/connect.md): a second service, installed switched off. Only a person enables it.
 install -m 0644 "$HERE/$SERVICE-azure.service" "/etc/systemd/system/$SERVICE-azure.service"
 managed_record "/etc/systemd/system/$SERVICE-azure.service"
 # One more workspace is one instance of the template: $SERVICE-azure@<name>, with /etc/intrusion-sentinel/azure.d/<name>.env.
@@ -494,6 +594,7 @@ and allow only the AI agent's outbound addresses (and, for Claude Desktop throug
       allow <AI agent address>;
       deny  all;
       proxy_pass http://127.0.0.1:8470/;
+      proxy_set_header X-Real-IP $remote_addr;   # the caller's own address, for the permit of a trial
       proxy_http_version 1.1;
       proxy_buffering off;
   }

@@ -1,6 +1,6 @@
 # A machine on Azure for Intrusion Sentinel
 
-To [watch an application on Azure](azure.md), Intrusion Sentinel needs a small Linux machine. This page creates it on
+To [watch an application on Azure](connect.md), Intrusion Sentinel needs a small Linux machine. This page creates it on
 Azure with one template, [`deploy/azure/sentinel-vm.bicep`](https://github.com/agent-engineering-studio/intrusion-sentinel/blob/main/deploy/azure/sentinel-vm.bicep).
 
 > **Experimental.** The template was tried on one real subscription: the creation, the alert by e-mail and a terminal
@@ -20,7 +20,10 @@ All the values below are **examples**. Replace every `CHANGE` with yours.
 | An alert by e-mail (optional) | Tells you when the machine stops: from then on nobody watches the logs |
 
 The template gives **no permission** to anyone. The permission to read the logs is given by a person:
-[Connect Azure, step 3](azure.md#3-give-it-permission-to-read).
+[Connect Azure, step 3](connect.md#3-give-it-permission-to-read).
+
+How the machine is closed, door by door, and how an application of yours reaches it without a port open to the
+internet: [Protecting the machine](architecture.md).
 
 **Where to put it.** In a resource group of its own, in a subscription **other than the one you watch**: whoever takes
 control of the watched subscription must not be able to switch off the watch.
@@ -70,7 +73,7 @@ Five different things are called "access" on this machine. Each has its own way 
 | A person, for a terminal | The machine | **Azure Bastion** from the Azure portal: no SSH port is open. Either with the SSH key of the administrator `sentinel`, or, with `entraLogin=true`, with their own Microsoft Entra ID account | With Entra ID: whoever may assign roles on the machine. With the key: whoever holds the key file |
 | The machine | Your logs in Azure | Its **managed identity**. No password and no key on the disk: Azure gives it a token | Whoever may assign roles on the Log Analytics workspace: *Log Analytics Data Reader* |
 | An AI agent (Claude) | Intrusion Sentinel's MCP server | A **key** in the header `X-API-Key`. The machine keeps only its fingerprint | Whoever installed: the key is made at install |
-| A person, for the page | The monitoring page | Nothing is shown before signing in. Either a user name and a password kept on the machine (accounts made with `sudo xrc-page`), or their own Microsoft Entra ID account ([how](azure.md#signing-in-to-the-page-with-microsoft-entra-id)) | With the password: whoever is on the machine. With Entra ID: whoever may assign roles on the machine (*Virtual Machine Administrator Login* makes an administrator of the page) |
+| A person, for the page | The monitoring page | Nothing is shown before signing in. Either a user name and a password kept on the machine (accounts made with `sudo xrc-page`), or their own Microsoft Entra ID account ([how](connect.md#signing-in-to-the-page-with-microsoft-entra-id)) | With the password: whoever is on the machine. With Entra ID: whoever may assign roles on the machine (*Virtual Machine Administrator Login* makes an administrator of the page) |
 | Intrusion Sentinel | Your Teams channel | The secret address of a Teams workflow | Whoever made the workflow in Teams |
 
 ### A terminal with a Microsoft Entra ID account
@@ -188,7 +191,7 @@ It prints the machine's **public address**. Azure sends an e-mail to every addre
 | `vmName` | `sentinel-01` | Name of the machine |
 | `adminPublicKey` | — | Your SSH **public** key. Required |
 | `identityId` | — | Your own identity. Empty: the machine gets one |
-| `allowedHttpsSources` | nobody | Who may reach port 443 |
+| `allowedHttpsSources` | nobody | Who may reach port 443, and only that port. The monitoring page listens on port 8471, and the template has no parameter and no rule for it: choose one of the [ways in for the page](architecture.md#the-page-from-outside-the-office) |
 | `alertEmails` | nobody | Who is told when the machine stops: a list of e-mail addresses, like `'["a@example.com","b@example.com"]'` |
 | `entraLogin` | `false` | `true`: people sign in with their Microsoft Entra ID account. See [step 4](#4-open-a-terminal-on-the-machine) |
 | `vmSize` | `Standard_B2s` | Take a size with 8 GB if you add Suricata |
@@ -239,8 +242,8 @@ If Bastion cannot connect, see Microsoft's
 
 ## 5. Install Intrusion Sentinel
 
-On the machine, follow [Install](install.md): the package comes from GitHub, and the firewall lets the machine reach it.
-Then follow [Connect Azure](azure.md) from step 4.
+On the machine, follow [Install](../install.md): the package comes from GitHub, and the firewall lets the machine reach it.
+Then follow [Connect Azure](connect.md) from step 4.
 
 With your own identity, add its **client id** to the settings of step 4, so that the machine signs in as that one:
 
@@ -253,7 +256,7 @@ Azure__ManagedIdentityClientId=CHANGE-the-client-id
 ```
 
 If your organisation must be able to say that nothing leaves Microsoft's services, turn the
-[Azure-only mode](azure.md#azure-only-mode-nothing-leaves-microsofts-services) on once the alerts are on Teams:
+[Azure-only mode](connect.md#azure-only-mode-nothing-leaves-microsofts-services) on once the alerts are on Teams:
 `sudo xrc-perimeter on`.
 
 ## 6. Give the machine a name and a certificate

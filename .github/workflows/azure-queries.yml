@@ -9,7 +9,7 @@ on:
     paths:
       - src/IntrusionSentinel.Core/Cloud/**
       - tests/IntrusionSentinel.Core.Tests/Cloud/**
-      - docs/cloud-ai-attacks.md
+      - docs/azure/ai-attacks.md
       - Directory.Packages.props
       - .github/workflows/azure-queries.yml
   push:
@@ -17,7 +17,7 @@ on:
     paths:
       - src/IntrusionSentinel.Core/Cloud/**
       - tests/IntrusionSentinel.Core.Tests/Cloud/**
-      - docs/cloud-ai-attacks.md
+      - docs/azure/ai-attacks.md
       - Directory.Packages.props
       - .github/workflows/azure-queries.yml
   workflow_dispatch:

@@ -400,7 +400,7 @@ out: an invented registry (`abuse@example.net`) shows the whole dossier.
 whatever keys are set. The registration and the reputation come from Microsoft's threat intelligence (Microsoft Graph,
 `security/threatIntelligence/hosts/{address}/reputation` and `…/whois`), read with the machine's identity, which needs
 the application permission `ThreatIntelligence.Read.All` (a person gives it: see
-[the guide for Azure](azure.md#azure-only-mode-nothing-leaves-microsofts-services)). In the dossier:
+[the guide for Azure](azure/connect.md#azure-only-mode-nothing-leaves-microsofts-services)). In the dossier:
 
 - the reputation's provider is `microsoft-ti`, with Microsoft's class, its score from 0 to 100 and the names of the
   rules that matched. `malicious` and `suspicious` are kept as they are; `neutral` ("seen, nothing against it") is shown
@@ -1209,6 +1209,46 @@ Targeted and dangerous addresses are always listed.
 
 ---
 
+### Trials of an application on Azure
+
+A server that watches an application on Azure can give a **permit** to test that application from the lab
+([specification 010](../specs/010-azure-lab/spec.md), [how to run one](../lab/README.md#trials-of-an-application-on-azure)).
+The server starts nothing and sends nothing: it says who may, against what and until when, and writes it.
+
+Settings, empty by default (no permit can be made):
+
+| Setting | Meaning |
+|---|---|
+| `Trials:Targets:<n>:Host` | An application that may be tested: its exact host name. Not an address, a wildcard or a name with a port |
+| `Trials:Targets:<n>:Production` | `true` for the production one: a shorter permit, and only inside a declared window |
+| `Trials:Targets:<n>:Watch` | The name of the watch of Azure that reads its workspace; empty for the default one |
+| `Trials:PermitsFile` | Where the permits are kept; by default `trial-permits.json` in the service's state directory |
+
+Routes. None is an MCP tool: an AI agent cannot ask for a permit.
+
+| Route | Who | What |
+|---|---|---|
+| `GET /auth/trial-targets` | an administrator of the page, signed in with Microsoft Entra ID | the applications that may be tested |
+| `POST /auth/trial-permits` | the same | a permit for one of them: 1 to 60 minutes (30 for production, inside a window of at most 4 hours), with where the written authorisation is kept. The role is asked again from Azure. The code is shown once and only its SHA-256 is kept |
+| `POST /auth/trial-permits/withdraw` | the same | every live permit stops holding: for a code that was lost, or to end a trial from here (within a minute) |
+| `POST /api/trial-permits/check` | a key of the server | whether a code holds now, with the operator, the host and the address the check came from. At most 30 checks a minute for a key. Azure is asked again at most once a minute for a person |
+
+The password sign-in never gives a permit: there "administrator" is a kind of account, not the role in Azure. A permit
+holds while it is not expired, its host is still a target of the same kind, production is inside its window, and its
+operator is an administrator of the machine now; the server log has a line `TRIAL PERMIT given to …` for each. One permit
+at a time is live for an application. At most 50 permits are kept. The address the lab's check came from is read from
+`X-Real-IP`, which the nginx location of the API must set (see [Where it answers](#3-where-it-answers)). Through a private endpoint that address is a private one, never the lab's: the trials then end `not judged` (`address-unknown`). A wrong code and an unknown one get the same answer.
+
+What the lab writes for each expected signal of a trial:
+
+| Outcome | Meaning |
+|---|---|
+| `stopped and seen` | every request was refused, and the watch reported it |
+| `passed and seen` | at least one request was answered, and the watch reported it |
+| `stopped, not seen` | every request was refused, and the watch said nothing although its source had delivered that time |
+| `passed, not seen` | at least one request was answered and the watch said nothing: the first thing to fix |
+| `not judged` | no verdict, with the reason: `source-missing`, `logs-late`, `address-banned`, `stopped-early`, `not-applicable`, `place-hidden`, `address-unknown` |
+
 ## Two ways to install: directly or in Docker
 
 The toolkit protects **one server**: the one whose logs it reads, whose firewall bans, whose VPN lets people in. It
@@ -1352,7 +1392,7 @@ maintenance. A window lasts at most an hour.
   install. The server decides it, by the page's own key. A reverse proxy of your own that shows `/api/summary` to
   people with another key asks for the same view with the header `X-Xrc-Public-View: 1`, which is still honoured.
 
-Options: `--new-key` (replace the key), `--propose-key` (a second key that may also propose fixes), `--no-start` (install without starting, for images built ahead), and
+Options: `--new-key` (replace the key), `--propose-key` (a second key that may also propose fixes), `--read-key ID` and `--remove-key ID` (a key that only reads, for another program), `--no-start` (install without starting, for images built ahead), and
 `--with` to install the security packages the server does not have yet:
 
 ```bash
@@ -1499,6 +1539,7 @@ location /intrusion-mcp/ {
     allow <AI agent address>;
     deny  all;
     proxy_pass http://127.0.0.1:8470/;
+    proxy_set_header X-Real-IP $remote_addr;   # the caller's own address, for the permit of a trial
     proxy_http_version 1.1;
     proxy_buffering off;
 }
@@ -1587,7 +1628,7 @@ Administrator Login*) is an administrator of the page, everyone else of the orga
 password are then not accepted. `sudo xrc-page entra off` goes back. Only with this sign-in the server talks to
 Microsoft for the page: it reads the sign-in's published keys (`login.microsoftonline.com`) and asks Azure Resource
 Manager (`management.azure.com`) for the person's role. With the password sign-in nothing leaves the machine for it.
-The steps are in [Azure](azure.md#signing-in-to-the-page-with-microsoft-entra-id).
+The steps are in [Azure](azure/connect.md#signing-in-to-the-page-with-microsoft-entra-id).
 
 **Upgrading from a version where the map was open.** The map closes at the upgrade, and `install.sh` says so:
 `CHANGED: the map of the monitoring page is no longer open`. The account the page had becomes an administrator with
@@ -1787,7 +1828,7 @@ Microsoft's". It is not "no packet leaves the machine". What the mode does not c
   customer's own, in other modes of the server. At start such a server says that the mode does not cover it.
 
 What a customer loses with the mode on is in
-[the guide for Azure](azure.md#azure-only-mode-nothing-leaves-microsofts-services).
+[the guide for Azure](azure/connect.md#azure-only-mode-nothing-leaves-microsofts-services).
 
 The answers of Microsoft Graph and of the workspace's function were written from Microsoft's documentation and its
 examples: no real answer was available, and the mode was never turned on on a real machine.
@@ -2211,7 +2252,7 @@ records the key's id as its source (`mcp:propose`, `api:propose`).
 |---|---|---|
 | `Server:Mode` | `logs` | `logs` or `simulated`; `collector` and `agent` are [experimental](#a-server-nobody-can-call-collector-and-agent-experimental), and so is [`azure`](#azure-experimental) |
 | `ApiKeys:Hash` | — | SHA-256 of the key |
-| `ApiKeys:Keys:n:Hash`, `:Id`, `:Roles` | — | Further keys; `Roles` is `query` (default) or `propose` (see [Authentication](#authentication)) |
+| `ApiKeys:Keys:n:Hash`, `:Id`, `:Roles` | — | Further keys; `Roles` is `query` (default) or `propose` (see [Authentication](#authentication)). The install writes them: number 1 is the propose key, the read keys of `--read-key` start at 3 |
 | `Remediation:ProposalsPath` | `proposals.json` in the service's state folder | Where the proposed fixes are kept (`/var/lib/intrusion-sentinel/proposals.json` on a server). Written only by the web service; the executor reads it |
 | `Remediation:DecisionsPath` | `/var/lib/sentinel-remediation/decisions.json` | The executor's decisions and outcomes. Read only by the web service: only the root executor writes it |
 | `Remediation:ExecutorPath` | `/usr/local/sbin/xrc-remediate` | Its presence is what `executorInstalled` reports |
@@ -2289,10 +2330,10 @@ and has not yet been checked against a downloaded file.
 `Server:Mode=azure` reads the logs of an application on Azure through the Log Analytics query API. It is a separate service
 (`intrusion-sentinel-azure`, `127.0.0.1:8472`): it has none of the host's tools, no page, no investigations, fixes or
 actions. The page of the machine's own service shows on its map the places of the attempts each watch reports
-(`GET /api/azure-places`, read from the file `places.json` each watch writes next to its state: [on the page's map](azure.md#on-the-pages-map)). One service reads one workspace: each further one is an instance, `intrusion-sentinel-azure@<name>`, with its own
-key, state and port in `/etc/intrusion-sentinel/azure.d/<name>.env` ([more than one workspace](azure.md#more-than-one-workspace)).
-How to connect it: [Connect Azure](azure.md); a template for its machine: [A machine on Azure](azure-vm.md). The queries run in the tests on Microsoft's Kusto emulator (workflow
-`Azure queries`), and `app-insights` has been read from a real workspace; the other sources not yet: [how it is tested](azure.md#how-it-is-tested).
+(`GET /api/azure-places`, read from the file `places.json` each watch writes next to its state: [on the page's map](azure/connect.md#on-the-pages-map)). One service reads one workspace: each further one is an instance, `intrusion-sentinel-azure@<name>`, with its own
+key, state and port in `/etc/intrusion-sentinel/azure.d/<name>.env` ([more than one workspace](azure/connect.md#more-than-one-workspace)).
+How to connect it: [Connect Azure](azure/connect.md); a template for its machine: [A machine on Azure](azure/machine.md). The queries run in the tests on Microsoft's Kusto emulator (workflow
+`Azure queries`), and `app-insights` has been read from a real workspace; the other sources not yet: [how it is tested](azure/connect.md#how-it-is-tested).
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -2326,7 +2367,7 @@ has no recent reading, or in the last day was too big to read completely; `rules
 [Azure-only mode](#7-the-azure-only-mode-optional) is on and where the alerts go, from the two settings files as they
 are written (names only): `azure-only: off. Alerts: teams`.
 
-**The settings, without a file written by hand.** These are what [the setup](azure.md#the-setup-sign-in-start-it-answer)
+**The settings, without a file written by hand.** These are what [the setup](azure/connect.md#the-setup-sign-in-start-it-answer)
 runs on the machine; a person can run them too, as root. Each takes `--instance <name>` for a named watch.
 
 | Command | What it does |
@@ -2475,6 +2516,8 @@ Options, after `sudo ./install.sh`:
 | `--with a,b,c` | Also installs and configures these guardians: `fail2ban`, `crowdsec`, `suricata`, `falco`, `modsecurity`, `wireguard`, `egressfilter`, `audit`, `remediation`, `decoys` (needs `falco`). All in detection mode; UFW is never switched on; `remediation` changes nothing until a person approves a fix |
 | `--new-key` | Replaces the stored key (the old one stops working at once); a propose key stays |
 | `--propose-key` | Stores or replaces a second key with the `propose` role (reads and proposes fixes, never decides them), for [Claude Desktop](#connect-claude-desktop); asked on the terminal or from `INTRUSION_MCP_PROPOSE_KEY` |
+| `--read-key ID` | Stores or replaces a key that only reads (role `query`) with an id of its own, for another program such as an agent platform or a SIEM, which must never hold the main key. Asked on the terminal or from `INTRUSION_MCP_READ_KEY`; only its SHA-256 is stored. The id is a lowercase letter, then lowercase letters, digits or hyphens (2 to 31 characters), and not `propose`, `dashboard` or `platform`. A key that is already stored for another use is refused |
+| `--remove-key ID` | Removes the read key with this id: it stops working when the service restarts. The other keys stay |
 | `--env-file FILE` | Reads the variables below from a file of `KEY=value` lines ([`install.env.example`](deploy/linux/install.env.example), in the package): the way to give keys, passwords and the Telegram token without the command line or the shell's history. The file must be root's only (`chmod 600`, else the install stops), outside the package folder (a new package replaces it). Read as data, never run; only the toolkit's own variables are accepted (another name stops the install, naming the line, never its value). A variable already in the environment wins over the file |
 | `--no-dashboard` | No monitoring page (and no nginx site for it) |
 | `--no-start` | Installs everything but starts nothing: for a disk image prepared in advance (the VPN key is then made at the first start) |

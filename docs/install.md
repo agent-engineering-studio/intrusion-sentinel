@@ -62,6 +62,7 @@ location /intrusion-mcp/ {
     allow 203.0.113.10;        # example: your office's public address
     deny  all;
     proxy_pass http://127.0.0.1:8470/;
+    proxy_set_header X-Real-IP $remote_addr;   # the caller's own address, for the permit of a trial
     proxy_http_version 1.1;
     proxy_buffering off;
 }
@@ -81,7 +82,7 @@ curl -s -H "X-API-Key: <your key>" https://sentinel.example.com/intrusion-mcp/ap
 before signing in: sign in with the user and password the installer printed, which is the page's first administrator.
 It has three tabs: the **map** of the attacks, **what to fix**, and the **server's status**. For people who must see
 the map only, make a viewer: `sudo xrc-page add <name> --viewer`. On a virtual machine in Azure people can sign in
-with Microsoft Entra ID instead: see [Azure](azure.md#signing-in-to-the-page-with-microsoft-entra-id).
+with Microsoft Entra ID instead: see [Azure](azure/connect.md#signing-in-to-the-page-with-microsoft-entra-id).
 
 **Upgrading from a version where the map was open?** The map now asks to sign in, and `install.sh` says so
 (`CHANGED: the map of the monitoring page is no longer open`). The account the page had is an administrator with the

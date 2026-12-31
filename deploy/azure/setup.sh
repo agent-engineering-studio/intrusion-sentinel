@@ -247,7 +247,7 @@ show_workspace() {
 step "The application to watch"
 graph "resources | where type =~ 'microsoft.operationalinsights/workspaces' | project name, resourceGroup, subscriptionId, id, cid = tostring(properties.customerId) | order by name asc" \
       "data[].[name, resourceGroup, subscriptionId, cid, id]" > "$WORK/workspaces"
-[[ -s "$WORK/workspaces" ]] || stop "no Log Analytics workspace was found" "the logs of the application must be in one (docs/azure.md, step 1)" "send the application's logs to a workspace, then start this again"
+[[ -s "$WORK/workspaces" ]] || stop "no Log Analytics workspace was found" "the logs of the application must be in one (docs/azure/connect.md, step 1)" "send the application's logs to a workspace, then start this again"
 say "Workspaces that hold logs: $(wc -l < "$WORK/workspaces" | tr -d ' ')"
 say "One workspace is one watch, with its own approved hosts and its own key. Choose those of the application: a workspace Azure made by itself ('DefaultWorkspace-...') is usually empty."
 pick_many "Which workspaces hold the logs of the application?" "$WORK/workspaces" show_workspace > "$WORK/chosen"

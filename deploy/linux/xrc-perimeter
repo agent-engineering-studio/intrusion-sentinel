@@ -17,7 +17,7 @@
 # It is about the toolkit's server. The guardians installed beside it (the egress filter's lists, CrowdSec) have their
 # own updates, which this does not change: docs/reference.md lists them.
 # What a person still gives by hand, once: the permission ThreatIntelligence.Read.All of Microsoft Graph to the
-# machine's identity (docs/azure.md). Without it the dossier says that the owner and the reputation are not available.
+# machine's identity (docs/azure/connect.md). Without it the dossier says that the owner and the reputation are not available.
 # Run as root.
 set -euo pipefail
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -127,7 +127,7 @@ on() {
   if [[ -n "$workspace" ]]; then echo "  places of the addresses: asked to the workspace $workspace"
   else echo "  places of the addresses: none (no workspace: give one with xrc-perimeter on --workspace <id>)"; fi
   echo "  owner and reputation of an address: Microsoft's threat intelligence, once the machine's identity has the"
-  echo "  permission ThreatIntelligence.Read.All of Microsoft Graph (a person gives it: docs/azure.md)"
+  echo "  permission ThreatIntelligence.Read.All of Microsoft Graph (a person gives it: docs/azure/connect.md)"
   # Last, and on the error output: it is the line a person must not miss.
   if grep -q '^Alerts__Teams__WorkflowUrl=.' "$ETC_DIR/alerts.env" 2>/dev/null; then echo "  alerts: Microsoft Teams"
   else echo "  ALERTS OFF: Telegram is not used in this mode and Teams is not set. NOBODY WILL BE WARNED until: sudo xrc-alerts teams" >&2; fi

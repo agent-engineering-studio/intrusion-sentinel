@@ -88,9 +88,23 @@ services:
       # External servers the console may arm besides lab-01 (exact host names, comma-separated). Empty: none.
       # Only hosts whose owner gave written authorisation to test them: see RESPONSIBLE_USE.md.
       EXTERNAL_TARGETS: ${EXTERNAL_TARGETS:-}
+      # A trial of an application on Azure (specification 010, RESPONSIBLE_USE.md). Empty, the default: trials stay on
+      # lab-01. The API address and a key of the server that watches the application: the console asks it whether a
+      # permit holds. The watch of Azure's own API and key, when they are not the same. A person writes these in
+      # lab/.env, with the application's exact host name in TRIAL_TARGETS (comma-separated; empty: none). A host there
+      # is tested only with a permit: it cannot be armed as an external server above.
+      TRIAL_TARGETS: ${TRIAL_TARGETS:-}
+      TRIAL_SERVER: ${TRIAL_SERVER:-}
+      TRIAL_SERVER_KEY: ${TRIAL_SERVER_KEY:-}
+      TRIAL_WATCH_API: ${TRIAL_WATCH_API:-}
+      TRIAL_WATCH_KEY: ${TRIAL_WATCH_KEY:-}
+      # Up to 20 addresses of the application that ask who is calling, for the scenario of the refused requests.
+      TRIAL_PROTECTED_PATHS: ${TRIAL_PROTECTED_PATHS:-}
     volumes:
       # The employee's VPN configuration written by lab-01: the lost laptop of the VPN scenarios (read-only here).
       - lab-vpn:/lab/vpn:ro
+      # The records of the trials (specification 010): facts only, kept across a restart.
+      - lab-trials:/lab/trials
     ports:
       - "127.0.0.1:8090:8090"
     networks:
@@ -159,6 +173,7 @@ volumes:
   tunnel-state: {}
   # lab-01 writes an employee's VPN configuration here; the attacker reads it (the "stolen laptop").
   lab-vpn: {}
+  lab-trials: {}
   # lab-01's package state (approved advice): kept by make lab-down and rebuilds, deleted by make lab-reset.
   lab-state: {}
 

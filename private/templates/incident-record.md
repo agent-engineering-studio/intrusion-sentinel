@@ -7,7 +7,7 @@
 - **State: OPEN / CLOSED.** Say whether containment is confirmed.
 - **Source:** who collected the facts, and whether anything was checked again on the logs.
 - **Times:** UTC. Indicators in [indicators.csv](indicators.csv). Generic procedure, queries and checklists in
-  [docs/cloud-ai-attacks.md](../../../docs/cloud-ai-attacks.md).
+  [docs/azure/ai-attacks.md](../../../docs/azure/ai-attacks.md).
 - Do not contact the attackers' hosts or addresses, not even to check.
 
 ## In short

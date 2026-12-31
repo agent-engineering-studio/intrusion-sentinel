@@ -20,6 +20,7 @@
 #   make lab-shell    [SVC=server]             # shell in a lab container
 #   make lab-isolation-check                   # checks that lab-01 and Metasploit cannot reach the internet
 #   make lab-check-bans                        # checks on lab-01 that only a person lifts a person's ban
+#   make lab-check-trials                      # the tests and the scenarios of the trials (specification 010), against lab-01
 #   make lab-open                              # opens the console in the browser
 #   make lab-reset                             # stops the lab and deletes all its state, tunnel login included
 #   make key                                   # prints the SHA-256 of a key read from the terminal (never the key)
@@ -42,7 +43,7 @@ LAB     := docker compose -f lab/docker-compose.yml $(if $(strip $(PUBLIC_DOMAIN
 
 .PHONY: help build test run docker-build package key up down \
         lab-build lab-up lab-down lab-restart lab-rebuild lab-ps lab-logs lab-shell lab-check-bans lab-open lab-reset \
-        lab-up-msf lab-down-msf lab-env lab-isolation-check
+        lab-up-msf lab-down-msf lab-env lab-isolation-check lab-check-trials
 
 help:
 	@grep -E '^#   make' Makefile | sed 's/^#   //'
@@ -136,6 +137,12 @@ lab-isolation-check:
 # Checks on lab-01 that a person's ban is lifted only by a person: launches three attacks, about a minute.
 lab-check-bans:
 	tests/smoke/lab-bans.sh
+
+# The trials of specification 010, in a container of the attacker's image: first the tests (limits, mark, stop, check
+# sets), then every scenario and both tools against lab-01. It starts lab-01 when it is not running, and needs no port.
+lab-check-trials: lab/.env
+	$(LAB) run --rm -T --entrypoint python3 attacker -m unittest discover -s /lab/tests
+	$(LAB) run --rm -T --entrypoint python3 attacker /lab/trial.py
 
 lab-open:
 	open http://localhost:8090

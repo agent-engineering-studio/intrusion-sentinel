@@ -253,6 +253,67 @@ key refused), approve, key login still working and password login refused, confi
 - With the default settings every log was read twice (the configuration list is appended to the defaults), so every
   attempt was counted twice: the file list is now de-duplicated.
 
+## Trials of an application on Azure
+
+The lab can also test the defences of **an application of yours on Azure that a server watches**
+([specification 010](../specs/010-azure-lab/spec.md)): what the application and its web firewall stop, and whether the
+watch of Azure reports what passes. Read [RESPONSIBLE_USE.md](../RESPONSIBLE_USE.md) first. An AI agent never starts
+one of these outside `lab-01`.
+
+Outside the lab a trial needs all of this, and a person sets each part:
+
+1. On the **watching server**, the application's host in `Trials:Targets` (see
+   [the reference](../docs/reference.md#trials-of-an-application-on-azure)), and the page's sign-in with Microsoft
+   Entra ID.
+2. In `lab/.env`, the same host in `TRIAL_TARGETS` (a list of its own: a host there cannot be armed as a *Server da
+   testare*), and `TRIAL_SERVER` (the watching server's API address, HTTPS)
+   with `TRIAL_SERVER_KEY` (a key of that server that only reads). `TRIAL_WATCH_API` and `TRIAL_WATCH_KEY` when the
+   watch of Azure answers at another address. `TRIAL_PROTECTED_PATHS`, optional: up to 20 addresses of the application
+   that ask who is calling, for the scenario of the refused requests.
+3. A **permit**: an administrator signs in to the watching server's page, asks for a permit for that application (at
+   most 60 minutes; 30 for production, inside the window that was agreed) and copies its code into the console's box
+   *Prove di un'applicazione su Azure*. The server writes who asked, for what and until when; one permit at a time is
+   live for an application, and an administrator can withdraw the live ones from the same page. The console asks the
+   server whether the code holds before arming, before every trial and every minute of a running one: no answer is a no.
+   Every start of a trial carries the code again, from the page that armed: another program that reaches the console
+   starts nothing outside the lab. A reload of the page forgets the code: arm again.
+
+With no permit the same five scenarios run against `lab-01`.
+
+| Scenario | What it sends | Expected signal of the watch |
+|---|---|---|
+| Requests refused on several addresses | 30 requests without a sign-in to protected addresses | `exploring-requests` |
+| SQL injection in the address | 6 forms the product's own rule looks for, none that waits, changes or runs anything | `request-sql-injection` |
+| SQL injection for the web firewall | the same forms in the address, and in a form only those that cannot widen a faulty statement: 8 requests | `waf-sql-injection` |
+| Scanner | Nuclei, only the checks of `attacker/checks/` | none: says what it found |
+| Web-firewall tester | GoTestWAF, only the families of `attacker/checks/` | none: says what passed, by family |
+
+**The limits are in the code** (`attacker/sender.py`), not in a setting: 10 requests a second and 2000 for a trial on
+staging, 2 and 300 on production, one trial at a time, one host. Every request carries the header
+`X-Intrusion-Sentinel-Trial: <trial id>` and the client name `intrusion-sentinel-lab-trial`, so the application's owner
+tells it from a stranger's; the watch does not read the mark. A trial ends by itself when the application stops
+answering, when the permit ends, or when a person presses *Ferma la prova*.
+
+**The two tools** are in the attacker's image at fixed versions, each checked by SHA-256 at the build (Nuclei 3.11.1
+with its templates at a fixed commit, GoTestWAF v0.5.11 built from its source). The image keeps only the checks the
+two files in `attacker/checks/` name. The tools are never told the application's address: they are aimed at a forwarder
+on the attacker's loopback, which sends through the same sender as every scenario and gives back only the first 4 KB
+of an answer, and they run as a user that the container's firewall lets reach that forwarder and nothing else: not
+the internet, not the console, not the resolver of names. That is proven by trying at every start of a tool. To add a check, add its name to `staging.json` (and to
+`production.json` only what is safe there) and build: the build refuses a scanner's check that is not a fixed
+request that reads (one with a list of values to try, another method, a request written by hand), and leaves out the
+tester's payloads that make a database wait, change or delete, run a command or name another machine.
+
+**What a trial leaves**: one line in the volume `lab-trials` (`trials.jsonl`) with the counts, the families, the paths
+without their query, and for each expected signal one of `stopped and seen`, `passed and seen`, `stopped, not seen`,
+`passed, not seen`, `not judged` (with the reason). Never a payload or the text of an answer. The console shows the
+report of the application: what passed and was not seen first, and what changed since the trial before. It waits up to
+20 minutes for Azure's logs before it judges.
+
+```bash
+make lab-check-trials   # the tests, then the five scenarios against lab-01
+```
+
 ## Secrets
 
 `lab/.env` (git-ignored) holds `LAB_API_KEY` and `LAB_PROPOSE_KEY`; `lab-01` stores only their hashes, as `install.sh`
