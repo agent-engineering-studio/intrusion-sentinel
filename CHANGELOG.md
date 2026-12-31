@@ -6,16 +6,46 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-31
+
 ### Added
+- **Trials of an application on Azure, from the lab, with a permit**
+  ([specification 010](specs/010-azure-lab/spec.md)). The lab can test what an application of yours on Azure and its web
+  firewall stop, and whether the watch of Azure reports what passes: three hand-written scenarios for the rules a web
+  request can cause, a scanner (Nuclei) and a web-firewall tester (GoTestWAF), both at fixed versions and with a list of
+  checks kept in the repository. Outside `lab-01` a trial starts only with a permit, which an administrator who signed
+  in with Microsoft Entra ID asks on the watching server's page (`Trials:Targets`, empty by default): the server asks
+  Azure again for the role and writes who asked, for what and until when. The limits are in the code: 10 requests a
+  second and 2000 for a trial on staging, 2 and 300 on production. No MCP tool is added, and an AI agent cannot ask for a
+  permit or start a trial outside the lab. The application's host is also in the lab's `TRIAL_TARGETS`; the nginx
+  location of the API must pass the caller's address (`X-Real-IP`). `make lab-check-trials` runs everything against `lab-01`. Proven against
+  `lab-01` and with tests; not yet run against a real application. See
+  [Test an application on Azure](docs/lab.md#test-an-application-on-azure).
 - Guide [Protecting the machine on Azure](docs/azure/architecture.md): a diagram of every way in and out of the machine
   that watches, what closes each one, and a private way in for an application of yours through Azure Private Link. The
-  private way is a design from Microsoft's documentation: the template does not create it yet.
+  private way is written from Microsoft's documentation and was not tried on a real subscription yet.
 - **A key that only reads, for another program.** `sudo ./install.sh --read-key <id>` stores a key with the role `query`
   and an id of its own, for an agent platform or a SIEM; `--remove-key <id>` removes it alone. Before, such a key was
   written by hand in `/etc/intrusion-sentinel/env`. The main key is never the one to give to another program.
 - [Protecting the machine on Azure](docs/azure/architecture.md) now says what holds behind a private endpoint: each key
   is counted alone, idle connections close before Private Link drops them, and a test from the lab is not judged through
   that way.
+
+- **The install can publish the MCP server itself**
+  ([specification 011](specs/011-private-way-in/spec.md)). On a server with no site of its own on port 443,
+  `sudo MCP_ALLOW="<addresses>" ./install.sh` writes one nginx site that serves only what an AI agent calls under `/intrusion-mcp/` (the
+  MCP server, the API, the agent-to-agent endpoint; not the monitoring page), only to the addresses and networks you name
+  (never the whole internet), over HTTPS; every call still needs its key.
+  `MCP_ALLOW=none` removes it, `MCP_CERT` and `MCP_CERT_KEY` name a certificate of yours, and `xrc-check` says what is
+  published. Without `MCP_ALLOW` nothing changes. A site you already have on port 443 is never touched: the install
+  prints the block to add to it, as before. The check of addresses (`TRUSTED_SOURCES` too) now refuses an IPv6 address
+  with a colon alone at one end.
+- **A private way in, in the Azure template.** `privateLink=true` (off by default) makes
+  [`sentinel-vm.bicep`](deploy/azure/sentinel-vm.bicep) create the machine's side of Azure Private Link for port 443: an
+  internal Standard load balancer and a Private Link service that only who has a role can find and where a connection
+  waits for a person with the right to approve it, in an address range of their own (`privateLinkPrefix`). No public address, firewall rule or
+  role comes with it. **Not tried yet on a real subscription**: see
+  [A private way in](docs/azure/machine.md#a-private-way-in).
 
 ### Changed
 - **The guides of each cloud have a folder of their own.** The three guides for Azure moved to
@@ -42,18 +72,6 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
   now the page's first administrator; the password must be at least 10 characters.
 
 ### Added
-- **Trials of an application on Azure, from the lab, with a permit**
-  ([specification 010](specs/010-azure-lab/spec.md)). The lab can test what an application of yours on Azure and its web
-  firewall stop, and whether the watch of Azure reports what passes: three hand-written scenarios for the rules a web
-  request can cause, a scanner (Nuclei) and a web-firewall tester (GoTestWAF), both at fixed versions and with a list of
-  checks kept in the repository. Outside `lab-01` a trial starts only with a permit, which an administrator who signed
-  in with Microsoft Entra ID asks on the watching server's page (`Trials:Targets`, empty by default): the server asks
-  Azure again for the role and writes who asked, for what and until when. The limits are in the code: 10 requests a
-  second and 2000 for a trial on staging, 2 and 300 on production. No MCP tool is added, and an AI agent cannot ask for a
-  permit or start a trial outside the lab. The application's host is also in the lab's `TRIAL_TARGETS`; the nginx
-  location of the API must pass the caller's address (`X-Real-IP`). `make lab-check-trials` runs everything against `lab-01`. Proven against
-  `lab-01` and with tests; not yet run against a real application. See
-  [Test an application on Azure](docs/lab.md#test-an-application-on-azure).
 - **Accounts for the page, with `xrc-page`.** `sudo xrc-page add <name> --viewer|--admin [--generate]`, `password`,
   `remove`, `list`, `status`. Two kinds: a viewer sees the map, an administrator everything. The accounts are in
   `/etc/intrusion-sentinel/page-users`, passwords hashed with PBKDF2-SHA256, readable by root and the service only. A
@@ -406,7 +424,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.13.0...v0.14.0

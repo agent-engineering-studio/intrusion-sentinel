@@ -18,6 +18,7 @@ All the values below are **examples**. Replace every `CHANGE` with yours.
 | A firewall (network security group) | HTTPS only from the addresses you list. SSH only from inside the machine's network, and from the networks you connect to it later: never from the internet. Going out: only web and clock |
 | A fixed public address | For going out, and for the address Claude will call |
 | An alert by e-mail (optional) | Tells you when the machine stops: from then on nobody watches the logs |
+| A private way in (optional, `privateLink`) | An internal load balancer and a Private Link service, so that an application in another network of yours reaches port 443 with nothing open to the internet: see [A private way in](#a-private-way-in) |
 
 The template gives **no permission** to anyone. The permission to read the logs is given by a person:
 [Connect Azure, step 3](connect.md#3-give-it-permission-to-read).
@@ -192,6 +193,8 @@ It prints the machine's **public address**. Azure sends an e-mail to every addre
 | `adminPublicKey` | — | Your SSH **public** key. Required |
 | `identityId` | — | Your own identity. Empty: the machine gets one |
 | `allowedHttpsSources` | nobody | Who may reach port 443, and only that port. The monitoring page listens on port 8471, and the template has no parameter and no rule for it: choose one of the [ways in for the page](architecture.md#the-page-from-outside-the-office) |
+| `privateLink` | `false` | `true`: create the machine's side of Azure Private Link for port 443. See [A private way in](#a-private-way-in) |
+| `privateLinkPrefix` | `10.90.1.0/27` | With `privateLink`: the address range of the private way, added to the machine's network. It must not overlap `addressPrefix` or a network you connect |
 | `alertEmails` | nobody | Who is told when the machine stops: a list of e-mail addresses, like `'["a@example.com","b@example.com"]'` |
 | `entraLogin` | `false` | `true`: people sign in with their Microsoft Entra ID account. See [step 4](#4-open-a-terminal-on-the-machine) |
 | `vmSize` | `Standard_B2s` | Take a size with 8 GB if you add Suricata |
@@ -259,6 +262,53 @@ If your organisation must be able to say that nothing leaves Microsoft's service
 [Azure-only mode](connect.md#azure-only-mode-nothing-leaves-microsofts-services) on once the alerts are on Teams:
 `sudo xrc-perimeter on`.
 
+The machine made by the template has no web site of its own, so nothing answers on port 443 until you ask the install
+to publish the MCP server, and say who may call it:
+
+```bash
+sudo MCP_ALLOW="203.0.113.10" ./install.sh       # example: the public address of your office
+```
+
+Only those addresses reach it, it serves only what an AI agent calls (the MCP server, the API, the agent-to-agent
+endpoint and its card; not the monitoring page), and every call still needs its key. They must also be in
+`allowedHttpsSources`, or come through the private way below. `sudo MCP_ALLOW=none ./install.sh` takes the site away.
+
+## A private way in
+
+> **Not tried yet on a real subscription.** The template compiles and its text is checked by tests; no person has run
+> this part. Look at what it would do (step 2) before you create anything.
+
+For an application of yours, in another network on Azure, that must call the MCP server without any port open to the
+internet. Why and how it works: [Protecting the machine](architecture.md#a-private-way-in-for-an-application).
+
+1. **Look, then create**, as in steps 2 and 3, adding `privateLink=true`. On a machine that already exists, the preview
+   must show the network and the network card **modified**, a load balancer and a Private Link service **created**, and
+   nothing about the machine itself. If it shows the machine replaced, stop. Stop also if it shows a subnet or an
+   address range **removed**: the template writes the network whole, and a subnet you added by hand (Azure Bastion's,
+   for example) is not in it.
+2. **Read the outputs** of the deployment:
+
+   | Output | What it is for |
+   |---|---|
+   | `privateLinkServiceId` | What the application's owner gives to their private endpoint |
+   | `privateLinkAlias` | The same service, by another name |
+   | `privateLinkRange` | The addresses the calls arrive from: give it to the install |
+
+3. **Publish the MCP server for that range**, on the machine: `sudo MCP_ALLOW="10.90.1.0/27" ./install.sh`.
+4. **Give the application a key that only reads**, never the main key: `sudo ./install.sh --read-key my-platform`.
+5. **Approve the connection.** When the application's owner creates the private endpoint, its request waits: in the
+   portal, **Private Link service → Private endpoint connections → Approve**. The template approves nobody, and only who
+   has a role on the service can find it. Refuse a request you do not know. One case does not wait: Azure approves at
+   once an endpoint made by someone who already holds the right to approve on the service, so give that right to few.
+
+The template adds no public address, no rule in the firewall and no role. The machine still goes out through its own
+public address.
+
+**Taking it away.** Turning `privateLink` off does not delete what was created, and the deployment fails while they
+still use the range. By hand, in this order: delete the Private Link service; take the machine's network card out of the
+load balancer's back-end pool; delete the load balancer; then deploy again with `privateLink=false`, and publish the
+MCP server for other addresses or remove it (`MCP_ALLOW=none`). This order was not tried either.
+
 ## 6. Give the machine a name and a certificate
 
 Claude needs an `https` address. Point a DNS name, for example `sentinel.example.com`, to the public address of step 3.
@@ -287,4 +337,5 @@ gave to the machine's identity too.
 [Bastion tiers](https://learn.microsoft.com/azure/bastion/bastion-sku-comparison) ·
 [Sign in to a Linux machine with Microsoft Entra ID](https://learn.microsoft.com/entra/identity/devices/howto-vm-sign-in-azure-ad-linux) ·
 [Going out from a virtual network](https://learn.microsoft.com/azure/virtual-network/ip-services/default-outbound-access) ·
+[Azure Private Link service](https://learn.microsoft.com/azure/private-link/private-link-service-overview) ·
 [Alert when a machine stops](https://learn.microsoft.com/azure/azure-monitor/vm/tutorial-monitor-vm-alert-availability)

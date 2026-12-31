@@ -1303,11 +1303,11 @@ processor (`uname -m` on the server: `x86_64` → x64, `aarch64` → arm64):
 From the command line, and straight to the server:
 
 ```bash
-gh release download v0.16.0 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
-scp intrusion-sentinel-0.16.0-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
+gh release download v0.17.0 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
+scp intrusion-sentinel-0.17.0-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
 ```
 
-Or build it from this repository: `make package VERSION=0.16.0` (add `RID=linux-arm64` for ARM); the file lands in
+Or build it from this repository: `make package VERSION=0.17.0` (add `RID=linux-arm64` for ARM); the file lands in
 `out/`.
 
 ### 2. Install it
@@ -1317,8 +1317,8 @@ On the server (Debian or Ubuntu, with fail2ban already running):
 ```bash
 cd /tmp
 sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf intrusion-sentinel-0.16.0-linux-x64.tar.gz
-cd intrusion-sentinel-0.16.0-linux-x64
+tar -xzf intrusion-sentinel-0.17.0-linux-x64.tar.gz
+cd intrusion-sentinel-0.17.0-linux-x64
 sudo ./install.sh
 ```
 
@@ -1530,8 +1530,53 @@ this before promising remote access.
 | `https://<server>/intrusion-mcp/api` | An AI agent with HTTP tools, a workflow, a script |
 | `https://<server>/intrusion-mcp/mcp` | An MCP client (Claude Desktop, an agent platform) |
 
-The two public addresses go through the nginx already on the server, with its HTTPS certificate. The install script
-prints the block to add, which also lets in only the AI agent's addresses:
+The two public addresses go through nginx, with an HTTPS certificate. There are two ways.
+
+**The install publishes them**, on a server with no site of its own on port 443 (a machine made by the
+[Azure template](azure/machine.md), for example):
+
+```bash
+sudo MCP_ALLOW="203.0.113.10 10.90.1.0/27" ./install.sh
+```
+
+| Variable | Meaning |
+|---|---|
+| `MCP_ALLOW` | Who may call: IPv4 or IPv6 addresses or networks, separated by spaces or commas, with the rules of `TRUSTED_SOURCES` (nothing wider than a /8 or a /32, so never the whole internet). `none` removes the site. Not given: the site is left as it is |
+| `MCP_CERT`, `MCP_CERT_KEY` | The files of a certificate you hold and of its key, by their whole path, both or neither. Without them: the self-signed certificate the install makes for the server |
+
+The site (`intrusion-sentinel-mcp`, written by `mcp-site.sh`) listens on port 443 and lets in only those addresses.
+It serves four things, each asked for its key by the server, and refuses every other path (403):
+
+| Path | What |
+|---|---|
+| `/intrusion-mcp/mcp` | The MCP server |
+| `/intrusion-mcp/api/…` | The REST API |
+| `/intrusion-mcp/a2a`, `/intrusion-mcp/.well-known/agent-card.json` | The agent-to-agent endpoint and its card |
+
+It does **not** serve the monitoring page, its sign-in, or the routes that answer without a key (`/healthz`, `/livez`,
+`/brand`, `/logo`); the block you add by hand, below, passes everything under `/intrusion-mcp/`. It shows nothing of
+nginx, passes the caller's address to the server, closes a connection idle for 60 seconds, carries no key, and writes
+its own log (`/var/log/nginx/intrusion-sentinel-mcp.log`), which the toolkit does not read as the traffic of your sites.
+
+A value that is not an address or a network stops the install before it changes anything. In these cases the install
+goes on **without** publishing, and says why:
+
+- another site already listens on port 443 (it prints the block below for that site);
+- a program that is not nginx holds port 443;
+- a file or a link with the site's name that the install did not write;
+- nginx could not be installed, or no certificate could be made;
+- nginx refuses the configuration: a first site is removed again, and a site that was already published is put back
+  as it was.
+
+`MCP_ALLOW=none` reloads a running nginx at once. `sudo xrc-check` says whether the site is served, and for which
+addresses.
+
+Two things to know. The address check comes after the TLS handshake, so whoever the firewall lets reach port 443 sees
+the certificate: the self-signed one names the server and its addresses. And the files of `MCP_CERT` and
+`MCP_CERT_KEY` must stay where they are: nginx stops accepting its configuration if they move.
+
+**Or you add a block to your own site**, on a server that already serves port 443. The install prints it; it also lets
+in only the AI agent's addresses:
 
 ```nginx
 location /intrusion-mcp/ {
@@ -2601,7 +2646,7 @@ service, with `__` for each level: `Policy__AllowedCountries__0=IT`, `Logs__Time
 | Variable | Used by | What it is |
 |---|---|---|
 | `INTRUSION_MCP_API_KEY` | `make run` | A key of your choice for the local server, read from the environment and never written in a file |
-| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.16.0`) |
+| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.17.0`) |
 | `RID` | `make package` | `linux-x64` (default) or `linux-arm64` |
 | `TAG` | `make docker-build`, `docker-push`, `deploy` | The demo image's tag (default `dev`) |
 | `SVC` | `make lab-logs`, `make lab-shell` | The lab container: `server` (default for the shell), `attacker`, `tunnel`, `metasploit` |

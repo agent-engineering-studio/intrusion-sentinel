@@ -26,7 +26,7 @@ NGINX_MARKER=/etc/nginx/.sentinel-installed
 
 dashboard_nginx() {
   if command -v nginx >/dev/null; then return 0; fi
-  echo "dashboard: installing nginx (it serves the page on port $DASHBOARD_PORT only)"
+  echo "installing nginx (it serves only the toolkit's own sites)"
   # Not started by the package: its default site takes port 80, which may belong to another web server.
   printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d && chmod +x /usr/sbin/policy-rc.d
   apt_install nginx || { rm -f /usr/sbin/policy-rc.d; return 1; }

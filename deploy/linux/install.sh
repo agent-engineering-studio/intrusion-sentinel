@@ -57,6 +57,14 @@
 #                   off (default) or on, with --with crowdsec: whether CrowdSec's firewall bouncer, once switched on by
 #                   an approved fix (xrc-remediate approve, crowdsec-enable-bouncer), also blocks the community blocklist
 #   Each is kept by later runs that do not give it.
+# The MCP server and the API published by the package itself (mcp-site.sh), for a machine with no site of its own:
+#   MCP_ALLOW       who may reach /intrusion-mcp/ on port 443, over HTTPS: addresses or networks as in TRUSTED_SOURCES,
+#                   never the whole internet (MCP_ALLOW="10.90.1.0/27"). The key is still asked of every call.
+#                   MCP_ALLOW=none removes the site. Not given: the site is left as it is. Nothing is published when
+#                   another site already listens on port 443: the block to add to it is printed instead
+#   MCP_CERT, MCP_CERT_KEY
+#                   the files of a certificate you hold and of its key, both or neither; without them the machine's own
+#                   self-signed certificate
 # Alerts on the phone (Telegram) for a new dangerous address, a COMPROMISED server, a new incident or a critical sign on the host: off until
 # sudo xrc-alerts telegram (asks the bot's token, hidden, and finds the chat); xrc-alerts test, status, off. Or, without
 # asking, from the environment or the --env-file (written to /etc/intrusion-sentinel/alerts.env, 0640):
@@ -167,7 +175,7 @@ OLD_VERSION="$(cat "$APP_DIR/VERSION" 2>/dev/null || true)"
 
 # --env-file: KEY=value lines, read as data (never run as a script), only the toolkit's own settings. A variable already
 # in the environment wins. Errors name the line, never its value (it may be a key or a token).
-ENV_KEYS_RE='^(INTRUSION_MCP_(API_KEY|API_KEY_HASH|PROPOSE_KEY|READ_KEY)|PUBLIC_URL|SITE_(TITLE|LOGO)|TRUSTED_SOURCES|CROWDSEC_BOUNCER_COMMUNITY|DASHBOARD_(USER|PASSWORD|ALLOW|PORT)|VPN_[A-Z0-9_]+|SURICATA_INTERFACE|EGRESS_[A-Z0-9_]+|TELEGRAM_(BOT_TOKEN|CHAT_ID)|TEAMS_WORKFLOW_URL|ALERTS_(LANGUAGE|PAGE_URL)|INVESTIGATION_(CROWDSEC_CTI_KEY|ABUSEIPDB_KEY|GREYNOISE_KEY|RDAP|REVERSE_DNS)|ABUSE_REPORT_SIGNATURE|DECOY_(READERS|WEB_PATHS))$'
+ENV_KEYS_RE='^(INTRUSION_MCP_(API_KEY|API_KEY_HASH|PROPOSE_KEY|READ_KEY)|PUBLIC_URL|SITE_(TITLE|LOGO)|TRUSTED_SOURCES|MCP_(ALLOW|CERT|CERT_KEY)|CROWDSEC_BOUNCER_COMMUNITY|DASHBOARD_(USER|PASSWORD|ALLOW|PORT)|VPN_[A-Z0-9_]+|SURICATA_INTERFACE|EGRESS_[A-Z0-9_]+|TELEGRAM_(BOT_TOKEN|CHAT_ID)|TEAMS_WORKFLOW_URL|ALERTS_(LANGUAGE|PAGE_URL)|INVESTIGATION_(CROWDSEC_CTI_KEY|ABUSEIPDB_KEY|GREYNOISE_KEY|RDAP|REVERSE_DNS)|ABUSE_REPORT_SIGNATURE|DECOY_(READERS|WEB_PATHS))$'
 load_env_file() {
   local file="$1" line key value n=0
   [[ -f "$file" && -r "$file" ]] || { echo "--env-file: $file not found" >&2; exit 2; }
@@ -194,6 +202,8 @@ TEAMS_URL="${TEAMS_WORKFLOW_URL:-}"; export -n TEAMS_WORKFLOW_URL 2>/dev/null ||
 . "$HERE/guardians.sh"
 # shellcheck source=dashboard.sh
 . "$HERE/dashboard.sh"
+# shellcheck source=mcp-site.sh
+. "$HERE/mcp-site.sh"
 for g in "${WITH[@]}"; do
   [[ " $GUARDIANS_SUPPORTED " == *" $g "* ]] || { echo "--with: unknown package '$g' (supported: $GUARDIANS_SUPPORTED)" >&2; exit 2; }
 done
@@ -237,6 +247,8 @@ valid_ipv4() {
 valid_ipv6() {
   local a="$1" groups=() n=8 g i
   [[ "$a" == *:* && "$a" != *:::* ]] || return 1
+  # A colon alone at either end is not an address (2001:db8::1: or :1::2): nginx would refuse it later.
+  [[ "$a" != *[!:]: && "$a" != :[!:]* ]] || return 1
   [[ "${a//::/}" == "${a/::/}" ]] || return 1
   if [[ "$a" == *.* ]]; then valid_ipv4 "${a##*:}" || return 1; a="${a%:*}:0:0"; fi
   [[ "$a" =~ ^[0-9A-Fa-f:]+$ ]] || return 1
@@ -251,26 +263,33 @@ valid_ipv6() {
   fi
   for i in "${!groups[@]}"; do g="${groups[$i]}"; [[ "$g" =~ ^[0-9A-Fa-f]{1,4}$ ]] || return 1; done
 }
+# What is wrong with an address or a network, or nothing. The same rules as the service (TrustedNetworks): no network
+# wider than a /8 (IPv4) or a /32 (IPv6), and an IPv4 address written as IPv6 (::ffff:203.0.113.10) alone, without a
+# prefix.
+source_problem() {
+  local src="$1" addr prefix="" min max
+  addr="${src%/*}"
+  if [[ "$src" == */* ]]; then prefix="${src#*/}"; fi
+  if valid_ipv4 "$addr"; then min=8; max=32
+  elif valid_ipv6 "$addr"; then min=32; max=128
+  else echo "'$src' is not an IPv4 or IPv6 address or network (e.g. 203.0.113.10, 192.168.77.0/24, 2001:db8::/48)"; return 0
+  fi
+  if [[ "$src" == */* ]]; then
+    if [[ "$addr" == *:* && ( "$addr" == *.* || "${addr,,}" == ::ffff:* ) ]]; then
+      echo "'$src': an IPv4 address written as IPv6 goes without a prefix"; return 0
+    fi
+    if ! [[ "$prefix" =~ ^[0-9]{1,3}$ ]] || (( 10#$prefix < min || 10#$prefix > max )); then
+      echo "'$src': the network prefix must be $min-$max (nothing wider than /$min)"; return 0
+    fi
+  fi
+  return 0
+}
 if [[ -n "${TRUSTED_SOURCES:-}" && "${TRUSTED_SOURCES,,}" != none ]]; then
   IFS=', ' read -ra trusted_list <<< "$TRUSTED_SOURCES"
   for src in "${trusted_list[@]}"; do
     [[ -n "$src" ]] || continue
-    addr="${src%/*}"; prefix=""
-    if [[ "$src" == */* ]]; then prefix="${src#*/}"; fi
-    # The same rules as the service (TrustedNetworks): no network wider than a /8 (IPv4) or a /32 (IPv6), and an IPv4
-    # address written as IPv6 (::ffff:203.0.113.10) alone, without a prefix.
-    if valid_ipv4 "$addr"; then min=8; max=32
-    elif valid_ipv6 "$addr"; then min=32; max=128
-    else echo "TRUSTED_SOURCES: '$src' is not an IPv4 or IPv6 address or network (e.g. 203.0.113.10, 192.168.77.0/24, 2001:db8::/48)" >&2; exit 2
-    fi
-    if [[ "$src" == */* ]]; then
-      if [[ "$addr" == *:* && ( "$addr" == *.* || "${addr,,}" == ::ffff:* ) ]]; then
-        echo "TRUSTED_SOURCES: '$src': an IPv4 address written as IPv6 goes without a prefix" >&2; exit 2
-      fi
-      if ! [[ "$prefix" =~ ^[0-9]{1,3}$ ]] || (( 10#$prefix < min || 10#$prefix > max )); then
-        echo "TRUSTED_SOURCES: '$src': the network prefix must be $min-$max (nothing wider than /$min)" >&2; exit 2
-      fi
-    fi
+    why="$(source_problem "$src")"
+    [[ -z "$why" ]] || { echo "TRUSTED_SOURCES: $why" >&2; exit 2; }
     TRUSTED_LINES+=("Site__TrustedSources__${#TRUSTED_LINES[@]}=$src")
   done
 fi
@@ -295,6 +314,25 @@ if [[ -n "$READ_KEY" ]]; then
   fi
 fi
 unset RKEY
+
+# Who may reach the published MCP server: checked here too, before anything changes. Never the whole internet: the
+# rules of the trusted sources refuse it.
+if [[ -n "${MCP_ALLOW:-}" && "${MCP_ALLOW,,}" != none ]]; then
+  IFS=', ' read -ra mcp_list <<< "$MCP_ALLOW"
+  for src in "${mcp_list[@]}"; do
+    [[ -n "$src" ]] || continue
+    why="$(source_problem "$src")"
+    [[ -z "$why" ]] || { echo "MCP_ALLOW: $why" >&2; exit 2; }
+    MCP_RANGES+=("$src")
+  done
+  [[ ${#MCP_RANGES[@]} -gt 0 ]] || { echo "MCP_ALLOW: give at least one address or network, or none to remove the site" >&2; exit 2; }
+  if [[ -n "${MCP_CERT:-}" || -n "${MCP_CERT_KEY:-}" ]]; then
+    for v in MCP_CERT MCP_CERT_KEY; do
+      [[ -n "${!v:-}" && "${!v}" == /* && "${!v}" =~ ^[A-Za-z0-9._/-]+$ && -f "${!v}" ]] \
+        || { echo "$v: the certificate and its key go together, each a file that exists, by its whole path (letters, digits and . _ - /)" >&2; exit 2; }
+    done
+  fi
+fi
 
 if [[ -n "$OLD_VERSION" ]]; then echo "upgrading $OLD_VERSION -> $NEW_VERSION"; else echo "installing $NEW_VERSION"; fi
 
@@ -480,6 +518,18 @@ if [[ -f "$ETC_DIR/perimeter.env" ]]; then chgrp "$USER_NAME" "$ETC_DIR/perimete
 # Who signs in to the monitoring page, and how: the command is there before the page's accounts are made.
 install -m 0755 "$HERE/xrc-page" /usr/local/sbin/xrc-page
 [[ $DASHBOARD -eq 1 ]] && dashboard_setup
+# The MCP server published by the package, on request. A refusal is said and never stops the install.
+MCP_STATE=""
+if [[ "${MCP_ALLOW:-}" =~ ^[Nn][Oo][Nn][Ee]$ ]]; then
+  if mcp_site_remove; then MCP_STATE=""; fi
+elif [[ ${#MCP_RANGES[@]} -gt 0 ]]; then
+  if mcp_site_publish; then
+    MCP_STATE=published
+    [[ $START -eq 1 ]] || echo "MCP server: nginx serves it at its next reload (sudo systemctl reload nginx)"
+  fi
+elif mcp_site_ours "$(mcp_site_file)"; then
+  echo "MCP server: published on port 443 for $(mcp_site_ranges "$(mcp_site_file)") (kept)"
+fi
 if [[ -f "$ETC_DIR/page.env" ]]; then chgrp "$USER_NAME" "$ETC_DIR/page.env" && chmod 0640 "$ETC_DIR/page.env"; echo "page sign-in: $ETC_DIR/page.env kept"; fi
 
 # The alerts on the phone: the command is always there (it is small); they stay off until sudo xrc-alerts telegram.
@@ -521,6 +571,7 @@ if [[ $START -eq 1 ]]; then
   guardians_start "${WITH[@]}"
   actions_start
   [[ $DASHBOARD -eq 1 ]] && dashboard_start
+  if [[ -n "$MCP_STATE" ]]; then mcp_site_start "$MCP_STATE"; fi
   systemctl daemon-reload
   systemctl enable "$SERVICE" >/dev/null 2>&1
   # restart, not start: on a second run the new program and unit must take over.
@@ -553,6 +604,7 @@ if [[ $START -eq 1 ]]; then
 else
   systemctl enable "$SERVICE"
   [[ $DASHBOARD -eq 1 ]] && systemctl enable nginx >/dev/null 2>&1
+  if [[ "$MCP_STATE" == published ]]; then systemctl enable nginx >/dev/null 2>&1 || true; fi
   systemctl enable sentinel-actions.path sentinel-actions.timer >/dev/null 2>&1 || true
   [[ -f "$ETC_DIR/env" ]] || echo "installed, not started: write $ETC_DIR/env (ApiKeys__Hash=<sha256 of the key>) before the first start"
 fi
@@ -584,20 +636,26 @@ fi
 # part of it is off. It does not fail the install: what it finds is for a person to fix.
 if [[ $START -eq 1 ]]; then echo; /usr/local/sbin/xrc-check --quiet || true; fi
 [[ -n "$OLD_VERSION" ]] && { echo "upgraded to $NEW_VERSION"; exit 0; }
-cat <<'EOF'
+if mcp_site_ours "$(mcp_site_file)"; then
+  cat <<'EOF'
+
+Installed. The server listens on 127.0.0.1:8470 only (not 8080: CrowdSec's local API is there). The MCP server and the
+API are published on port 443 under /intrusion-mcp/ (mcp, api/, a2a), for the addresses in MCP_ALLOW; every call still
+needs its key.
+EOF
+else
+  cat <<'EOF'
 
 Installed. The server listens on 127.0.0.1:8470 only (not 8080: CrowdSec's local API is there): publish it through the nginx already on the host, with TLS,
 and allow only the AI agent's outbound addresses (and, for Claude Desktop through mcp-remote, your computer's), for example:
+EOF
+  mcp_block
+  cat <<'EOF'
 
-  location /intrusion-mcp/ {
-      modsecurity off;                 # with --with modsecurity: don't inspect our own API
-      allow <AI agent address>;
-      deny  all;
-      proxy_pass http://127.0.0.1:8470/;
-      proxy_set_header X-Real-IP $remote_addr;   # the caller's own address, for the permit of a trial
-      proxy_http_version 1.1;
-      proxy_buffering off;
-  }
+On a machine with no site of its own the install publishes it for you:  sudo MCP_ALLOW="<addresses>" ./install.sh
+EOF
+fi
+cat <<'EOF'
 
 Geolocation (optional): sudo xrc-geo update downloads DB-IP's "IP to City Lite" and "IP to ASN Lite" (who owns each
 network) into /opt/intrusion-sentinel/geo/ (dbip-city-lite.csv.gz, dbip-asn-lite.csv.gz); run it monthly

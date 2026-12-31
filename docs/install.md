@@ -27,7 +27,7 @@ In the examples the server is called `sentinel.example.com`: use your own name.
 
 ```bash
 curl -LO https://github.com/agent-engineering-studio/intrusion-sentinel/releases/latest/download/SHA256SUMS
-curl -LO https://github.com/agent-engineering-studio/intrusion-sentinel/releases/download/v0.16.0/intrusion-sentinel-0.16.0-linux-x64.tar.gz
+curl -LO https://github.com/agent-engineering-studio/intrusion-sentinel/releases/download/v0.17.0/intrusion-sentinel-0.17.0-linux-x64.tar.gz
 sha256sum -c SHA256SUMS --ignore-missing      # must say OK
 tar -xzf *-linux-x64.tar.gz && cd *-linux-x64
 ```
@@ -54,8 +54,18 @@ The installer asks for the two **keys**, the main one first, starts the service 
 - the **user and password of the monitoring page** (shown only once);
 - an **nginx block** to publish the address the AI will use.
 
-**3. Publish the AI's address.** Add the block the installer printed to your site in nginx, and let in only the
-addresses that may call it (your office, your VPN, the computer where Claude runs):
+**3. Publish the AI's address.** If the server has **no web site of its own**, the installer does it for you: name the
+addresses that may call (your office, your VPN, the computer where Claude runs), never the whole internet.
+
+```bash
+sudo MCP_ALLOW="203.0.113.10" ./install.sh
+```
+
+It serves only what the AI calls under `/intrusion-mcp/` on port 443 (not the monitoring page), with the server's own
+self-signed certificate unless you name one (`MCP_CERT`, `MCP_CERT_KEY`). `MCP_ALLOW=none` takes it away.
+
+If the server **already has a site** on port 443, the installer publishes nothing and prints a block instead. Add it
+to your site in nginx, with the addresses that may call:
 
 ```nginx
 location /intrusion-mcp/ {
@@ -121,6 +131,7 @@ file (copy `install.env.example`) and use `sudo ./install.sh --env-file /root/se
 |---|---|
 | `PUBLIC_URL` | The address the AI uses, for example `https://sentinel.example.com/intrusion-mcp`. Shown on the page and to the AI |
 | `TRUSTED_SOURCES` | Your own addresses (office, VPN): never counted as attackers |
+| `MCP_ALLOW` | Who may call the AI's address, when the installer publishes it (see step 3) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Alerts on your phone when something serious happens |
 | `SITE_TITLE`, `SITE_LOGO` | The title and logo of the monitoring page |
 
