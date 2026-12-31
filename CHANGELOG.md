@@ -6,6 +6,8 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-31
+
 ### Added
 - **The published site leads to the watches of Azure too** (specification 012). On a machine that watches Azure, the
   site the install writes on port 443 (`MCP_ALLOW`) served only the machine's own MCP server: an AI agent that asked
@@ -448,7 +450,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.14.0...v0.15.0
