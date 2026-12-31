@@ -146,12 +146,14 @@ fi
 # The MCP server published by the package (MCP_ALLOW): said only when a site of ours is there.
 MCP_FILE=/etc/nginx/sites-available/intrusion-sentinel-mcp
 [[ -f "$MCP_FILE" ]] || MCP_FILE=/etc/nginx/conf.d/intrusion-sentinel-mcp.conf
-if [[ -f "$MCP_FILE" ]] && head -n 1 "$MCP_FILE" | grep -q '^# Written by Intrusion Sentinel (mcp-site.sh)'; then
+if [[ -f "$MCP_FILE" && ! -L "$MCP_FILE" ]] && head -n 1 "$MCP_FILE" | grep -q '^# Written by Intrusion Sentinel (mcp-site.sh)'; then
   MCP_FOR="$(sed -n 's/^    allow \(.*\);$/\1/p' "$MCP_FILE" | tr '\n' ' ' | sed 's/ $//')"
   if [[ "$MCP_FILE" == */sites-available/* && ! -e /etc/nginx/sites-enabled/intrusion-sentinel-mcp ]]; then
     off "the MCP server on port 443" "its site is written but not enabled" "run install.sh again with MCP_ALLOW"
   elif ! systemctl is-active --quiet nginx; then
     off "the MCP server on port 443" "nginx is not running" "sudo systemctl restart nginx; then sudo nginx -t"
+  elif command -v ss >/dev/null && ! ss -Hltnp 'sport = :443' 2>/dev/null | grep -q '"nginx"'; then
+    off "the MCP server on port 443" "its site is written but nginx does not listen on port 443" "sudo nginx -t; sudo systemctl reload nginx; another program may hold the port: sudo ss -ltnp 'sport = :443'"
   else
     ok "the MCP server: published on port 443 for $MCP_FOR (every call still needs its key)"
   fi

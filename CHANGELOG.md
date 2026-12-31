@@ -19,15 +19,17 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 - **The install can publish the MCP server itself**
   ([specification 011](specs/011-private-way-in/spec.md)). On a server with no site of its own on port 443,
-  `sudo MCP_ALLOW="<addresses>" ./install.sh` writes one nginx site that serves only `/intrusion-mcp/`, only to the
-  addresses and networks you name (never the whole internet), over HTTPS; every call still needs its key.
+  `sudo MCP_ALLOW="<addresses>" ./install.sh` writes one nginx site that serves only what an AI agent calls under `/intrusion-mcp/` (the
+  MCP server, the API, the agent-to-agent endpoint; not the monitoring page), only to the addresses and networks you name
+  (never the whole internet), over HTTPS; every call still needs its key.
   `MCP_ALLOW=none` removes it, `MCP_CERT` and `MCP_CERT_KEY` name a certificate of yours, and `xrc-check` says what is
   published. Without `MCP_ALLOW` nothing changes. A site you already have on port 443 is never touched: the install
-  prints the block to add to it, as before.
+  prints the block to add to it, as before. The check of addresses (`TRUSTED_SOURCES` too) now refuses an IPv6 address
+  with a colon alone at one end.
 - **A private way in, in the Azure template.** `privateLink=true` (off by default) makes
   [`sentinel-vm.bicep`](deploy/azure/sentinel-vm.bicep) create the machine's side of Azure Private Link for port 443: an
-  internal Standard load balancer and a Private Link service that only who has a role can find and where a person
-  approves every connection, in an address range of their own (`privateLinkPrefix`). No public address, firewall rule or
+  internal Standard load balancer and a Private Link service that only who has a role can find and where a connection
+  waits for a person with the right to approve it, in an address range of their own (`privateLinkPrefix`). No public address, firewall rule or
   role comes with it. **Not tried yet on a real subscription**: see
   [A private way in](docs/azure/machine.md#a-private-way-in).
 

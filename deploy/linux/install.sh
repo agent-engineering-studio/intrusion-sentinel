@@ -247,6 +247,8 @@ valid_ipv4() {
 valid_ipv6() {
   local a="$1" groups=() n=8 g i
   [[ "$a" == *:* && "$a" != *:::* ]] || return 1
+  # A colon alone at either end is not an address (2001:db8::1: or :1::2): nginx would refuse it later.
+  [[ "$a" != *[!:]: && "$a" != :[!:]* ]] || return 1
   [[ "${a//::/}" == "${a/::/}" ]] || return 1
   if [[ "$a" == *.* ]]; then valid_ipv4 "${a##*:}" || return 1; a="${a%:*}:0:0"; fi
   [[ "$a" =~ ^[0-9A-Fa-f:]+$ ]] || return 1
@@ -519,9 +521,12 @@ install -m 0755 "$HERE/xrc-page" /usr/local/sbin/xrc-page
 # The MCP server published by the package, on request. A refusal is said and never stops the install.
 MCP_STATE=""
 if [[ "${MCP_ALLOW:-}" =~ ^[Nn][Oo][Nn][Ee]$ ]]; then
-  if mcp_site_remove; then MCP_STATE=removed; fi
+  if mcp_site_remove; then MCP_STATE=""; fi
 elif [[ ${#MCP_RANGES[@]} -gt 0 ]]; then
-  if mcp_site_publish; then MCP_STATE=published; fi
+  if mcp_site_publish; then
+    MCP_STATE=published
+    [[ $START -eq 1 ]] || echo "MCP server: nginx serves it at its next reload (sudo systemctl reload nginx)"
+  fi
 elif mcp_site_ours "$(mcp_site_file)"; then
   echo "MCP server: published on port 443 for $(mcp_site_ranges "$(mcp_site_file)") (kept)"
 fi
@@ -635,7 +640,8 @@ if mcp_site_ours "$(mcp_site_file)"; then
   cat <<'EOF'
 
 Installed. The server listens on 127.0.0.1:8470 only (not 8080: CrowdSec's local API is there). The MCP server and the
-API are published on port 443 under /intrusion-mcp/, for the addresses in MCP_ALLOW; every call still needs its key.
+API are published on port 443 under /intrusion-mcp/ (mcp, api/, a2a), for the addresses in MCP_ALLOW; every call still
+needs its key.
 EOF
 else
   cat <<'EOF'

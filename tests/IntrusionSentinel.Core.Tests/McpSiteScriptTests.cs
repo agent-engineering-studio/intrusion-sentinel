@@ -13,7 +13,7 @@ public sealed class McpSiteScriptTests
     private static bool NoBash => OperatingSystem.IsWindows() || !File.Exists("/bin/bash");
 
     [Fact]
-    public void The_site_serves_one_path_to_the_given_ranges_and_carries_no_key()
+    public void The_site_serves_what_an_agent_calls_to_the_given_ranges_and_carries_no_key()
     {
         if (NoBash) return;
         var site = Run("nginx_has_modsecurity() { return 1; }\nmcp_site_text /c/tls.crt /c/tls.key 10.90.1.0/27 2001:db8::/48").Out;
@@ -23,14 +23,26 @@ public sealed class McpSiteScriptTests
         // The lock is on the whole site, before any path: the ranges, then nobody else.
         var server = site.IndexOf("server {", StringComparison.Ordinal);
         var allow = site.IndexOf("    allow 10.90.1.0/27;\n    allow 2001:db8::/48;\n    deny all;\n", StringComparison.Ordinal);
-        var location = site.IndexOf("    location /intrusion-mcp/ {", StringComparison.Ordinal);
+        var location = site.IndexOf("    location ", StringComparison.Ordinal);
         Assert.True(server > 0 && allow > server && location > allow, "allow and deny in the server block, before the locations");
-        Assert.Equal(2, Count(site, "    location "));
-        Assert.Contains("    location / { return 404; }\n", site);
-        Assert.Contains("        proxy_pass http://127.0.0.1:8470/;\n", site);
-        Assert.Contains("        proxy_set_header X-Real-IP $remote_addr;\n", site);
+        // Four things an agent calls, each to the same path of the server, and nothing else: not the page, not its
+        // sign-in, not the routes that answer without a key (/healthz, /livez, /brand, /logo).
+        Assert.Equal(
+            [
+                "    location = /intrusion-mcp/mcp { proxy_pass http://127.0.0.1:8470/mcp; }",
+                "    location /intrusion-mcp/api/ { proxy_pass http://127.0.0.1:8470/api/; }",
+                "    location = /intrusion-mcp/a2a { proxy_pass http://127.0.0.1:8470/a2a; }",
+                "    location = /intrusion-mcp/.well-known/agent-card.json { proxy_pass http://127.0.0.1:8470/.well-known/agent-card.json; }",
+                "    location / { deny all; }",
+            ],
+            site.Split('\n').Where(l => l.TrimStart().StartsWith("location ", StringComparison.Ordinal)).ToArray());
+        Assert.Equal(4, Count(site, "proxy_pass "));
+        Assert.DoesNotContain("return 404", site);
+        Assert.Contains("    proxy_set_header X-Real-IP $remote_addr;\n", site);
         Assert.Contains("    server_tokens off;\n", site);
         Assert.Contains("    keepalive_timeout 60s;\n", site);
+        // Its own log: the agent's calls are not the sites' traffic the package reads to find attackers.
+        Assert.Contains("    access_log /var/log/nginx/intrusion-sentinel-mcp.log;\n", site);
         Assert.Contains("    ssl_certificate     /c/tls.crt;\n    ssl_certificate_key /c/tls.key;\n", site);
         // The caller sends its own key: the site never adds one, and never names the page's.
         Assert.DoesNotContain("X-API-Key", site);
@@ -43,7 +55,7 @@ public sealed class McpSiteScriptTests
     {
         if (NoBash) return;
         var site = Run("nginx_has_modsecurity() { return 0; }\nmcp_site_text /c/a /c/b 10.90.1.0/27").Out;
-        Assert.Contains("    location /intrusion-mcp/ {\n        modsecurity off;\n", site);
+        Assert.Contains("    deny all;\n\n    modsecurity off;\n", site);
     }
 
     [Theory]
@@ -55,11 +67,39 @@ public sealed class McpSiteScriptTests
     [InlineData("# configuration file /etc/nginx/sites-enabled/intrusion-sentinel-mcp:\nserver {\n    listen 443 ssl;\n}\n", "")]
     [InlineData("# configuration file /etc/nginx/conf.d/intrusion-sentinel-mcp.conf:\nserver {\n    listen 443 ssl;\n}\n", "")]
     [InlineData("# configuration file /etc/nginx/sites-enabled/sentinel-dashboard:\nserver {\n    listen 8471 ssl;\n    listen 80;\n    listen 8443 ssl;\n    listen 4430;\n}\n", "")]
-    [InlineData("# configuration file /etc/nginx/sites-enabled/x:\n    # listen 443 ssl;\n    server_name listen 443;\n", "")]
+    [InlineData("# configuration file /etc/nginx/sites-enabled/x:\n    # listen 443 ssl;\n    listen 80; # not listen 443;\n", "")]
+    // A server written on one line, a quoted port, a default server, a name before the port.
+    [InlineData("# configuration file /etc/nginx/conf.d/one.conf:\nserver { listen 443 ssl; server_name a.example; }\n", "/etc/nginx/conf.d/one.conf")]
+    [InlineData("# configuration file /etc/nginx/conf.d/q.conf:\n    listen \"443\" ssl;\n", "/etc/nginx/conf.d/q.conf")]
+    [InlineData("# configuration file /etc/nginx/conf.d/d.conf:\n    listen 443 default_server;\n", "/etc/nginx/conf.d/d.conf")]
+    [InlineData("# configuration file /etc/nginx/conf.d/n.conf:\n    server_name x; listen localhost:443;\n", "/etc/nginx/conf.d/n.conf")]
     public void Another_site_on_port_443_is_found_in_what_nginx_says_of_its_configuration(string configuration, string expected)
     {
         if (NoBash) return;
-        var run = Run("nginx() { printf '%s' \"$NGINX_SAYS\"; }\nmcp_other_site_on_443", ("NGINX_SAYS", configuration));
+        var run = Run("nginx() { printf '%s' \"$NGINX_SAYS\"; }\nmcp_other_site_on_443 yes", ("NGINX_SAYS", configuration));
+        Assert.Equal(expected, run.Out.Trim());
+    }
+
+    [Fact]
+    public void A_file_with_our_name_that_is_not_ours_counts_as_another_site()
+    {
+        if (NoBash) return;
+        // Left out of the search only when the file is really ours: asked with "no", our name is a site like any other.
+        var says = "# configuration file /etc/nginx/sites-enabled/intrusion-sentinel-mcp:\n    listen 443 ssl;\n";
+        Assert.Equal("/etc/nginx/sites-enabled/intrusion-sentinel-mcp",
+            Run("nginx() { printf '%s' \"$NGINX_SAYS\"; }\nmcp_other_site_on_443 no", ("NGINX_SAYS", says)).Out.Trim());
+    }
+
+    [Theory]
+    [InlineData("LISTEN 0 511 0.0.0.0:443 0.0.0.0:* users:((\"nginx\",pid=1,fd=6),(\"nginx\",pid=2,fd=6))", "")]
+    [InlineData("LISTEN 0 4096 *:443 *:* users:((\"caddy\",pid=9,fd=7))", "caddy")]
+    [InlineData("LISTEN 0 511 0.0.0.0:443 0.0.0.0:* users:((\"nginx\",pid=1,fd=6))\nLISTEN 0 128 [::]:443 [::]:* users:((\"docker-proxy\",pid=5,fd=4))", "docker-proxy")]
+    [InlineData("LISTEN 0 128 0.0.0.0:443 0.0.0.0:*", "another program")]
+    [InlineData("", "")]
+    public void A_program_other_than_nginx_on_port_443_is_named(string listeners, string expected)
+    {
+        if (NoBash) return;
+        var run = Run("ss() { printf '%s\\n' \"$SS_SAYS\"; }\nmcp_other_program_on_443", ("SS_SAYS", listeners));
         Assert.Equal(expected, run.Out.Trim());
     }
 
@@ -106,6 +146,14 @@ public sealed class McpSiteScriptTests
             Assert.Contains("another site already listens on port 443 (/etc/nginx/sites-enabled/shop)", run.Err);
             Assert.Contains("location /intrusion-mcp/ {", run.Err);
             Assert.False(File.Exists(site));
+
+            // The same when the port is held by a program that is not nginx, which nginx -t would not see.
+            var held = Run($"mcp_site_file() {{ echo '{site}'; }}\nnginx() {{ :; }}\n" +
+                           "ss() { printf 'LISTEN 0 4096 *:443 *:* users:((\"haproxy\",pid=9,fd=7))\\n'; }\n" +
+                           "MCP_RANGES=(10.90.1.0/27)\nmcp_site_publish || echo refused");
+            Assert.Equal("refused", held.Out.Trim());
+            Assert.Contains("port 443 is held by haproxy, not by nginx", held.Err);
+            Assert.False(File.Exists(site));
         }
         finally { dir.Delete(true); }
     }
@@ -119,7 +167,7 @@ public sealed class McpSiteScriptTests
         {
             var site = Path.Combine(dir.FullName, "site");
             // nginx -T says there is no other site; nginx -t refuses, as long as our file is there.
-            var body = $"mcp_site_file() {{ echo '{site}'; }}\nnginx_has_modsecurity() {{ return 1; }}\n" +
+            var body = $"mcp_site_file() {{ echo '{site}'; }}\nnginx_has_modsecurity() {{ return 1; }}\nss() {{ :; }}\n" +
                        $"mcp_certificate() {{ printf '/c/a\\n/c/b\\n'; }}\n" +
                        $"nginx() {{ if [[ \"$1\" == -t ]]; then if [[ -f '{site}' ]]; then echo 'nginx: [emerg] bind refused' >&2; return 1; fi; echo 'test is successful' >&2; fi; }}\n" +
                        "MCP_RANGES=(10.90.1.0/27)\nmcp_site_publish || echo refused";
@@ -134,6 +182,14 @@ public sealed class McpSiteScriptTests
             var good = Run(body.Replace("if [[ -f '" + site + "' ]]; then echo 'nginx: [emerg] bind refused' >&2; return 1; fi; ", ""));
             Assert.Equal("MCP server: published on port 443 for 10.90.1.0/27", good.Out.Trim());
             Assert.Equal("yes", Run($"mcp_site_ours '{site}' && echo yes").Out.Trim());
+
+            // A change nginx refuses leaves the site that worked, word for word.
+            var working = File.ReadAllText(site);
+            var changed = Run(body.Replace("MCP_RANGES=(10.90.1.0/27)", "MCP_RANGES=(192.0.2.7)"));
+            Assert.Equal("refused", changed.Out.Trim());
+            Assert.Contains("the one that was there is kept", changed.Err);
+            Assert.Equal(working, File.ReadAllText(site));
+
             Assert.Equal("MCP server: no longer published", Run($"mcp_site_file() {{ echo '{site}'; }}\nmcp_site_remove").Out.Trim());
             Assert.False(File.Exists(site));
         }
@@ -153,6 +209,11 @@ public sealed class McpSiteScriptTests
     [InlineData("10.90.1.0;/27", "is not an IPv4 or IPv6 address or network")]
     [InlineData("10.90.1.0/x", "the network prefix must be")]
     [InlineData("example.com", "is not an IPv4 or IPv6 address or network")]
+    [InlineData("2001:db8:0:0:0:0:0:1:", "is not an IPv4 or IPv6 address or network")]   // nginx would refuse it later
+    [InlineData("1::2:", "is not an IPv4 or IPv6 address or network")]
+    [InlineData(":1::2", "is not an IPv4 or IPv6 address or network")]
+    [InlineData("::1", "")]
+    [InlineData("2001:db8::", "")]
     public void A_range_is_an_address_or_a_network_and_never_the_whole_internet(string range, string problem)
     {
         if (NoBash) return;
@@ -175,12 +236,14 @@ public sealed class McpSiteScriptTests
         var empty = Install.IndexOf("MCP_ALLOW: give at least one address or network, or none to remove the site", StringComparison.Ordinal);
         var certificate = Install.IndexOf("the certificate and its key go together", StringComparison.Ordinal);
         var changes = Install.IndexOf("maintenance_mark start", StringComparison.Ordinal);
-        var publish = Install.IndexOf("if mcp_site_publish; then MCP_STATE=published; fi", StringComparison.Ordinal);
+        var publish = Install.IndexOf("if mcp_site_publish; then", StringComparison.Ordinal);
         Assert.True(check > 0 && empty > check && certificate > empty && certificate < changes && changes < publish,
             "ranges and certificate checked, then the host changes, then the site");
         // Not given: nothing is published and nothing removed; "none" removes; a refusal never stops the install.
-        Assert.Contains("elif [[ ${#MCP_RANGES[@]} -gt 0 ]]; then\n  if mcp_site_publish; then MCP_STATE=published; fi\nelif mcp_site_ours", Install);
-        Assert.Contains("if [[ \"${MCP_ALLOW:-}\" =~ ^[Nn][Oo][Nn][Ee]$ ]]; then\n  if mcp_site_remove; then MCP_STATE=removed; fi", Install);
+        Assert.Contains("elif [[ ${#MCP_RANGES[@]} -gt 0 ]]; then\n  if mcp_site_publish; then\n    MCP_STATE=published\n", Install);
+        Assert.Contains("if [[ \"${MCP_ALLOW:-}\" =~ ^[Nn][Oo][Nn][Ee]$ ]]; then\n  if mcp_site_remove; then", Install);
+        // A removed site is taken from a running nginx at once, also when the install starts nothing.
+        Assert.Contains("  echo \"MCP server: no longer published\"\n  mcp_site_start removed\n", Script);
         Assert.Contains("|MCP_(ALLOW|CERT|CERT_KEY)|", Install);
         // The package carries the script, and the check says the site.
         Assert.Contains("deploy/linux/mcp-site.sh", File.ReadAllText(RepoFile("deploy", "package.sh")));

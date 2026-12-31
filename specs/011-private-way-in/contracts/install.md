@@ -54,6 +54,15 @@ there and not enabled. No line when the site was never asked for.
 
 ## As built
 
+- **The site serves less than the contract above says, on purpose** (safety review). Not all of `/intrusion-mcp/`: only
+  `/intrusion-mcp/mcp`, `/intrusion-mcp/api/`, `/intrusion-mcp/a2a` and `/intrusion-mcp/.well-known/agent-card.json`.
+  The server's root would also have given the monitoring page's files and the routes that answer without a key, which
+  FR-004 forbids. Every other path is refused with 403, not 404, so that a stranger and an allowed caller get the same
+  answer there. The proxy lines are in the `server` block, and the site has its own access log.
+- More reasons not to publish: a program that is not nginx holds port 443; the link in `sites-enabled` is not ours;
+  nginx could not be installed; no certificate could be made. When nginx refuses a change to a site that was already
+  published, the old site is put back.
+- `MCP_ALLOW=none` reloads a running nginx at once, also with `--no-start`.
 - A run that does not give `MCP_ALLOW`, on a machine where the site is published, says
   `MCP server: published on port 443 for <ranges> (kept)`.
 - The certificate's two paths must be whole paths made of letters, digits and `. _ - /`.

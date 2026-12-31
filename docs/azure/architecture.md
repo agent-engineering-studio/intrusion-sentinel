@@ -142,9 +142,9 @@ Without a site on port 443 the load balancer finds nothing alive and no call pas
 - Each key is counted alone for the limit of 120 calls a minute, so a shared address does not mix two callers that
   have two keys.
 - Private Link drops a connection that stays silent for about five minutes. The MCP server keeps nothing open between
-  two calls (each call is one request and its answer), and nginx closes a connection that stays idle after 75 seconds
-  by default, well before that: do not raise `keepalive_timeout` above four minutes in the site that serves
-  `/intrusion-mcp/`. A single call that stays silent for more than 60 seconds is cut by nginx (`proxy_read_timeout`),
+  two calls (each call is one request and its answer), and the site the install writes closes a connection idle for
+  60 seconds (nginx's own default is 75), well before that: in a site of your own, do not raise `keepalive_timeout`
+  above four minutes. A single call that stays silent for more than 60 seconds is cut by nginx (`proxy_read_timeout`),
   not by Private Link.
 - A [test from the lab](../lab.md#test-an-application-on-azure) cannot be judged through this way: the server sees
   the private address, not the lab's public one, and every trial ends `not judged` (`address-unknown`). Run the lab

@@ -269,7 +269,8 @@ to publish the MCP server, and say who may call it:
 sudo MCP_ALLOW="203.0.113.10" ./install.sh       # example: the public address of your office
 ```
 
-Only those addresses reach `/intrusion-mcp/`, and every call still needs its key. They must also be in
+Only those addresses reach it, it serves only what an AI agent calls (the MCP server, the API, the agent-to-agent
+endpoint and its card; not the monitoring page), and every call still needs its key. They must also be in
 `allowedHttpsSources`, or come through the private way below. `sudo MCP_ALLOW=none ./install.sh` takes the site away.
 
 ## A private way in
@@ -282,7 +283,9 @@ internet. Why and how it works: [Protecting the machine](architecture.md#a-priva
 
 1. **Look, then create**, as in steps 2 and 3, adding `privateLink=true`. On a machine that already exists, the preview
    must show the network and the network card **modified**, a load balancer and a Private Link service **created**, and
-   nothing about the machine itself. If it shows the machine replaced, stop.
+   nothing about the machine itself. If it shows the machine replaced, stop. Stop also if it shows a subnet or an
+   address range **removed**: the template writes the network whole, and a subnet you added by hand (Azure Bastion's,
+   for example) is not in it.
 2. **Read the outputs** of the deployment:
 
    | Output | What it is for |
@@ -295,13 +298,16 @@ internet. Why and how it works: [Protecting the machine](architecture.md#a-priva
 4. **Give the application a key that only reads**, never the main key: `sudo ./install.sh --read-key my-platform`.
 5. **Approve the connection.** When the application's owner creates the private endpoint, its request waits: in the
    portal, **Private Link service → Private endpoint connections → Approve**. The template approves nobody, and only who
-   has a role on the service can find it. Refuse a request you do not know.
+   has a role on the service can find it. Refuse a request you do not know. One case does not wait: Azure approves at
+   once an endpoint made by someone who already holds the right to approve on the service, so give that right to few.
 
 The template adds no public address, no rule in the firewall and no role. The machine still goes out through its own
 public address.
 
-**Taking it away.** Turning `privateLink` off does not delete what was created: remove the Private Link service and the
-load balancer by hand, then deploy again with `privateLink=false`.
+**Taking it away.** Turning `privateLink` off does not delete what was created, and the deployment fails while they
+still use the range. By hand, in this order: delete the Private Link service; take the machine's network card out of the
+load balancer's back-end pool; delete the load balancer; then deploy again with `privateLink=false`, and publish the
+MCP server for other addresses or remove it (`MCP_ALLOW=none`). This order was not tried either.
 
 ## 6. Give the machine a name and a certificate
 

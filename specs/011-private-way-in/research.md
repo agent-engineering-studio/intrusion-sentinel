@@ -80,6 +80,9 @@ Facts about Azure are from Microsoft's documentation, read on 2026-12-31; none w
   `privateLinkServiceNetworkPolicies` (subnet).
 - The site's functions were also run on bash 5.2 with mawk, in an Ubuntu container without a network: the range check
   refuses `0.0.0.0/0`, `::/0` and a /7; another site on port 443 is found, ours is not counted.
+- From the safety review of the build: the Private Link service now waits for the network card (`dependsOn`), so that
+  two changes of one load balancer do not run together; and Azure approves at once an endpoint created by someone who
+  already holds the right to approve on the service, which the guide now says.
 - Not confirmed: anything that needs a subscription (the what-if, the deployment, a connection). See Phase 5 of the
   tasks.
 

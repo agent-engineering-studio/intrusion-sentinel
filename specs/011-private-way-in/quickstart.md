@@ -23,8 +23,8 @@ sudo xrc-check
 ```
 
 Expected: `MCP server: published on port 443 for 10.90.1.0/27`; `xrc-check` has a line for it. From an address outside
-the range every path answers 403. From inside, `/intrusion-mcp/livez` answers `ok` and nothing more, `/intrusion-mcp/mcp`
-without a key answers 401, and `/` answers 404. Run the same command again: nothing changes. `sudo MCP_ALLOW=none ./install.sh`
+the range every path answers 403. From inside, `/intrusion-mcp/mcp` and `/intrusion-mcp/api/status`
+without a key answer 401, and `/`, `/intrusion-mcp/` and `/intrusion-mcp/livez` answer 403. Run the same command again: nothing changes. `sudo MCP_ALLOW=none ./install.sh`
 removes the site and nothing else.
 
 **2. The template, switch off.**

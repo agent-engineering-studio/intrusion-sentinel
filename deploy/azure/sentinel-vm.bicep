@@ -37,7 +37,7 @@ param addressPrefix string = '10.90.0.0/24'
 @description('Public addresses or ranges that may reach HTTPS (port 443): your office, your VPN. Empty: nobody. Whatever you write is let in: never a range wider than you need.')
 param allowedHttpsSources array = []
 
-@description('Create the machine\'s side of Azure Private Link, so that an application in another network of yours reaches HTTPS (port 443) without any port open to the internet: an internal Standard load balancer and a Private Link service. The service is found only by who has a role on it, and every connection waits for a person\'s approval.')
+@description('Create the machine\'s side of Azure Private Link, so that an application in another network of yours reaches HTTPS (port 443) without any port open to the internet: an internal Standard load balancer and a Private Link service. The service is found only by who has a role on it, and a connection waits until a person with the right on the service approves it.')
 param privateLink bool = false
 
 @description('With privateLink: an address range added to the machine\'s network for the load balancer and for the addresses the calls arrive from. It must not overlap addressPrefix or a network you connect. Give the same range to the install as MCP_ALLOW.')
@@ -284,6 +284,10 @@ resource balancer 'Microsoft.Network/loadBalancers@2024-05-01' = if (privateLink
 resource privateService 'Microsoft.Network/privateLinkServices@2024-05-01' = if (privateLink) {
   name: '${vmName}-pls'
   location: location
+  // After the card joined the pool: two changes of the same load balancer at once may be refused.
+  dependsOn: [
+    card
+  ]
   properties: {
     enableProxyProtocol: false
     visibility: {

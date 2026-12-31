@@ -20,7 +20,7 @@ person's. Tests come first in each story.
 - [x] T005 [US1] `deploy/linux/install.sh`: `MCP_ALLOW`, `MCP_CERT`, `MCP_CERT_KEY` in the header, in `ENV_KEYS_RE` and in the checks made before anything changes, with the rules of `TRUSTED_SOURCES` in one shared function; source `mcp-site.sh`; publish, remove or leave; the printed block stays when nothing is published, with one line that says how to publish instead (FR-001, FR-003, FR-008, FR-009, FR-012)
 - [x] T006 [P] [US1] `deploy/linux/install.env.example`: the three variables, commented out
 - [x] T007 [US1] `deploy/linux/xrc-check`: the line for the site, with a test of its text beside the existing tests of `xrc-check` (FR-013)
-- [ ] T008 [US1] Give the diff of T004 to T007 to the `safety-reviewer` agent and correct what it finds
+- [x] T008 [US1] Give the diff of T004 to T007 to the `safety-reviewer` agent and correct what it finds
 
 ## Phase 3: User Story 2 - the template creates the private way in (P2)
 
@@ -29,7 +29,7 @@ person's. Tests come first in each story.
 - [x] T009 [US2] Tests first, in `tests/IntrusionSentinel.Core.Tests/Cloud/SentinelVmTemplateTests.cs`, reading `deploy/azure/sentinel-vm.bicep` as text: `privateLink` defaults to false; every new resource is under `if (privateLink)`; the rule and the probe name port 443 and no other; the probe is TCP; `visibility` and `autoApproval` have empty lists; `enableProxyProtocol` is false; no new `publicIPAddresses`, `securityRules` entry or `roleAssignments`; the machine resource's text is unchanged from before (compared with a stored hash of that block); the card keeps its public address; the three outputs are empty when off (FR-014 to FR-021)
 - [x] T010 [US2] `deploy/azure/sentinel-vm.bicep`: parameters `privateLink` and `privateLinkPrefix`; the network's second range and subnet, the card's back-end pool, the load balancer and the Private Link service as in [contracts/template.md](./contracts/template.md); the three outputs; the header comment (FR-014 to FR-023)
 - [x] T011 [US2] Check every property name of T010 against Microsoft's template reference for `Microsoft.Network/loadBalancers` and `Microsoft.Network/privateLinkServices` at the API version used, and write what was confirmed at the end of `specs/011-private-way-in/research.md`: no property is written from memory
-- [ ] T012 [US2] Give the diff of T010 to the `safety-reviewer` agent and correct what it finds
+- [x] T012 [US2] Give the diff of T010 to the `safety-reviewer` agent and correct what it finds
 
 ## Phase 4: User Story 3 - the guides say what is built (P3)
 

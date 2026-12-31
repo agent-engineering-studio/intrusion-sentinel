@@ -1544,13 +1544,36 @@ sudo MCP_ALLOW="203.0.113.10 10.90.1.0/27" ./install.sh
 | `MCP_ALLOW` | Who may call: IPv4 or IPv6 addresses or networks, separated by spaces or commas, with the rules of `TRUSTED_SOURCES` (nothing wider than a /8 or a /32, so never the whole internet). `none` removes the site. Not given: the site is left as it is |
 | `MCP_CERT`, `MCP_CERT_KEY` | The files of a certificate you hold and of its key, by their whole path, both or neither. Without them: the self-signed certificate the install makes for the server |
 
-The site (`intrusion-sentinel-mcp`, written by `mcp-site.sh`) listens on port 443, lets in only those addresses and
-refuses every other for every path, serves only `/intrusion-mcp/` (404 elsewhere), shows nothing of nginx, passes the
-caller's address to the server and closes a connection idle for 60 seconds. It carries no key: every call still sends
-its own. A wrong value stops the install before it changes anything. Three things make the install go on **without**
-publishing, saying why: another site already listens on port 443 (it prints the block below for that site), a file
-with the site's name that the install did not write, and a configuration nginx refuses (the site is removed again).
-`sudo xrc-check` says whether the site is served, and for which addresses.
+The site (`intrusion-sentinel-mcp`, written by `mcp-site.sh`) listens on port 443 and lets in only those addresses.
+It serves four things, each asked for its key by the server, and refuses every other path (403):
+
+| Path | What |
+|---|---|
+| `/intrusion-mcp/mcp` | The MCP server |
+| `/intrusion-mcp/api/…` | The REST API |
+| `/intrusion-mcp/a2a`, `/intrusion-mcp/.well-known/agent-card.json` | The agent-to-agent endpoint and its card |
+
+It does **not** serve the monitoring page, its sign-in, or the routes that answer without a key (`/healthz`, `/livez`,
+`/brand`, `/logo`); the block you add by hand, below, passes everything under `/intrusion-mcp/`. It shows nothing of
+nginx, passes the caller's address to the server, closes a connection idle for 60 seconds, carries no key, and writes
+its own log (`/var/log/nginx/intrusion-sentinel-mcp.log`), which the toolkit does not read as the traffic of your sites.
+
+A value that is not an address or a network stops the install before it changes anything. In these cases the install
+goes on **without** publishing, and says why:
+
+- another site already listens on port 443 (it prints the block below for that site);
+- a program that is not nginx holds port 443;
+- a file or a link with the site's name that the install did not write;
+- nginx could not be installed, or no certificate could be made;
+- nginx refuses the configuration: a first site is removed again, and a site that was already published is put back
+  as it was.
+
+`MCP_ALLOW=none` reloads a running nginx at once. `sudo xrc-check` says whether the site is served, and for which
+addresses.
+
+Two things to know. The address check comes after the TLS handshake, so whoever the firewall lets reach port 443 sees
+the certificate: the self-signed one names the server and its addresses. And the files of `MCP_CERT` and
+`MCP_CERT_KEY` must stay where they are: nginx stops accepting its configuration if they move.
 
 **Or you add a block to your own site**, on a server that already serves port 443. The install prints it; it also lets
 in only the AI agent's addresses:
