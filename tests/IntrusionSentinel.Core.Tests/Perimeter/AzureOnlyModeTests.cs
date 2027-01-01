@@ -174,7 +174,7 @@ public sealed class AzureOnlyModeTests : IDisposable
         var sent = new Sent();
         var perimeter = new PerimeterOptions { AzureOnly = true };
         var telegram = new TelegramAlertSender(Configured(new HttpClient(new PerimeterHandler(perimeter, sent))),
-            new AlertOptions { Telegram = new TelegramOptions { BotToken = "123456:test-only-token", ChatId = "1" } });
+            new AlertOptions { Telegram = new TelegramOptions { BotToken = "123456:test-only-token", ChatId = "1" } });  // gate:allow-secret: invented for the test
 
         var result = await telegram.SendAsync("test", default);
 

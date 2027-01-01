@@ -15,7 +15,7 @@ namespace IntrusionSentinel.Core.Tests.Alerts;
 public sealed class AlertTests : IDisposable
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 2, 10, 0, 0, TimeSpan.Zero);
-    private const string FakeToken = "123456789:AAFakeTokenForTestsOnly_abcdefghijklmnop";
+    private const string FakeToken = "123456789:AAFakeTokenForTestsOnly_abcdefghijklmnop";  // gate:allow-secret: invented for the test
 
     private readonly ManualClock _clock = new(Start);
     private readonly FakeSender _sender = new();

@@ -106,7 +106,7 @@ public sealed class DecoyScriptTests : IDisposable
         var all = Read(Backup) + Read(Env) + Read(Aws);
         foreach (Match m in Regex.Matches(all, @"\d+\.\d+\.\d+\.\d+")) Assert.StartsWith("192.0.2.", m.Value);
         Assert.All(Regex.Matches(all, @"^\w*HOST\w*=(.+)$", RegexOptions.Multiline), m => Assert.EndsWith(".invalid", m.Groups[1].Value.Trim()));
-        Assert.Contains("AKIAIOSFODNN7EXAMPLE", all); // AWS's own documentation key
+        Assert.Contains("AKIAIOSFODNN7EXAMPLE", all); // AWS's own documentation key; gate:allow-secret
     }
 
     [Fact]
