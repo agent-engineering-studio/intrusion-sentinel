@@ -6,6 +6,8 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.21.0] - 2027-01-01
+
 ### Changed
 - **A quieter watch of Azure that says what is missing** (specification 016).
   - **The first seven days of a database server's logs.** With no history, every login was "a new origin": about 100
@@ -576,7 +578,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.17.0...v0.18.0
