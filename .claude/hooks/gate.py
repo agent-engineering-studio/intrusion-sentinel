@@ -71,6 +71,8 @@ DOMAIN_REVIEWERS = {
         r"|^src/IntrusionSentinel\.Core/(Advice|Audit|Cloud|Guard|Investigation|Perimeter|Sources)/"
         r"|/Geo/(IpRangeGeoTable|IpScope|NetworkOwners)\.cs$"
         r"|/Cloud/(Cloud(Rules|Queries|Alerts|State|Policy|Gaps|Report|Watches|Watch)|SqlOrigins)\.cs$"
+        # Where an attempt is put on the map: the table of cities, and what makes it.
+        r"|^src/IntrusionSentinel\.Server/Data/"
         # What a person sets a watch up with, and the commands whose output a root script applies.
         r"|^src/IntrusionSentinel\.Server/Cloud/Azure|^src/IntrusionSentinel\.Server/(Crowdsec|Egress)/"
         # Where a level is filtered and a message leaves, and what says that the machine is well.
