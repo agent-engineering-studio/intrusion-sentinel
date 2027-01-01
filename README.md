@@ -188,6 +188,19 @@ claude mcp add --transport http intrusion-sentinel \
 Then ask: *"What happened on the server in the last 24 hours?"*. The address and the key above are examples. For
 Claude Desktop and the details: [Connect Claude](docs/connect-claude.md).
 
+**Another program, such as an agent platform on Azure?** Four things must be right, in this order, and the error says
+which one is not:
+
+| The program gets | What is missing |
+|---|---|
+| A timeout | Its outgoing addresses in the firewall |
+| A certificate error | A name of your domain and a certificate from a public authority: many platforms refuse a self-signed one, on a private network too |
+| `403 Forbidden` | Its addresses in the server's own list (`MCP_ALLOW`) |
+| `401` | A key of its own, that only reads |
+
+Step by step, with production and staging, the private way, and a text to send to whoever manages the DNS:
+[Connect a platform](docs/azure/platform.md).
+
 ## Safe by design
 
 - **Fixes are decided by a person.** With the propose key, the AI can read and *propose* a fix. Nothing changes until a
@@ -247,7 +260,7 @@ The guides of each cloud are apart, so that you read only yours.
 
 | Cloud | Guides | State |
 |---|---|---|
-| [Azure](docs/azure/README.md) | [The resources, drawn](docs/azure/resources.md) · [Connect Azure](docs/azure/connect.md) · [A machine on Azure](docs/azure/machine.md) · [Protecting the machine](docs/azure/architecture.md) · [Attacks on a cloud AI platform](docs/azure/ai-attacks.md) | Experimental |
+| [Azure](docs/azure/README.md) | [The resources, drawn](docs/azure/resources.md) · [Connect Azure](docs/azure/connect.md) · [A machine on Azure](docs/azure/machine.md) · [Protecting the machine](docs/azure/architecture.md) · [Connect a platform](docs/azure/platform.md) · [Attacks on a cloud AI platform](docs/azure/ai-attacks.md) | Experimental |
 | [Google Cloud](docs/google-cloud/README.md) | None yet | Planned |
 | [AWS](docs/aws/README.md) | None yet | Planned |
 

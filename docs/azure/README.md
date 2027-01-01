@@ -11,6 +11,7 @@ are, in a Log Analytics workspace, from a small machine of its own.
 | [Connect Azure](connect.md) | Watching the logs of an application on Azure: the setup, what it notices, the settings, the sign-in to the page with Microsoft Entra ID, the Azure-only mode |
 | [A machine on Azure](machine.md) | Creating the virtual machine that watches, with a template |
 | [Protecting the machine](architecture.md) | Every way in and out of that machine, what closes each one, and a private way in for your application |
+| [Connect a platform](platform.md) | Letting an application or an agent platform of yours call the machine: the addresses, the name and the certificate, the key, production and staging, and what to ask of whom |
 | [Attacks on a cloud AI platform](ai-attacks.md) | Finding, stopping and preventing hijacked AI endpoints |
 
 **In which order.** Start from [the diagrams](resources.md). Read [Protecting the machine](architecture.md) next if you
