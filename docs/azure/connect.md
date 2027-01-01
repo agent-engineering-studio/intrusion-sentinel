@@ -556,6 +556,14 @@ place. It counts when given to the person, to a group the person is in, or on th
 *Virtual Machine User Login*, *Owner* and *Contributor* are not enough. Every other account of the organisation is a
 viewer and sees the map. The page keeps no list of its own.
 
+**Who does what.** Three people may be needed, or one with all the permissions:
+
+| Who | What to ask | What they give back |
+|---|---|---|
+| An administrator of Entra ID | Register the application (step 1); if only some people may see the map, require the assignment | The directory (tenant) ID and the application (client) ID |
+| Who may assign roles on the virtual machine (*Owner* or *User Access Administrator*) | *Reader* on the machine for its managed identity (step 2); *Virtual Machine Administrator Login* for each administrator of the page | A confirmation |
+| An administrator of the machine | Turn the sign-in on (step 3) | |
+
 **1. An administrator of Entra ID registers an application.** *App registrations > New registration*:
 
 - Supported account types: this organisation only (single tenant).
