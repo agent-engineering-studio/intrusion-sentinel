@@ -84,6 +84,7 @@ page docs/ai-agents.md        docs/ai-agents.html         "../" en "AI agents on
 
 # One folder for each cloud.
 page docs/azure/README.md        docs/azure/index.html        "../../" en "Azure · Intrusion Sentinel"
+page docs/azure/resources.md     docs/azure/resources.html    "../../" en "The Azure resources, drawn · Intrusion Sentinel"
 page docs/azure/connect.md       docs/azure/connect.html      "../../" en "Connect Azure · Intrusion Sentinel"
 page docs/azure/machine.md       docs/azure/machine.html      "../../" en "A machine on Azure · Intrusion Sentinel"
 page docs/azure/architecture.md  docs/azure/architecture.html "../../" en "Protecting the machine on Azure · Intrusion Sentinel"

@@ -66,6 +66,42 @@ several environments, such as production and staging: [Connect Azure](docs/azure
 It has read Application Insights from a real workspace; its other sources are tested only with invented logs:
 [how it is tested](docs/azure/connect.md#how-it-is-tested).
 
+### The resources on Azure
+
+The watch runs on a small virtual machine, in a subscription **other than the one it watches**. It reads the logs with
+its managed identity, which can only read.
+
+```mermaid
+flowchart LR
+  subgraph WATCHED["Watched subscription"]
+    AI["Application Insights"]
+    DEF["Defender for Cloud"]
+    SQL["Azure SQL auditing"]
+    WAF["Application Gateway<br/>web firewall"]
+  end
+  LAW[("Log Analytics<br/>workspace")]
+  subgraph OTHER["Another subscription"]
+    subgraph NET["The machine's own network"]
+      VM["Virtual machine with<br/>Intrusion Sentinel"]
+    end
+  end
+  ADMIN["Administrator"]
+  CLAUDE["Claude"]
+  TEAMS["Microsoft Teams"]
+
+  AI --> LAW
+  DEF --> LAW
+  SQL --> LAW
+  WAF --> LAW
+  VM -->|reads, with the role<br/>Log Analytics Data Reader| LAW
+  VM -->|alerts| TEAMS
+  CLAUDE -->|HTTPS 443, only from your<br/>addresses, with a key| VM
+  ADMIN -->|Azure Bastion, no SSH<br/>open to the internet| VM
+```
+
+How to set each resource, with a diagram for the logs, the network, the roles and the private way in:
+[The Azure resources, drawn](docs/azure/resources.md).
+
 ## What it notices
 
 | | Examples |
@@ -211,7 +247,7 @@ The guides of each cloud are apart, so that you read only yours.
 
 | Cloud | Guides | State |
 |---|---|---|
-| [Azure](docs/azure/README.md) | [Connect Azure](docs/azure/connect.md) · [A machine on Azure](docs/azure/machine.md) · [Protecting the machine](docs/azure/architecture.md) · [Attacks on a cloud AI platform](docs/azure/ai-attacks.md) | Experimental |
+| [Azure](docs/azure/README.md) | [The resources, drawn](docs/azure/resources.md) · [Connect Azure](docs/azure/connect.md) · [A machine on Azure](docs/azure/machine.md) · [Protecting the machine](docs/azure/architecture.md) · [Attacks on a cloud AI platform](docs/azure/ai-attacks.md) | Experimental |
 | [Google Cloud](docs/google-cloud/README.md) | None yet | Planned |
 | [AWS](docs/aws/README.md) | None yet | Planned |
 

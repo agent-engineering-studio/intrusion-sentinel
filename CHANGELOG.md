@@ -6,6 +6,11 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **The Azure resources, drawn** (`docs/azure/resources.md`, and a page of the website): which resources are needed on
+  Azure and how to set each, with diagrams of the subscriptions, the logs, the network, the roles and the private way
+  in. A summary diagram is in the README.
+
 ## [0.21.0] - 2027-01-01
 
 ### Changed
