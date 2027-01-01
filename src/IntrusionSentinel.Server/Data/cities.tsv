@@ -578,7 +578,6 @@ Belgium	Flanders	Aalst	50.936	4.035
 Belgium	Flanders	Antwerp	51.220	4.400
 Belgium	Flanders	Bruges	51.209	3.224
 Belgium	Flanders	Brugge	51.209	3.224
-Belgium	Flanders	Deurne	51.039	5.097
 Belgium	Flanders	Deurne	51.221	4.466
 Belgium	Flanders	Genk	50.965	5.501
 Belgium	Flanders	Gent	51.050	3.717
@@ -622,6 +621,7 @@ Benin	Zou	Abomey	7.183	1.991
 Benin	Zou	Bohicon	7.178	2.067
 Bermuda	Devonshire	Devonshire Parish	32.306	-64.757
 Bermuda	Hamilton	Hamilton Parish	32.342	-64.730
+Bermuda	Hamilton city	Hamilton	32.295	-64.783
 Bermuda	Sandys	Sandys Parish	32.296	-64.869
 Bermuda	Southampton	Southampton Parish	32.252	-64.855
 Bermuda	Warwick	Warwick Parish	32.266	-64.809
@@ -1645,7 +1645,6 @@ Canada	Quebec	Sherbrooke	45.400	-71.899
 Canada	Quebec	Terrebonne	45.700	-73.647
 Canada	Quebec	Trois-Rivières	46.345	-72.548
 Canada	Quebec	Ville-Marie	45.499	-73.570
-Canada	Quebec	Ville-Marie	47.333	-79.433
 Canada	Quebec	Villeray–Saint-Michel–Parc-Extension	45.559	-73.605
 Canada	Quebec	Waterloo	45.350	-72.516
 Canada	Quebec	Windsor	45.567	-71.999
@@ -2087,7 +2086,6 @@ China	Guangdong	Hepo	23.431	115.830
 China	Guangdong	Heyuan	23.733	114.683
 China	Guangdong	Huacheng	24.067	115.613
 China	Guangdong	Huaicheng	23.920	112.176
-China	Guangdong	Huanggang	22.518	114.058
 China	Guangdong	Huanggang	23.677	117.000
 China	Guangdong	Huangpu	22.715	113.839
 China	Guangdong	Huangpu	23.109	113.457
@@ -2131,7 +2129,6 @@ China	Guangdong	Shantou	23.355	116.679
 China	Guangdong	Shanwei	22.782	115.347
 China	Guangdong	Shaoguan	24.800	113.583
 China	Guangdong	Shaping	22.770	112.958
-China	Guangdong	Shenzhen	22.182	111.118
 China	Guangdong	Shenzhen	22.546	114.068
 China	Guangdong	Shenzhen City Centre	22.536	114.077
 China	Guangdong	Shijie	23.095	113.792
@@ -2162,7 +2159,6 @@ China	Guangdong	Yunfu	22.928	112.038
 China	Guangdong	Zhanjiang	21.234	110.387
 China	Guangdong	Zhaoqing	23.049	112.461
 China	Guangdong	Zhongshan	22.523	113.379
-China	Guangdong	Zhongshan	22.547	113.918
 China	Guangdong	Zhongxing	22.577	113.939
 China	Guangdong	Zhuhai	22.277	113.568
 China	Guangxi	Babu	24.417	111.517
@@ -2389,7 +2385,6 @@ China	Heilongjiang	Zhaodong	46.052	125.955
 China	Heilongjiang	Zhaoyuan	45.520	125.076
 China	Heilongjiang	Zhaozhou	45.706	125.266
 China	Henan	Anyang	36.096	114.383
-China	Henan	Anyang	36.231	114.069
 China	Henan	Changyuan	35.200	114.676
 China	Henan	Dancheng	33.644	115.182
 China	Henan	Daokou	35.569	114.516
@@ -3306,7 +3301,6 @@ China	Yunnan	Kaiyuan	23.698	103.304
 China	Yunnan	Kunming	25.039	102.718
 China	Yunnan	Kunyang	24.668	102.592
 China	Yunnan	Liancheng	24.052	105.075
-China	Yunnan	Lijiang	23.571	102.004
 China	Yunnan	Lijiang	26.869	100.221
 China	Yunnan	Lincang	23.880	100.095
 China	Yunnan	Liuku	25.851	98.856
@@ -3929,6 +3923,7 @@ El Salvador	Santa Ana Department	Santa Ana	13.988	-89.557
 El Salvador	Sonsonate Department	Sonsonate	13.717	-89.723
 El Salvador	Usulutan	Usulután	13.345	-88.440
 Equatorial Guinea	Bioko Norte	Malabo	3.756	8.782
+Equatorial Guinea	Djibloho	Ciudad de la Paz	1.593	10.824
 Equatorial Guinea	Kié-Ntem	Ebebiyin	2.152	11.330
 Equatorial Guinea	Litoral	Bata	1.864	9.766
 Equatorial Guinea	Wele-Nzas	Aconibe	1.297	10.937
@@ -4222,6 +4217,7 @@ Gabon	Haut-Ogooué	Franceville	-1.633	13.584
 Gabon	Haut-Ogooué	Moanda	-1.567	13.199
 Gabon	Ogooué-Maritime	Port-Gentil	-0.719	8.782
 Gabon	Woleu-Ntem	Oyem	1.599	11.579
+Gambia	Banjul	Banjul	13.453	-16.578
 Gambia	Banjul	Serekunda	13.438	-16.678
 Gambia	Banjul	Talinding	13.426	-16.673
 Gambia	Central River	Sukuta	13.617	-14.917
@@ -4263,7 +4259,6 @@ Germany	Bavaria	Bamberg	49.899	10.901
 Germany	Bavaria	Bayreuth	49.948	11.579
 Germany	Bavaria	Erlangen	49.591	11.008
 Germany	Bavaria	Falkenstein	49.097	12.488
-Germany	Bavaria	Furth	48.406	12.381
 Germany	Bavaria	Fürth	49.476	10.989
 Germany	Bavaria	Ingolstadt	48.765	11.424
 Germany	Bavaria	Kempten (Allgäu)	47.727	10.314
@@ -4547,12 +4542,14 @@ Grenada	Saint John Parish	Gouyave	12.165	-61.730
 Grenada	Saint John Parish	Grand Roy	12.132	-61.745
 Grenada	Saint Mark Parish	Victoria	12.190	-61.707
 Guadeloupe	Guadeloupe	Baie-Mahault	16.267	-61.585
+Guadeloupe	Guadeloupe	Basse-Terre	15.997	-61.732
 Guadeloupe	Guadeloupe	Le Gosier	16.206	-61.493
 Guadeloupe	Guadeloupe	Les Abymes	16.273	-61.505
 Guadeloupe	Guadeloupe	Petit-Bourg	16.192	-61.591
 Guadeloupe	Guadeloupe	Sainte-Anne	16.226	-61.381
 Guam	Barrigada	Barrigada Village	13.469	144.799
 Guam	Dededo	Dededo Village	13.518	144.839
+Guam	Hagatna	Hagåtña	13.476	144.749
 Guam	Mangilao	Mangilao Village	13.448	144.801
 Guam	Tamuning	Tamuning-Tumon-Harmon Village	13.488	144.781
 Guam	Yigo	Yigo Village	13.536	144.889
@@ -5356,7 +5353,6 @@ India	Maharashtra	Gondiā	21.460	80.192
 India	Maharashtra	Hinganghāt	20.549	78.840
 India	Maharashtra	Hingoli	19.715	77.142
 India	Maharashtra	Ichalkaranji	16.691	74.461
-India	Maharashtra	Jalgaon	17.740	73.191
 India	Maharashtra	Jalgaon	21.003	75.566
 India	Maharashtra	Jālna	19.841	75.886
 India	Maharashtra	Kalyān	19.244	73.136
@@ -6234,7 +6230,6 @@ Indonesia	West Java	Sepatan	-6.119	106.575
 Indonesia	West Java	Serpong	-6.317	106.664
 Indonesia	West Java	Soreang	-7.033	107.518
 Indonesia	West Java	Subang	-6.570	107.757
-Indonesia	West Java	Subang	-7.128	108.528
 Indonesia	West Java	Sukabumi	-6.918	106.927
 Indonesia	West Java	Sumber	-6.760	108.483
 Indonesia	West Java	Sumedang	-6.859	107.916
@@ -6308,7 +6303,6 @@ Iran	Fars	Jahrom	28.500	53.560
 Iran	Fars	Kāzerūn	29.619	51.654
 Iran	Fars	Lār	27.683	54.342
 Iran	Fars	Marvdasht	29.874	52.803
-Iran	Fars	Nūrābād	27.409	53.006
 Iran	Fars	Nūrābād	30.114	51.522
 Iran	Fars	Shahr-e Ṣadrā	29.800	52.502
 Iran	Fars	Shiraz	29.610	52.531
@@ -6719,7 +6713,6 @@ Italy	Tuscany	Florence	43.779	11.246
 Italy	Tuscany	Grosseto	42.763	11.109
 Italy	Tuscany	Livorno	43.544	10.326
 Italy	Tuscany	Lucca	43.844	10.504
-Italy	Tuscany	Massa	43.909	10.744
 Italy	Tuscany	Massa	44.035	10.139
 Italy	Tuscany	Pisa	43.709	10.404
 Italy	Tuscany	Pistoia	43.931	10.924
@@ -7818,6 +7811,7 @@ Malta	Eastern	Birkirkara	35.897	14.461
 Malta	Eastern	Sliema	35.912	14.502
 Malta	Northern	Mosta	35.909	14.426
 Malta	Northern	San Pawl il-Baħar	35.951	14.416
+Malta	Port	Valletta	35.900	14.515
 Malta	Southern	Qormi	35.876	14.472
 Marshall Islands	Arno Atoll	Arno	7.067	171.554
 Marshall Islands	Kwajalein Atoll	Ebaye	8.775	167.739
@@ -8008,9 +8002,7 @@ Mexico	Morelos	Temixco	18.846	-99.224
 Mexico	Morelos	Tlalnepantla	19.008	-98.998
 Mexico	Morelos	Yautepec	18.882	-99.067
 Mexico	México	Benito Juárez	19.438	-99.854
-Mexico	México	Buenavista	18.946	-99.657
 Mexico	México	Buenavista	19.608	-99.169
-Mexico	México	Buenavista	19.800	-100.041
 Mexico	México	Chalco de Díaz Covarrubias	19.261	-98.896
 Mexico	México	Chicoloapan de Juárez	19.417	-98.902
 Mexico	México	Ciudad López Mateos	19.544	-99.234
@@ -8025,9 +8017,7 @@ Mexico	México	Huixquilucan	19.360	-99.350
 Mexico	México	Ixtapaluca	19.313	-98.884
 Mexico	México	Los Reyes Acaquilpan	19.358	-98.977
 Mexico	México	Naucalpan de Juárez	19.479	-99.240
-Mexico	México	Ojo de Agua	19.215	-99.771
 Mexico	México	Ojo de Agua	19.680	-99.010
-Mexico	México	Ojo de Agua	19.971	-99.470
 Mexico	México	San Francisco Coacalco	19.630	-99.104
 Mexico	México	San Mateo Atenco	19.264	-99.529
 Mexico	México	San Miguel Zinacantepec	19.285	-99.735
@@ -8053,7 +8043,6 @@ Mexico	Nuevo León	Ciudad Apodaca	25.781	-100.189
 Mexico	Nuevo León	Ciudad Benito Juárez	25.647	-100.091
 Mexico	Nuevo León	Ciudad General Escobedo	25.797	-100.318
 Mexico	Nuevo León	García	25.801	-100.586
-Mexico	Nuevo León	Guadalupe	24.894	-99.472
 Mexico	Nuevo León	Guadalupe	25.677	-100.259
 Mexico	Nuevo León	Jardines de la Silla	25.629	-100.188
 Mexico	Nuevo León	Linares	24.858	-99.568
@@ -8968,6 +8957,7 @@ Palau	Koror	Koror Town	7.343	134.479
 Palau	Koror	Ngerbeched Hamlet	7.332	134.476
 Palau	Koror	Ngerchemai Hamlet	7.350	134.489
 Palau	Koror	Ngermid Hamlet	7.340	134.502
+Palau	Melekeok	Ngerulmud	7.501	134.624
 Palestinian Territory	Gaza Strip	Bayt Lāhyā	31.546	34.495
 Palestinian Territory	Gaza Strip	Dayr al Balaḩ	31.418	34.349
 Palestinian Territory	Gaza Strip	Gaza	31.502	34.467
@@ -9178,21 +9168,16 @@ Philippines	Calabarzon	Rosario	14.418	120.858
 Philippines	Calabarzon	San Francisco	13.791	122.288
 Philippines	Calabarzon	San Francisco	13.898	121.248
 Philippines	Calabarzon	San Jose	13.852	120.950
-Philippines	Calabarzon	San Juan	13.523	122.581
-Philippines	Calabarzon	San Juan	14.057	121.229
 Philippines	Calabarzon	San Juan	14.564	121.134
 Philippines	Calabarzon	San Mateo	14.698	121.124
 Philippines	Calabarzon	San Miguel	13.874	121.198
 Philippines	Calabarzon	San Miguel	14.201	121.373
 Philippines	Calabarzon	San Pablo	14.068	121.326
 Philippines	Calabarzon	San Pedro	14.360	121.047
-Philippines	Calabarzon	Santa Cruz	13.865	121.189
 Philippines	Calabarzon	Santa Cruz	14.281	121.416
-Philippines	Calabarzon	Santa Rosa	13.559	122.378
 Philippines	Calabarzon	Santa Rosa	14.312	121.111
 Philippines	Calabarzon	Santiago	14.021	121.279
 Philippines	Calabarzon	Santo Tomas	14.108	121.141
-Philippines	Calabarzon	Santo Tomas	14.183	121.500
 Philippines	Calabarzon	Silang	14.216	120.971
 Philippines	Calabarzon	Subic	13.949	120.940
 Philippines	Calabarzon	Tagaytay	14.095	120.934
@@ -9203,26 +9188,22 @@ Philippines	Calabarzon	Tanauan	14.086	121.150
 Philippines	Calabarzon	Tanay	14.497	121.285
 Philippines	Calabarzon	Tanza	14.398	120.855
 Philippines	Calabarzon	Tayabas	14.026	121.593
-Philippines	Calabarzon	Taytay	14.126	121.404
 Philippines	Calabarzon	Taytay	14.559	121.133
 Philippines	Calabarzon	Tunasan	14.379	121.052
 Philippines	Calabarzon	Victoria	14.228	121.329
 Philippines	Caraga	Bayugan	8.756	125.767
 Philippines	Caraga	Bislig	8.215	126.316
 Philippines	Caraga	Buenavista	8.977	125.409
-Philippines	Caraga	Buenavista	9.115	126.161
 Philippines	Caraga	Bunawan	8.167	125.991
 Philippines	Caraga	Butuan	8.949	125.544
 Philippines	Caraga	Calamba	9.104	125.594
 Philippines	Caraga	La Paz	8.271	125.800
 Philippines	Caraga	La Paz	8.985	126.263
-Philippines	Caraga	Libertad	8.107	126.026
 Philippines	Caraga	Libertad	8.944	125.502
 Philippines	Caraga	Mati	9.736	125.468
 Philippines	Caraga	Prosperidad	8.580	125.896
 Philippines	Caraga	Rosario	8.387	126.003
 Philippines	Caraga	San Francisco	8.536	125.950
-Philippines	Caraga	San Francisco	9.528	125.486
 Philippines	Caraga	San Jose	10.180	125.568
 Philippines	Caraga	San Miguel	8.969	125.945
 Philippines	Caraga	Santo Tomas	8.186	125.804
@@ -9239,7 +9220,6 @@ Philippines	Central Luzon	Balagtas	14.817	120.867
 Philippines	Central Luzon	Balanga	14.676	120.536
 Philippines	Central Luzon	Baliuag	14.955	120.897
 Philippines	Central Luzon	Bamban	15.274	120.567
-Philippines	Central Luzon	Bamban	15.675	120.332
 Philippines	Central Luzon	Bocaue	14.798	120.926
 Philippines	Central Luzon	Bongabon	15.632	121.145
 Philippines	Central Luzon	Bulacan	14.793	120.879
@@ -9275,7 +9255,6 @@ Philippines	Central Luzon	Pandi	14.865	120.957
 Philippines	Central Luzon	Paniqui	15.669	120.581
 Philippines	Central Luzon	Paombong	14.831	120.789
 Philippines	Central Luzon	Plaridel	14.887	120.857
-Philippines	Central Luzon	Plaridel	15.659	121.020
 Philippines	Central Luzon	Pulilan	14.902	120.849
 Philippines	Central Luzon	Quezon	15.551	120.815
 Philippines	Central Luzon	San Fernando	15.034	120.684
@@ -9446,7 +9425,6 @@ Philippines	Mimaropa	Quezon	9.241	118.031
 Philippines	Mimaropa	Sablayan	12.835	120.769
 Philippines	Mimaropa	San Fernando	12.304	122.600
 Philippines	Mimaropa	San Jose	12.353	121.068
-Philippines	Mimaropa	San Jose	9.801	118.757
 Philippines	Mimaropa	San Miguel	11.492	119.870
 Philippines	Mimaropa	San Pedro	12.461	121.010
 Philippines	Mimaropa	Santa Cruz	13.074	120.723
@@ -9621,7 +9599,6 @@ Poland	Lubusz	Świdnica	51.888	15.390
 Poland	Mazovia	Bemowo	52.255	20.908
 Poland	Mazovia	Białołeka	52.321	20.972
 Poland	Mazovia	Bielany	52.292	20.935
-Poland	Mazovia	Bielany	52.342	22.249
 Poland	Mazovia	Legionowo	52.401	20.927
 Poland	Mazovia	Leszno	52.258	20.591
 Poland	Mazovia	Mokotów	52.193	21.035
@@ -10244,7 +10221,6 @@ Saudi Arabia	Al-Qassim Region	Ar Rass	25.869	43.497
 Saudi Arabia	Al-Qassim Region	Buraydah	26.326	43.975
 Saudi Arabia	Al-Qassim Region	Unaizah	26.100	44.000
 Saudi Arabia	Eastern Province	Al Hufūf	25.365	49.588
-Saudi Arabia	Eastern Province	Al Jubayl	25.400	49.650
 Saudi Arabia	Eastern Province	Al Jubayl	27.017	49.623
 Saudi Arabia	Eastern Province	Al Khafjī	28.439	48.491
 Saudi Arabia	Eastern Province	Al Mubarraz	25.408	49.590
@@ -10356,6 +10332,7 @@ Sint Maarten		Cul de Sac	18.049	-63.065
 Sint Maarten		Koolbaai	18.040	-63.084
 Sint Maarten		Little Bay	18.026	-63.065
 Sint Maarten		Lower Prince’s Quarter	18.050	-63.038
+Sint Maarten		Philipsburg	18.026	-63.046
 Sint Maarten		Upper Prince’s Quarter	18.033	-63.031
 Slovakia	Banská Bystrica Region	Banská Bystrica	48.739	19.149
 Slovakia	Bratislava Region	Bratislava	48.148	17.107
@@ -11352,6 +11329,7 @@ Turkey	Gaziantep	Nizip	37.010	37.794
 Turkey	Giresun	Giresun	40.917	38.387
 Turkey	Hakkâri	Hakkâri	37.574	43.741
 Turkey	Hakkâri	Yüksekova	37.574	44.287
+Turkey	Hakkâri	Çığlı	37.323	43.375
 Turkey	Hatay	Antakya	36.207	36.157
 Turkey	Hatay	Arsuz	36.413	35.890
 Turkey	Hatay	Dörtyol	36.839	36.230
@@ -11360,7 +11338,6 @@ Turkey	Hatay	Reyhanlı	36.268	36.567
 Turkey	Hatay	Samandağ	36.080	35.976
 Turkey	Hatay	İskenderun	36.587	36.173
 Turkey	Isparta	Isparta	37.764	30.552
-Turkey	Istanbul	Arnavutköy	41.068	29.043
 Turkey	Istanbul	Arnavutköy	41.184	28.740
 Turkey	Istanbul	Ataşehir	40.983	29.117
 Turkey	Istanbul	Bahçelievler	41.001	28.863
@@ -11391,6 +11368,8 @@ Turkey	Karabük Province	Karabük	41.205	32.628
 Turkey	Karaman	Karaman	37.181	33.215
 Turkey	Kars Province	Kars	40.598	43.085
 Turkey	Kastamonu	Kastamonu	41.378	33.775
+Turkey	Kastamonu	İğdir	41.226	33.137
+Turkey	Kastamonu	İğdir	41.838	33.617
 Turkey	Kayseri	Kayseri	38.732	35.485
 Turkey	Kilis	Kilis	36.716	37.115
 Turkey	Kocaeli	Derince	40.757	29.815
@@ -11424,6 +11403,7 @@ Turkey	Mersin	Anamur	36.075	32.837
 Turkey	Mersin	Mersin	36.812	34.639
 Turkey	Mersin	Silifke	36.378	33.934
 Turkey	Mersin	Tarsus	36.918	34.893
+Turkey	Mersin	İğdir	36.907	34.643
 Turkey	Muğla	Fethiye	36.640	29.128
 Turkey	Muğla	Muğla	37.218	28.366
 Turkey	Muş	Muş	38.732	41.485
@@ -11450,6 +11430,7 @@ Turkey	Tokat Province	Erbaa	40.669	36.568
 Turkey	Tokat Province	Tokat	40.314	36.554
 Turkey	Tokat Province	Turhal	40.388	36.081
 Turkey	Tokat Province	Zile	40.303	35.886
+Turkey	Tokat Province	İğdir	40.266	35.626
 Turkey	Trabzon	Trabzon	41.005	39.727
 Turkey	Tunceli	Akçapınar	38.947	38.942
 Turkey	Uşak	Uşak	38.674	29.406
@@ -11562,7 +11543,6 @@ Ukraine	Crimea	Yalta	44.502	34.166
 Ukraine	Crimea	Yevpatoriya	45.201	33.367
 Ukraine	Dnipropetrovsk	Dnipro	48.467	35.041
 Ukraine	Dnipropetrovsk	Inhulets	47.730	33.252
-Ukraine	Dnipropetrovsk	Kamyanske	47.618	34.428
 Ukraine	Dnipropetrovsk	Kamyanske	48.517	34.606
 Ukraine	Dnipropetrovsk	Kryvyy Rih	47.906	33.394
 Ukraine	Dnipropetrovsk	Nikopol	47.568	34.391
@@ -11644,7 +11624,6 @@ Ukraine	Zaporizhzhia	Enerhodar	47.490	34.662
 Ukraine	Zaporizhzhia	Kamyanske	47.539	35.374
 Ukraine	Zaporizhzhia	Kostyantynivka	46.818	35.424
 Ukraine	Zaporizhzhia	Melitopol	46.847	35.382
-Ukraine	Zaporizhzhia	Zaporizhzhya	47.152	35.742
 Ukraine	Zaporizhzhia	Zaporizhzhya	47.852	35.117
 Ukraine	Zhytomyr Oblast	Berdychiv	49.894	28.582
 Ukraine	Zhytomyr Oblast	Korosten	50.951	28.639
@@ -11671,7 +11650,6 @@ United Arab Emirates	Sharjah	Al Sajaah	25.315	55.632
 United Arab Emirates	Sharjah	Sharjah	25.334	55.412
 United Arab Emirates	Umm Al Quwain	Umm Al Quwain City	25.565	55.555
 United Kingdom	England	Acton	51.509	-0.276
-United Kingdom	England	Acton	52.450	-3.017
 United Kingdom	England	Archway	51.567	-0.134
 United Kingdom	England	Ashford	51.146	0.874
 United Kingdom	England	Ashford	51.432	-0.458
@@ -11820,8 +11798,6 @@ United Kingdom	England	Peterborough	52.574	-0.248
 United Kingdom	England	Plymouth	50.372	-4.143
 United Kingdom	England	Poole	50.714	-1.985
 United Kingdom	England	Portsmouth	50.799	-1.091
-United Kingdom	England	Preston	52.613	-0.714
-United Kingdom	England	Preston	53.757	-0.198
 United Kingdom	England	Preston	53.763	-2.705
 United Kingdom	England	Purley	51.337	-0.112
 United Kingdom	England	Reading	51.456	-0.971
@@ -11854,7 +11830,6 @@ United Kingdom	England	Southend-on-Sea	51.538	0.714
 United Kingdom	England	Southport	53.646	-3.010
 United Kingdom	England	St Albans	51.750	-0.333
 United Kingdom	England	St Helens	53.450	-2.733
-United Kingdom	England	St. Helens	50.697	-1.112
 United Kingdom	England	Stafford	52.805	-2.116
 United Kingdom	England	Staines	51.431	-0.506
 United Kingdom	England	Stevenage	51.902	-0.203
@@ -11882,9 +11857,7 @@ United Kingdom	England	Wakefield	53.683	-1.498
 United Kingdom	England	Wallasey	53.423	-3.065
 United Kingdom	England	Walsall	52.585	-1.984
 United Kingdom	England	Walthamstow	51.591	-0.021
-United Kingdom	England	Warrington	52.184	-0.688
 United Kingdom	England	Warrington	53.393	-2.580
-United Kingdom	England	Washington	50.905	-0.406
 United Kingdom	England	Washington	54.900	-1.517
 United Kingdom	England	Waterlooville	50.881	-1.030
 United Kingdom	England	Watford	51.655	-0.396
@@ -11928,7 +11901,6 @@ United Kingdom	Wales	Barry	51.400	-3.284
 United Kingdom	Wales	Buckley	53.167	-3.083
 United Kingdom	Wales	Cardiff	51.480	-3.180
 United Kingdom	Wales	Newport	51.588	-2.998
-United Kingdom	Wales	Newport	52.017	-4.833
 United Kingdom	Wales	Rhondda	51.659	-3.449
 United Kingdom	Wales	Swansea	51.621	-3.943
 United Kingdom	Wales	Tonypandy	51.622	-3.455
@@ -12148,7 +12120,6 @@ United States	California	Montebello	34.009	-118.105
 United States	California	Monterey Park	34.063	-118.123
 United States	California	Moreno Valley	33.938	-117.231
 United States	California	Mountain View	37.386	-122.084
-United States	California	Mountain View	38.009	-122.117
 United States	California	Murrieta	33.554	-117.214
 United States	California	Napa	38.297	-122.286
 United States	California	National City	32.678	-117.099
@@ -13052,7 +13023,6 @@ United States	Michigan	Saint Clair Shores	42.497	-82.889
 United States	Michigan	Saint Joseph	42.110	-86.480
 United States	Michigan	Saint Louis	43.408	-84.607
 United States	Michigan	Shelby	42.671	-83.033
-United States	Michigan	Shelby	43.609	-86.364
 United States	Michigan	Southfield	42.473	-83.222
 United States	Michigan	Springfield	42.326	-85.239
 United States	Michigan	Sterling Heights	42.580	-83.030
@@ -14521,7 +14491,6 @@ Vietnam	Dong Thap	Gò Công	10.367	106.667
 Vietnam	Dong Thap	Hồng Ngự	10.800	105.350
 Vietnam	Dong Thap	Lai Vung	10.257	105.593
 Vietnam	Dong Thap	Mỹ Tho	10.360	106.360
-Vietnam	Dong Thap	Mỹ Thọ	10.443	105.695
 Vietnam	Dong Thap	Sa Dec	10.291	105.756
 Vietnam	Gia Lai	An Khê	13.950	108.655
 Vietnam	Gia Lai	An Nhơn	13.886	109.108
@@ -14546,7 +14515,6 @@ Vietnam	Hanoi	Dại Mỗ	20.988	105.767
 Vietnam	Hanoi	Gia Lâm	21.020	105.939
 Vietnam	Hanoi	Giảng Võ	21.031	105.813
 Vietnam	Hanoi	Hai Bà Trưng	21.013	105.848
-Vietnam	Hanoi	Hanoi	20.328	106.012
 Vietnam	Hanoi	Hanoi	21.024	105.841
 Vietnam	Hanoi	Hoàn Kiếm	21.029	105.851
 Vietnam	Hanoi	Hoàng Liệt	20.964	105.841

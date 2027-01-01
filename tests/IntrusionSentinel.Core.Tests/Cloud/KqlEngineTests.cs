@@ -343,16 +343,13 @@ public sealed class KqlEngineTests : IDisposable
             var explored = Assert.Single(found, s => s.Rule == CloudRules.ExploringRequests);
             Assert.Equal(("Exampleland / Example City", 27L), (explored.Subject, explored.Count));
             var injected = Assert.Single(found, s => s.Rule == CloudRules.RequestSqlInjection);
-            foreach (var signal in new[] { explored, injected })
-            {
-                Assert.Equal(["Example State"], signal.States);
-                Assert.Equal(["web-one", "web-two"], signal.Components!.Order(StringComparer.Ordinal));
-            }
+            Assert.Equal([("", "web-one"), ("", "web-two"), ("Example State", "web-one"), ("Example State", "web-two")], Pairs(explored));
+            Assert.Equal([("Example State", "web-one"), ("Example State", "web-two")], Pairs(injected));
         }
     }
 
     [KqlEngineFact]
-    public async Task The_components_and_states_of_a_place_are_those_of_the_whole_window_and_the_count_is_its_peak_hour_s()
+    public async Task The_origins_of_a_place_are_those_of_the_whole_window_and_the_count_is_its_peak_hour_s()
     {
         var hour = new DateTimeOffset(_now.Year, _now.Month, _now.Day, _now.Hour, 0, 0, TimeSpan.Zero);
         Dictionary<string, object> At(int hoursAgo, string app, string state, int i)
@@ -370,8 +367,20 @@ public sealed class KqlEngineTests : IDisposable
         var explored = Assert.Single(await Signals(CloudSources.AppInsights, window: 1440), s => s.Rule == CloudRules.ExploringRequests);
 
         Assert.Equal(25L, explored.Count);
-        Assert.Equal(["web-one", "web-two"], explored.Components!.Order(StringComparer.Ordinal));
-        Assert.Equal(["First State", "Second State"], explored.States!.Order(StringComparer.Ordinal));
+        Assert.Equal([("First State", "web-one"), ("Second State", "web-two")], Pairs(explored));
+    }
+
+    private static IEnumerable<(string, string)> Pairs(CloudSignal signal) =>
+        signal.Origins!.Select(o => (o.State, o.Component)).OrderBy(o => o.State, StringComparer.Ordinal).ThenBy(o => o.Component, StringComparer.Ordinal);
+
+    [KqlEngineFact]
+    public async Task A_separator_inside_a_name_of_the_log_is_a_space_and_makes_no_other_pair()
+    {
+        await Fill("AppRequests", [.. Enumerable.Range(0, 25).Select(i => From("web|one~two", "Example|State~Here", $"/api/orders/{i % 6}"))]);
+
+        var explored = Assert.Single(await Signals(CloudSources.AppInsights), s => s.Rule == CloudRules.ExploringRequests);
+
+        Assert.Equal([("Example State Here", "web one two")], Pairs(explored));
     }
 
     [KqlEngineFact]

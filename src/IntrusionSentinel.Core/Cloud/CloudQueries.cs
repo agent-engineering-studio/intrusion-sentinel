@@ -253,6 +253,7 @@ public static class CloudQueries
     private const string Place = """
         | extend ip = trim(@"\s+", tostring(ClientIP)), country = trim(@"\s+", tostring(ClientCountryOrRegion)), city = trim(@"\s+", tostring(ClientCity)),
                 state = trim(@"\s+", tostring(column_ifexists("ClientStateOrProvince", ""))), app = trim(@"\s+", tostring(column_ifexists("AppRoleName", "")))
+            | extend origin = strcat(translate("|~", "  ", state), "~", translate("|~", "  ", app))
             | extend hidden = isempty(ip) or ip == "0.0.0.0"
             | extend place = iff(hidden, strcat(iff(isempty(country), "?", country), " / ", iff(isempty(city), "?", city)), ip)
             | extend geo = geo_info_from_ip_address(iff(hidden, "", ip))
@@ -278,7 +279,7 @@ public static class CloudQueries
         // For the map only, over the whole window and not its worst hour: it changes nothing of what is counted.
         let tried = requests
             | where no
-            | summarize states = strcat_array(make_set_if(state, isnotempty(state), 5), "|"), apps = strcat_array(make_set_if(app, isnotempty(app), 50), "|") by place;
+            | summarize origins = strcat_array(make_set(origin, {CloudSignal.MaxOrigins}), "|") by place;
         requests
         | where no
         | summarize refused = sum(ItemCount), paths = dcount(path), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated),
@@ -288,8 +289,7 @@ public static class CloudQueries
         | summarize arg_max(refused, paths, firstSeen, lastSeen, lat, lon) by place, hidden
         | join kind=leftouter got on place
         | join kind=leftouter tried on place
-        | project place, hidden, refused, paths, answered = coalesce(answered, 0), functions = coalesce(functions, ""), firstSeen, lastSeen, lat, lon,
-            states, apps
+        | project place, hidden, refused, paths, answered = coalesce(answered, 0), functions = coalesce(functions, ""), firstSeen, lastSeen, lat, lon, origins
         | where tolower(place) !in ({Literal(p.KnownPlaces)}) or (hidden and answered > 0 and refused > answered)
         | top {MaxRows} by refused desc
         """, RecentDays);
@@ -331,7 +331,7 @@ public static class CloudQueries
         | summarize calls = sum(ItemCount), answered = sumif(ItemCount, ResultCode startswith "2"), slow = sumif(ItemCount, DurationMs > 5000 and address matches regex @"{TimedForms}"),
             errors = sumif(ItemCount, ResultCode startswith "5"), functions = strcat_array(make_set(Name, 5), ", "), sample = take_any(form), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated),
             lat = take_any(lat), lon = take_any(lon),
-            states = strcat_array(make_set_if(state, isnotempty(state), 5), "|"), apps = strcat_array(make_set_if(app, isnotempty(app), 50), "|")
+            origins = strcat_array(make_set(origin, {CloudSignal.MaxOrigins}), "|")
             by place, hidden
         | where answered > 0 or slow > 0 or errors > 0 or calls >= {InjectionAtLeast}
         | top {MaxRows} by calls desc

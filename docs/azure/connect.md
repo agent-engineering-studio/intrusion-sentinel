@@ -559,9 +559,17 @@ sudo systemctl restart intrusion-sentinel-azure                                 
   components, as the log writes them: the application's role name (`AppRoleName`, often the name of the web or function
   app) and the name of the database server. An attempt on a component in no region has no line: none is guessed.
 - A component is in one region only. The same application in two regions under one name cannot be told apart in the log.
-- The guided setup proposes them: it reads where your resources are with **your** sign-in, compares their names with
-  those in this watch's log, and writes them after your yes. The machine needs no new role.
-- `azure check` names the components that are in no region (`NO LINE`).
+- The guided setup proposes them: it reads where your resources are with **your** sign-in and sends their names and
+  regions to the machine, which compares them with the names in this watch's log. Only what you say yes to is written in
+  its settings. The machine needs no new role.
+- `azure check` and `xrc-check` name the components that are in no region (`NO LINE`): at most ten, then how many more.
+- Cities of one name in several states are one mark each. The number beside them is counted together for all of them,
+  also for one that is older than the period shown.
+- In one state, a city of at least 50,000 people hides a place of its name that is 20 times smaller: an attempt from that
+  small place is shown in the city. When the people of the other place are not known, neither is chosen, unless the city
+  is a seat of a higher rank: the attempt is shown in the middle of the country.
+- A line says what the log says, not proof: who can write to the application's telemetry can write a false name there. It
+  stays as long as its mark does, also for a component that was tried before the period shown.
 - **Everyone who sees the map sees the regions.** The names of the components are never shown on it. To show no region:
   `azure regions remove <region>`.
 

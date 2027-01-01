@@ -596,6 +596,26 @@ public sealed class AzureRegionsCommandTests : IDisposable
         Assert.StartsWith("NO LINE sql-forgotten: in no region", said[1]);
     }
 
+    [Theory]
+    [InlineData(13)]
+    [InlineData(10)]
+    public async Task The_check_names_ten_components_in_no_region_and_counts_the_others(int count)
+    {
+        var lost = Enumerable.Range(10, count).Select(i => $"lost-{i}").ToArray();
+        var logs = new FakeLogs { App = ["web-shop", .. lost], Sql = ["sql-shop"] };
+
+        var (_, output) = await Check(logs, "italynorth:web-shop", "westeurope:sql-shop");
+
+        var said = LinesOf(output).Where(l => l.StartsWith("NO LINE ", StringComparison.Ordinal)).ToList();
+        var named = said.Where(l => !l.StartsWith("NO LINE ?:", StringComparison.Ordinal)).ToList();
+        Assert.Equal(10, named.Count);
+        Assert.All(named, l => Assert.Single(lost, c => l.StartsWith($"NO LINE {c}: in no region", StringComparison.Ordinal)));
+        Assert.Equal(10, named.Distinct().Count());
+        var rest = said.Except(named).ToList();
+        if (count == 10) Assert.Empty(rest);
+        else Assert.StartsWith("NO LINE ?: 3 more components are in no region", Assert.Single(rest));
+    }
+
     [Fact]
     public async Task The_check_says_of_which_source_the_components_could_not_be_read()
     {

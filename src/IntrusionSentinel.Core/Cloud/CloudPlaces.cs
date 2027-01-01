@@ -8,11 +8,13 @@ namespace IntrusionSentinel.Core.Cloud;
 /// Where an attempt on the application came from, for the page's map. <c>Kind</c>: <c>precise</c>, an address, with its position
 /// when Azure gave one; <c>wide</c>, a country and a city, because the log hides the address. It carries nothing that who made
 /// the attempt chose: no account, program or function name, no fragment of a request. <c>Regions</c>: the Azure regions of what
-/// was tried, of those a person named. <c>CityUnsure</c>: the log gave more than one state, so there is more than one city of this name; the names of the components stay in the watch.
+/// was tried, of those a person named; the names of the components stay in the watch. <c>Together</c>: the log gave several
+/// states, so several cities of this name: there is one place for each, and the count is of them all. <c>CityUnsure</c>: of
+/// those, the attempts without a state, which are of no city in particular.
 /// </summary>
 public sealed record CloudPlace(string Kind, string? Address, string? Country, string? City, double? Lat, double? Lon, string Rule, string Severity, long Count,
     DateTimeOffset First, DateTimeOffset Last, string? State = null, IReadOnlyList<string>? Regions = null,
-    bool CityUnsure = false);
+    bool CityUnsure = false, bool Together = false);
 
 /// <summary>What one watch of Azure gives the page: its places, and the sources it is not watching. Written to a file next to the
 /// watch's state at each round; the service of the page reads it. <c>WrittenAt</c> says how old it is.</summary>
@@ -23,7 +25,7 @@ public sealed record CloudPlacesFile(string Name, DateTimeOffset WrittenAt, IRea
 /// without one the page uses the middle of the country. <c>RegionUnknown</c>: the watch has regions, and what was tried is in none.</summary>
 public sealed record CloudPlaceView(string Watch, string Kind, string? Address, string? Country, string? City, double? Lat, double? Lon, string Rule, string Severity, long Count,
     DateTimeOffset First, DateTimeOffset Last, string? State = null, IReadOnlyList<CloudRegionView>? Regions = null,
-    bool RegionUnknown = false);
+    bool RegionUnknown = false, bool Together = false);
 
 /// <summary>One watch as the page names it: whether its file is there and recent, and the sources it is not watching.</summary>
 public sealed record CloudWatchView(string Name, bool Answered, IReadOnlyList<string> NotWatched, int NotWatchedCount, IReadOnlyList<CloudRegionView>? Regions = null);
@@ -63,25 +65,38 @@ public static class CloudPlaces
     public static IEnumerable<CloudPlace> Of(CloudSignal s, IReadOnlyList<CloudRegion>? regions = null)
     {
         // The audit of a database names its server, which is the signal's subject; the log of the requests names the application.
-        var tried = CloudRegions.Of(regions ?? [], s.Rule == CloudRules.RefusedSqlLogins ? [s.Subject] : s.Components ?? []);
+        IReadOnlyList<string> Tried(IEnumerable<CloudOrigin> origins) => CloudRegions.Of(regions ?? [], origins.Select(o => o.Component).Where(c => c.Length > 0).ToList());
+        var all = s.Origins ?? [];
         switch (s.Rule)
         {
             case CloudRules.RefusedSqlLogins:
                 foreach (var (address, lat, lon) in Positions(s.Details.GetValueOrDefault("positions")))
-                    yield return new CloudPlace(Precise, address, null, null, lat, lon, s.Rule, s.Severity, s.Count, s.First, s.Last, null, tried);
+                    yield return new CloudPlace(Precise, address, null, null, lat, lon, s.Rule, s.Severity, s.Count, s.First, s.Last, null, CloudRegions.Of(regions ?? [], [s.Subject]));
                 break;
             case CloudRules.ExploringRequests or CloudRules.RequestSqlInjection:
                 if (!s.Details.ContainsKey("address"))
                 {
                     if (Address(s.Subject) is { } address)
                         yield return new CloudPlace(Precise, address, null, null, Coordinate(s.Details.GetValueOrDefault("lat"), 90), Coordinate(s.Details.GetValueOrDefault("lon"), 180),
-                            s.Rule, s.Severity, s.Count, s.First, s.Last, null, tried);
+                            s.Rule, s.Severity, s.Count, s.First, s.Last, null, Tried(all));
                     break;
                 }
                 var parts = s.Subject.Split(" / ", 2);
                 var (country, city) = (Name(parts[0]), parts.Length > 1 ? Name(parts[1]) : null);
-                yield return new CloudPlace(Wide, null, country, city, null, null, s.Rule, s.Severity, s.Count, s.First, s.Last,
-                    s.States is [var state] ? Name(state) : null, tried, s.States is { Count: > 1 });
+                CloudPlace At(string? state, IEnumerable<CloudOrigin> origins, DateTimeOffset last, bool unsure, bool together) =>
+                    new(Wide, null, country, city, null, null, s.Rule, s.Severity, s.Count, s.First, last, state, Tried(origins), unsure, together);
+                var states = all.GroupBy(o => Name(o.State) ?? "", StringComparer.OrdinalIgnoreCase).ToList();
+                var named = states.Where(g => g.Key.Length > 0).Select(g => g.Key).ToList();
+                // A state that is given and cannot be shown is still another state.
+                var others = all.Any(o => o.State.Length > 0 && Name(o.State) is null) ? 1 : 0;
+                // One state, or none: the attempts without one are of the same city. Without a city no name repeats.
+                if (city is null || named.Count + others <= 1)
+                {
+                    yield return At(named is [var only] && others == 0 ? only : null, all, s.Last, false, false);
+                    break;
+                }
+                foreach (var g in states)
+                    yield return At(g.Key.Length > 0 ? g.Key : null, g, g.Max(o => o.Last), g.Key.Length == 0, true);
                 break;
         }
     }
@@ -157,8 +172,9 @@ public static class CloudPlaces
         }
         if (p.Kind != Wide) return null;
         var (country, state, city) = (p.Country is null ? null : Name(p.Country), p.State is null ? null : Name(p.State), p.City is null ? null : Name(p.City));
-        var spot = p.CityUnsure ? null : cities.Find(country, state, city);
-        return new CloudPlaceView(watch, Wide, null, country, city, spot?.Lat, spot?.Lon, p.Rule, p.Severity, p.Count, p.First, p.Last, state, tried, unknown);
+        // Of several cities of one name, one whose state the table does not know could be any of them.
+        var spot = p.CityUnsure || (p.Together && !cities.Knows(country, state)) ? null : cities.Find(country, state, city);
+        return new CloudPlaceView(watch, Wide, null, country, city, spot?.Lat, spot?.Lon, p.Rule, p.Severity, p.Count, p.First, p.Last, state, tried, unknown, p.Together);
     }
 
     // A country, a state or a city as the log's own geography writes it: letters, spaces and a few signs, short. "?" is the query's mark for

@@ -1,3 +1,4 @@
+using System.Globalization;
 using IntrusionSentinel.Core.Cloud;
 
 namespace IntrusionSentinel.Server.Cloud;
@@ -9,6 +10,9 @@ namespace IntrusionSentinel.Server.Cloud;
 public static class AzureCommand
 {
     public const string DefaultEnvFile = "/etc/intrusion-sentinel/azure.env";
+
+    /// <summary>The most components in no region that the check names: the others are a number.</summary>
+    private const int MaxWithoutLine = 10;
     private const string Usage = "usage: azure check [--env-file <file>] | azure init ... | azure hosts ... | azure origins ... | azure sources ... | azure regions ... | azure request (azure hosts for their usage)";
 
     public static int Run(string[] args, TextWriter output)
@@ -135,7 +139,9 @@ public static class AzureCommand
                 var (components, cut, unread) = await AzureSetupCommand.ComponentsAsync(options, logs);
                 foreach (var source in unread) output.WriteLine($"NO LINE ?: the components of {source} could not be read: its logs, or the column with their name, are not in the workspace");
                 if (cut) output.WriteLine("NO LINE ?: the log names too many components to read them all, so some in no region may not be named");
-                foreach (var component in components.Where(c => CloudRegions.Of(options.AppRegions, [c]).Count == 0))
+                var without = components.Where(c => CloudRegions.Of(options.AppRegions, [c]).Count == 0).ToList();
+                if (without.Count > MaxWithoutLine) output.WriteLine($"NO LINE ?: {(without.Count - MaxWithoutLine).ToString(CultureInfo.InvariantCulture)} more components are in no region than those named here");
+                foreach (var component in without.Take(MaxWithoutLine))
                     output.WriteLine($"NO LINE {CloudRegions.Show(component)}: in no region, so its attempts have no line on the map (azure regions set)");
             }
             catch (Exception ex) when (ex is LogAnalyticsException or CloudAnswerException) { output.WriteLine("NO LINE ?: the components of the log could not be read, so those in no region are not named"); }

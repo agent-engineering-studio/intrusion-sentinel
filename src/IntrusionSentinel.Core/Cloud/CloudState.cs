@@ -78,7 +78,8 @@ public sealed class CloudState
                 ? s with { Severity = old.Severity, Details = s.Details.Where(d => d.Key != CloudRules.Known).ToDictionary(d => d.Key, d => d.Value, StringComparer.Ordinal) }
                 : s;
             kept = Learn(kept, old, now);
-            kept = kept with { States = Both(old?.States, s.States, CloudSignal.MaxStates), Components = Both(old?.Components, s.Components, CloudSignal.MaxComponents) };
+            // A signal is read many times, and its first and last are of all the readings: so are its origins.
+            kept = kept with { Origins = CloudOrigin.Both(old?.Origins, s.Origins) };
             Signals[s.Key] = old is not null
                 ? kept with { First = old.First < s.First ? old.First : s.First, Last = old.Last > s.Last ? old.Last : s.Last, FoundAt = old.FoundAt, SeenAt = now }
                 : kept with { FoundAt = now, SeenAt = now };
@@ -94,10 +95,6 @@ public sealed class CloudState
         foreach (var key in over) Signals.Remove(key);
         return lost;
     }
-
-    // A signal is read many times, and its first and last are of all the readings: so are its states and its components.
-    private static IReadOnlyList<string>? Both(IReadOnlyList<string>? old, IReadOnlyList<string>? now, int most) =>
-        old is null ? now : now is null ? old : now.Concat(old).Distinct(StringComparer.OrdinalIgnoreCase).Take(most).ToList();
 
     /// <summary>Keeps the oldest audit record of each server, from the question asked at every reading of the source. A date
     /// only moves back, and one in the future is not believed. True for a server that is in its learning days now.</summary>

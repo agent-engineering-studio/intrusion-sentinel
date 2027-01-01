@@ -158,7 +158,10 @@ person confirms, and goes on when the person refuses. The command on the machine
 - **FR-002**: The program MUST hold the positions of the cities where the large cloud providers have their data centres
   and of the larger cities of each country, each with its country and, where a name repeats in a country, its state.
 - **FR-003**: A city MUST be used only when its country, its name and, for a name that repeats in the country, its state
-  point to exactly one position. Otherwise the middle of the country is used.
+  point to exactly one position. Otherwise the middle of the country is used. One exception, decided by the owner on
+  2027-01-01: in one state, a city of at least 50,000 people counts alone when it is at least 20 times larger than every
+  other place of its name there. A place whose people are not known is hidden only by a seat of a higher rank. Attempts from cities of one name in several states are one mark for each state; their
+  number is counted together (FR-006), and the page says so.
 - **FR-004**: The positions MUST be part of the program, from a source whose licence allows it. The source MUST be named
   in `NOTICE`, and on the map when its licence asks for it.
 - **FR-005**: The new cities MUST NOT add labels to the map.
@@ -192,7 +195,8 @@ person confirms, and goes on when the person refuses. The command on the machine
   the person who runs it, and not by the machine's identity.
 - **FR-015**: A name that is not a known region MUST be refused with a clear message. The setup and the check MUST NOT
   guess one.
-- **FR-020**: The check MUST name the components of the log that are in no region, when a watch has more than one.
+- **FR-020**: The check MUST name the components of the log that are in no region, when a watch has more than one: at most ten, then
+  how many more.
 
 **Telling**
 

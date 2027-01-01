@@ -55,15 +55,21 @@ public sealed class CloudCities
         return found.Count == 1 ? (found[0].Lat, found[0].Lon) : null;
     }
 
+    /// <summary>True when the table has a city of this state.</summary>
+    public bool Knows(string? country, string? state) => _states.Contains((Country(country), Key(state)));
+
     private static string Country(string? text) => Key(text) is var key && SameCountry.TryGetValue(key, out var usual) ? usual : key;
 
-    // Without case, accents and the two ways to write a saint; one space between the words.
+    // Without case, accents and the two ways to write a saint; one space between the words. Data/make-cities.py does the same.
     private static string Key(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return "";
         var plain = new StringBuilder();
         foreach (var c in text.Normalize(NormalizationForm.FormD))
-            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) plain.Append(c == '-' ? ' ' : c == '’' ? '\'' : char.ToLowerInvariant(c));
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) plain.Append(char.ToLowerInvariant(c) switch
+            {
+                '-' => " ", '’' => "'", 'ł' => "l", 'ı' => "i", 'ø' => "o", 'đ' or 'ð' => "d", 'ß' => "ss", 'æ' => "ae", 'œ' => "oe", var other => other.ToString(),
+            });
         return string.Join(' ', plain.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => w is "st." or "st" ? "saint" : w));
     }
 }

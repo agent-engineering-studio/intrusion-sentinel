@@ -14,13 +14,21 @@ public sealed record CloudSignal(string Rule, string Severity, string Subject, D
     public DateTimeOffset FoundAt { get; init; }
     public DateTimeOffset SeenAt { get; init; }
 
-    /// <summary>For the page's map only (specification 017), and not among the details an agent reads: the states or provinces
-    /// of the place, and the components of the application that were tried. Null in a state file of an older version.</summary>
-    public IReadOnlyList<string>? States { get; init; }
-    public IReadOnlyList<string>? Components { get; init; }
+    /// <summary>For the page's map only (specification 017), and not among the details an agent reads: from which states or
+    /// provinces of the place which components of the application were tried. Null in a state file of an older version.</summary>
+    public IReadOnlyList<CloudOrigin>? Origins { get; init; }
 
-    public const int MaxStates = 5;
-    public const int MaxComponents = 50;
+    public const int MaxOrigins = 60;
+}
+
+/// <summary>A state or a province, empty when the log gives none, and a component tried from there, empty when the log names
+/// none. <c>Last</c>: the last event of the latest reading that had it.</summary>
+public sealed record CloudOrigin(string State, string Component, DateTimeOffset Last)
+{
+    /// <summary>The origins of several readings, each once, the latest first.</summary>
+    public static IReadOnlyList<CloudOrigin>? Both(IReadOnlyList<CloudOrigin>? old, IReadOnlyList<CloudOrigin>? now) =>
+        old is null ? now : now is null ? old : now.Concat(old).GroupBy(o => (o.State.ToUpperInvariant(), o.Component.ToUpperInvariant()))
+            .Select(g => g.First() with { Last = g.Max(o => o.Last) }).OrderByDescending(o => o.Last).Take(CloudSignal.MaxOrigins).ToList();
 }
 
 /// <summary>Rows of <see cref="CloudQueries"/> to signals. Pure.</summary>
@@ -197,13 +205,12 @@ public static class CloudRules
 
     private static CloudSignal Where(CloudSignal signal, CloudRow r) => signal with
     {
-        States = Parts(r.Text("states"), CloudSignal.MaxStates),
-        Components = Parts(r.Text("apps"), CloudSignal.MaxComponents),
+        Origins = r.Text("origins").Split('|').Select(o => o.Split('~')).Where(o => o.Length == 2)
+            .Select(o => new CloudOrigin(Part(o[0]), Part(o[1]), signal.Last))
+            .DistinctBy(o => (o.State.ToUpperInvariant(), o.Component.ToUpperInvariant())).Take(CloudSignal.MaxOrigins).ToList(),
     };
 
-    private static List<string> Parts(string joined, int most) => joined.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-        .Select(p => UntrustedText.Injection(p) is null ? UntrustedText.Clean(p, 100) ?? "" : "").Where(p => p.Length > 0)
-        .Distinct(StringComparer.OrdinalIgnoreCase).Take(most).ToList();
+    private static string Part(string text) => UntrustedText.Injection(text) is null ? UntrustedText.Clean(text, 100) ?? "" : "";
 
     // A latitude or a longitude as Azure gave it for an address, for the map; nothing when it gave none.
     private static string Coordinate(CloudRow r, string column, double limit) =>

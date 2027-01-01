@@ -88,6 +88,7 @@ public sealed class AzureSetupScriptTests : IDisposable
           "role assignment create"*) exit 0 ;;
           "vm run-command invoke"*)
             f="$(file_of "$@")"; n="$(ls "$STUB_DIR/sent" | wc -l | tr -d ' ')"; cp "$f" "$STUB_DIR/sent/$n-$(basename "$f")"
+            # Azure's shape: the output, then an empty line before [stderr], whatever the script wrote.
             printf 'Enable succeeded: \n[stdout]\n'
             case "$(basename "$f")" in
               state.sh)   if [[ "$STUB_UNREAD" == 1 ]]; then printf '9.9.9\nkey\nwatch\tShop-Prod\tunknown\n'; else printf '9.9.9\nkey\n'; [[ "$STUB_CLIENT" == 1 ]] && printf 'client\t33333333-3333-3333-3333-33333333aaaa\n'; printf 'watch\t-\t01234567-89AB-cdef-0123-456789abcdef\n'; fi ;;
@@ -105,7 +106,7 @@ public sealed class AzureSetupScriptTests : IDisposable
               regions-set.sh)  printf 'regions\t2\twas\t0\n' ;;
               start.sh)   printf 'WHOLE: everything that should be on is on.\n' ;;
             esac
-            printf '[stderr]\n' ;;
+            printf '\n[stderr]\n' ;;
           "vm run-command create"*)
             for a in "$@"; do case "$a" in @*protected) stat -c '%a' "${a#@}" 2>/dev/null || stat -f '%Lp' "${a#@}"; cp "${a#@}" "$STUB_DIR/protected.copy";; esac; done >> "$STUB_DIR/protected.mode" ;;
           "vm run-command show"*) printf 'CHANNEL SET\n' ;;
@@ -560,6 +561,41 @@ public sealed class AzureSetupScriptTests : IDisposable
         Assert.True(code == 0, output);
         Assert.Single(Sent(), s => s.Name == "regions-propose.sh");
         Assert.Contains(said, output);
+        Assert.DoesNotContain("Show these regions", output);
+        Assert.DoesNotContain(Sent(), s => s.Name == "regions-set.sh");
+        Assert.Contains("The Teams channel is set.", output);
+        Assert.Contains("WHOLE", output);
+    }
+
+    [Theory]
+    [InlineData("unplaced\tlegacy-api", "in no region found: legacy-api")]
+    [InlineData("note\tthe log names no component in the last day", "the log names no component in the last day")]
+    public void A_proposal_of_only_what_could_not_be_placed_says_that_no_region_was_found_and_shows_it(string proposal, string shown)
+    {
+        if (!CanRun) return;
+
+        var (code, output) = Run(Answers(), regions: true, stub: ("STUB_PROPOSAL", proposal));
+
+        Assert.True(code == 0, output);
+        Assert.Contains("No region was found", output);
+        Assert.Contains(shown, output);
+        Assert.DoesNotContain("no region is proposed for the map:", output);
+        Assert.DoesNotContain(Sent(), s => s.Name == "regions-set.sh");
+        Assert.Contains("The Teams channel is set.", output);
+    }
+
+    [Fact]
+    public void An_error_the_machine_says_after_a_note_is_the_reason_and_not_that_no_region_was_found()
+    {
+        if (!CanRun) return;
+
+        var (code, output) = Run(Answers(), regions: true, stub: ("STUB_PROPOSAL",
+            "note\tthe components of app-insights could not be read\nthere are too many components or regions to propose: set them by hand (azure regions set)"));
+
+        Assert.True(code == 0, output);
+        Assert.Single(Sent(), s => s.Name == "regions-propose.sh");
+        Assert.Contains("too many components or regions", output);
+        Assert.DoesNotContain("No region was found", output);
         Assert.DoesNotContain("Show these regions", output);
         Assert.DoesNotContain(Sent(), s => s.Name == "regions-set.sh");
         Assert.Contains("The Teams channel is set.", output);

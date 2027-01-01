@@ -480,7 +480,7 @@ const UI = {
     azBlindN: (w, n) => `Sorveglianza «${w}»: ${n} fonti non sono sorvegliate. Quali, nella parte protetta della pagina.`,
     azStale: "I luoghi di Azure non si aggiornano più: la pagina non riesce a leggerli. Non sono mostrati.",
     azWideCity: "il log nasconde l'indirizzo: il luogo è una città, non un indirizzo", azWideCountry: "il log nasconde l'indirizzo: il punto è al centro del paese",
-    azApp: (w) => `Applicazione su Azure (${w})`, azAppTag: "app", azAppNote: "è la città della regione, non il posto esatto", azNoRegion: "regione di ciò che è stato tentato: non nota",
+    azApp: (w) => `Applicazione su Azure (${w})`, azAppTag: "app", azAppNote: "è la città della regione, non il posto esatto", azNoRegion: "regione di ciò che è stato tentato: non nota", azTogether: "contate insieme per tutti gli stati con una città di questo nome",
     azNoSpot: "posizione sconosciuta", azHidden: "indirizzo nascosto dal log", azPrecise: "indirizzo", azFirst: "dal",
     azRule: { "refused-sql-logins": "accessi al database respinti", "exploring-requests": "richieste rifiutate dalle funzioni protette", "request-sql-injection": "SQL injection tentata nelle richieste" },
     azCountOf: { "refused-sql-logins": (n) => `${n} tentativi sul server, da tutti gli indirizzi`, "exploring-requests": (n) => `${n} richieste rifiutate`, "request-sql-injection": (n) => `${n} richieste` },
@@ -670,7 +670,7 @@ const UI = {
     azBlindN: (w, n) => `Watch "${w}": ${n} sources are not being watched. Which ones, in the protected part of the page.`,
     azStale: "The places of Azure are no longer updated: the page cannot read them. They are not shown.",
     azWideCity: "the log hides the address: the place is a city, not an address", azWideCountry: "the log hides the address: the mark is in the middle of the country",
-    azApp: (w) => `Application on Azure (${w})`, azAppTag: "app", azAppNote: "it is the city of the region, not the exact place", azNoRegion: "region of what was tried: not known",
+    azApp: (w) => `Application on Azure (${w})`, azAppTag: "app", azAppNote: "it is the city of the region, not the exact place", azNoRegion: "region of what was tried: not known", azTogether: "counted together for every state with a city of this name",
     azNoSpot: "position unknown", azHidden: "address hidden by the log", azPrecise: "address", azFirst: "since",
     azRule: { "refused-sql-logins": "database logins refused", "exploring-requests": "requests refused by protected functions", "request-sql-injection": "SQL injection tried in the requests" },
     azCountOf: { "refused-sql-logins": (n) => `${n} attempts on the server, from all the addresses`, "exploring-requests": (n) => `${n} requests refused`, "request-sql-injection": (n) => `${n} requests` },
@@ -992,15 +992,25 @@ function azSpot(p) {
   const at = countryAt.get(COUNTRY_ALIAS[named] || named) || cityAt.get(named);
   return at ? { at, how: "country" } : null;
 }
-// Where the application's region is drawn. The machine can be in the same city, and a line there would seem to end at the
-// machine: then the region's mark stands beside it, at the same distance on the screen at every zoom.
-let azBeside = false;
-function azRegionAt(r) {
-  const at = [r.lat, r.lon];
-  if (!target || Math.abs(target[0] - at[0]) > 1 || Math.abs(target[1] - at[1]) > 1) return at;
-  azBeside = true;
-  const beside = map.unproject(map.project(at).add([-26, 20]));
-  return [beside.lat, beside.lng];
+// Where the application's regions are drawn. One can be in the machine's city or near it, and a line there would seem to end
+// at the machine: while the two marks would touch on the screen, the region's stands beside the machine's.
+const AZ_TOUCH = 24;
+// The nth mark beside the machine, on a spiral: no two of them on one point.
+const azBesideAt = (n) => [(33 + 6 * n) * Math.cos(2.48 + 2.4 * n), (33 + 6 * n) * Math.sin(2.48 + 2.4 * n)];
+let azBeside = false, azOld = false;
+function azRegionsAt(regions) {
+  const drawn = new Map();
+  let beside = 0;
+  for (const r of regions) {
+    const at = [r.lat, r.lon], apart = (zoom) => map.project(at, zoom).distanceTo(map.project(target, zoom));
+    drawn.set(r.region, at);
+    if (!target || apart(map.getMinZoom()) >= AZ_TOUCH) continue;
+    azBeside = true;
+    if (apart(map.getZoom()) >= AZ_TOUCH) continue;
+    const near = map.unproject(map.project(target).add(azBesideAt(beside++)));
+    drawn.set(r.region, [near.lat, near.lng]);
+  }
+  return drawn;
 }
 // An attempt from the region's own city stands above the region's mark, so that both can be seen and clicked at every zoom.
 function azApart(at, regions) {
@@ -1040,17 +1050,18 @@ function drawAzure(view) {
     const known = regions.get(r.region) || regions.set(r.region, { r, names: [] }).get(r.region);
     known.names.push(w.name);
   }
+  const centres = [...regions.values()].map(x => x.r), drawn = azRegionsAt(centres);
   if (showAzure) for (const { r, names } of regions.values())
-    L.marker(azRegionAt(r), { icon: L.divIcon({ className: "", iconSize: [16, 16], html: `<div class="az-app"></div>` }), zIndexOffset: 600 }).addTo(azLayer)
+    L.marker(drawn.get(r.region), { icon: L.divIcon({ className: "", iconSize: [16, 16], html: `<div class="az-app"></div>` }), zIndexOffset: 600 }).addTo(azLayer)
       .bindTooltip(`${esc(t("azAppTag"))} · ${esc(r.city)}`, { permanent: true, direction: "left", offset: [-8, 0] })
       .bindPopup(`<b>${esc(t("azApp", names.join(", ")))}</b><br>${esc(r.city)}, ${esc(r.country)} · ${esc(r.region)}<br><span class="muted">${esc(t("azAppNote"))}</span>`);
-  const centres = [...regions.values()].map(x => x.r);
   for (const p of places) {
     const spot = azSpot(p), color = Object.hasOwn(AZ_COLOR, p.severity) ? AZ_COLOR[p.severity] : AZ_COLOR.Low;
     const rule = Object.hasOwn(t("azRule"), p.rule) ? t("azRule")[p.rule] : String(p.rule);
     const count = Object.hasOwn(t("azCountOf"), p.rule) ? t("azCountOf")[p.rule](Number(p.count) || 0) : String(Number(p.count) || 0);
+    const together = p.together ? " · " + t("azTogether") : "";
     rows.push(`<tr><td>${esc(sev(p.severity))}</td><td><b>${esc(azName(p))}</b><br><span class="muted">${esc(spot ? azHow(p, spot) : p.kind === "precise" ? t("azNoSpot") : t("azHidden") + " · " + t("azNoSpot"))}</span></td>` +
-      `<td>${esc(rule)}</td><td>${esc(count)}</td><td>${esc(azWhen(p.last))}</td><td>${esc(p.watch)}</td></tr>`);
+      `<td>${esc(rule)}</td><td>${esc(count + together)}</td><td>${esc(azWhen(p.last))}</td><td>${esc(p.watch)}</td></tr>`);
     if (!spot || !showAzure) continue;
     // Several places on one point (the middle of a country) are set a little apart, so that each can be clicked.
     const k = spot.at.join(","), n = taken.get(k) || 0;
@@ -1060,10 +1071,10 @@ function drawAzure(view) {
     const size = Math.min(22, 11 + Math.log2(1 + (Number(p.count) || 0)) * 1.6);
     const icon = L.divIcon({ className: "", iconSize: [size, size], html: `<div class="az${p.kind === "wide" ? " wide" : ""}" style="width:${size}px;height:${size}px;color:${color}"></div>` });
     // To the region of each component that was tried, as the server says: none is guessed here.
-    for (const r of p.regions || [])
-      L.polyline(arc(at, azRegionAt(r)), { color, weight: 1, opacity: .5, dashArray: "2 5", interactive: false }).addTo(azLayer);
+    for (const r of p.regions || []) if (drawn.has(r.region))
+      L.polyline(arc(at, drawn.get(r.region)), { color, weight: 1, opacity: .5, dashArray: "2 5", interactive: false }).addTo(azLayer);
     L.marker(at, { icon, zIndexOffset: 500 }).addTo(azLayer).bindPopup(
-      `<b>${esc(azName(p))}</b> · ${esc(sev(p.severity))}<br>${esc(rule)}<br>${esc(count)}<br>${esc(t("azFirst"))} ${esc(azWhen(p.first))} · ${esc(azWhen(p.last))}<br>` +
+      `<b>${esc(azName(p))}</b> · ${esc(sev(p.severity))}<br>${esc(rule)}<br>${esc(count + together)}<br>${esc(t("azFirst"))} ${esc(azWhen(p.first))} · ${esc(azWhen(p.last))}<br>` +
       `<span class="muted">${esc(azHow(p, spot))} · ${esc(t("azWatch"))}: ${esc(p.watch)}${p.regionUnknown ? "<br>" + esc(t("azNoRegion")) : ""}</span>`);
   }
   $("az-rows").innerHTML = rows.join("");
@@ -1074,11 +1085,15 @@ async function refreshAzure() {
     const r = await fetch(`api/azure-places?hours=${encodeURIComponent($("hours").value)}`, { headers: key ? { "X-API-Key": key } : {} });
     if (!r.ok) throw r.status;
     last.azure = await r.json();
+    azOld = false;
     drawAzure(last.azure);
   } catch {
     // Never asked with success (an older server, a collector): nothing of Azure is shown. Asked before and now it fails: the
     // marks are taken away and the page says so. Yesterday's places must not look like today's.
     if (!last.azure) return;
+    last.azure = null;
+    azBeside = false;
+    azOld = true;
     azLayer.clearLayers();
     $("az-rows").innerHTML = "";
     $("az-table").hidden = true; $("az-empty").hidden = true; $("az-count").textContent = "";
@@ -1743,6 +1758,7 @@ function applyLang() {
   if (document.body.classList.contains("signin-on")) showSignIn();
   if (who && who.signedIn) $("who-name").textContent = `${who.name} · ${t(who.admin ? "whoAdmin" : "whoViewer")}`;
   if (last.azure) drawAzure(last.azure);
+  else if (azOld) $("az-note").textContent = t("azStale");
   document.querySelectorAll("[data-i18n-placeholder]").forEach(el => el.placeholder = t(el.dataset.i18nPlaceholder));
   document.querySelectorAll("#langtog button").forEach(b => b.classList.toggle("on", b.dataset.lang === lang));
 }

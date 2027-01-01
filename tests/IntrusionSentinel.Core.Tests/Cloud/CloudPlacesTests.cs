@@ -197,8 +197,15 @@ public sealed class CloudPlacesTests : IDisposable
 
     private static readonly CloudRegionView Milan = new("italynorth", "Milan", "Italy", 45.46, 9.19);
 
-    private static CloudSignal From(string[]? states, params string[] components) =>
-        Exploring with { Subject = "United States / Portland", States = states, Components = components };
+    // Every component from every state; an empty side where the log gives none.
+    private static CloudSignal From(string[]? states, params string[] components) => Pairs(
+        [.. from state in states is { Length: > 0 } ? states : [""]
+            from component in components.Length > 0 ? components : [""]
+            where state.Length > 0 || component.Length > 0
+            select (state, component)]);
+
+    private static CloudSignal Pairs(params (string State, string Component)[] pairs) =>
+        Exploring with { Subject = "United States / Portland", Origins = [.. pairs.Select(p => new CloudOrigin(p.State, p.Component, Now.AddHours(-1)))] };
 
     private static CloudPlacesFile Built(IReadOnlyList<CloudRegion>? regions, params CloudSignal[] signals)
     {
@@ -211,12 +218,185 @@ public sealed class CloudPlacesTests : IDisposable
         new(CloudPlaces.Wide, null, "United States", "Portland", null, null, CloudRules.ExploringRequests, "High", 25, Now.AddHours(-2), Now.AddHours(-1), state, regions);
 
     [Fact]
-    public void A_wide_place_carries_its_state_when_the_log_gives_one_and_two_states_are_none()
+    public void A_wide_place_carries_its_state_when_the_log_gives_one_and_there_is_one_for_each_of_two()
     {
-        Assert.Equal("Oregon", Assert.Single(CloudPlaces.Of(From(["Oregon"]))).State);
-        Assert.Null(Assert.Single(CloudPlaces.Of(From(["Oregon", "Maine"]))).State);
+        var one = Assert.Single(CloudPlaces.Of(From(["Oregon"])));
+        Assert.Equal(("Oregon", false, false), (one.State, one.Together, one.CityUnsure));
+        var two = CloudPlaces.Of(From(["Oregon", "Maine"])).ToList();
+        Assert.Equal(["Maine", "Oregon"], two.Select(p => p.State).Order(StringComparer.Ordinal));
+        Assert.All(two, p => Assert.Equal((true, false, 25L), (p.Together, p.CityUnsure, p.Count)));
         Assert.Null(Assert.Single(CloudPlaces.Of(From([]))).State);
         Assert.Null(Assert.Single(CloudPlaces.Of(From(null))).State);
+    }
+
+    [Fact]
+    public void Each_of_two_states_has_the_regions_of_what_was_tried_from_it_and_its_own_last_time()
+    {
+        var signal = Exploring with
+        {
+            Subject = "United States / Portland",
+            Origins = [new("Oregon", "web-one", Now.AddHours(-1)), new("Maine", "web-two", Now.AddMinutes(-90)), new("maine", "web-unplaced", Now.AddMinutes(-100))],
+        };
+
+        var places = CloudPlaces.Of(signal, TwoRegions).ToList();
+
+        Assert.Equal(2, places.Count);
+        var oregon = Assert.Single(places, p => p.State == "Oregon");
+        var maine = Assert.Single(places, p => string.Equals(p.State, "Maine", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(["italynorth"], oregon.Regions);
+        Assert.Equal(["westeurope"], maine.Regions);
+        Assert.Equal((Now.AddHours(-1), Now.AddMinutes(-90)), (oregon.Last, maine.Last));
+        Assert.All(places, p => Assert.Equal((true, 25L, Now.AddHours(-2)), (p.Together, p.Count, p.First)));
+    }
+
+    [Fact]
+    public void Attempts_without_a_state_beside_two_states_are_a_third_place_that_is_never_on_a_city()
+    {
+        var cities = CloudCities.Parse(["United States\tVirginia\tAshburn\t39.04\t-77.49", "United States\tTexas\tAustin\t30.27\t-97.74"]);
+        var signal = Pairs(("Virginia", "web-one"), ("Texas", "web-one"), ("", "web-two")) with { Subject = "United States / Ashburn" };
+
+        var places = CloudPlaces.Of(signal, TwoRegions).ToList();
+
+        Assert.Equal(3, places.Count);
+        var unknown = Assert.Single(places, p => p.State is null);
+        Assert.Equal((true, true, 25L), (unknown.CityUnsure, unknown.Together, unknown.Count));
+        Assert.Equal(["westeurope"], unknown.Regions);
+
+        // The name is in the table once: with its state the city is found, without a state it is not used.
+        var views = Read(Built(TwoRegions, signal), cities).Places;
+        Assert.Equal(39.04, Assert.Single(views, p => p.State == "Virginia").Lat);
+        Assert.Null(Assert.Single(views, p => p.State == "Texas").Lat);
+        var view = Assert.Single(views, p => p.State is null);
+        Assert.Equal(("Ashburn", (double?)null, (double?)null, true), (view.City, view.Lat, view.Lon, view.Together));
+    }
+
+    [Fact]
+    public void One_state_and_attempts_without_one_are_one_place_with_the_regions_of_all()
+    {
+        var place = Assert.Single(CloudPlaces.Of(Pairs(("Oregon", "web-one"), ("", "web-two")), TwoRegions));
+
+        Assert.Equal(("Oregon", false, false), (place.State, place.Together, place.CityUnsure));
+        Assert.Equal(["italynorth", "westeurope"], place.Regions);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(1)]
+    public void Without_a_city_there_is_one_place_whatever_the_states_and_only_a_single_one_is_shown(int count)
+    {
+        (string State, string Component)[] all = [("Oregon", "web-one"), ("Maine", "web-two"), ("Texas", "SQL-1")];
+        var signal = Pairs(all[..count]) with { Subject = "United States / ?" };
+        // Earlier than the signal's own last event: the one place has the signal's.
+        signal = signal with { Origins = [.. signal.Origins!.Select(o => o with { Last = Now.AddMinutes(-90) })] };
+
+        var place = Assert.Single(CloudPlaces.Of(signal, TwoRegions));
+
+        Assert.Equal((count == 1 ? "Oregon" : null, false, false, (string?)null), (place.State, place.Together, place.CityUnsure, place.City));
+        Assert.Equal(count == 1 ? ["italynorth"] : ["italynorth", "westeurope"], place.Regions!.Order(StringComparer.Ordinal));
+        Assert.Equal(signal.Last, place.Last);
+    }
+
+    private static CloudSignal ReadFromLog(string origins, string last) => Assert.Single(CloudRules.Read(CloudQueries.Exploring, CloudTable.Parse(CloudRulesTests.Answer(
+        ["place", "hidden", "refused", "paths", "answered", "functions", "firstSeen", "lastSeen", "lat", "lon", "origins"],
+        ["United States / Portland", true, 25, 13, 0, "", "2026-12-28T09:00:00Z", last, null, null, origins])), CloudRulesTests.Policy, Now));
+
+    [Fact]
+    public void A_pair_with_neither_state_nor_component_beside_two_states_is_a_third_place_without_a_city()
+    {
+        var places = CloudPlaces.Of(ReadFromLog("Oregon~web-one|Maine~web-two|~", "2026-12-28T11:00:00Z"), TwoRegions).ToList();
+
+        Assert.Equal(3, places.Count);
+        var unknown = Assert.Single(places, p => p.State is null);
+        Assert.Equal((true, true), (unknown.CityUnsure, unknown.Together));
+        Assert.Empty(unknown.Regions!);
+    }
+
+    [Fact]
+    public void A_later_reading_of_only_empty_pairs_is_still_shown_in_the_last_hour()
+    {
+        var state = new CloudState();
+        state.Add([ReadFromLog("Oregon~web-one|Maine~web-two", "2026-12-28T09:30:00Z")], Now.AddHours(-2));
+        state.Add([ReadFromLog("~", "2026-12-28T11:30:00Z")], Now);
+        var file = CloudPlaces.Build(state, [], Now, Limits, "Shop", TwoRegions);
+
+        var view = CloudPlaces.ForPage([("Azure", file)], Now, 1, cities: Cities);
+
+        var place = Assert.Single(view.Places);
+        Assert.Equal(((string?)null, (double?)null, true, new DateTimeOffset(2026, 12, 28, 11, 30, 0, TimeSpan.Zero)), (place.State, place.Lat, place.Together, place.Last));
+    }
+
+    [Fact]
+    public void Of_two_states_the_one_the_table_has_no_city_of_has_no_position()
+    {
+        var cities = CloudCities.Parse(["United States\tVirginia\tAshburn\t39.04\t-77.49"]);
+        var signal = Pairs(("Virginia", "web-one"), ("Texas", "web-two")) with { Subject = "United States / Ashburn" };
+
+        var views = Read(Built(TwoRegions, signal), cities).Places;
+
+        Assert.Equal(2, views.Count);
+        var virginia = Assert.Single(views, p => p.State == "Virginia");
+        Assert.Equal((39.04, -77.49), (virginia.Lat, virginia.Lon));
+        var texas = Assert.Single(views, p => p.State == "Texas");
+        Assert.Equal(((double?)null, (double?)null), (texas.Lat, texas.Lon));
+        // Alone, a state the table does not know counts as not given: the city is found.
+        var alone = Assert.Single(Read(Built(TwoRegions, Pairs(("Texas", "web-two")) with { Subject = "United States / Ashburn" }), cities).Places);
+        Assert.Equal((39.04, -77.49), (alone.Lat, alone.Lon));
+    }
+
+    [Fact]
+    public void A_state_that_cannot_be_shown_beside_a_valid_one_is_a_place_of_its_own_without_a_city()
+    {
+        var views = Read(Built(TwoRegions, Pairs(("Oregon", "web-one"), ("Region 9", "web-two"))), Cities).Places;
+
+        Assert.Equal(2, views.Count);
+        var oregon = Assert.Single(views, p => p.State == "Oregon");
+        Assert.Equal((45.52, -122.68, true), (oregon.Lat, oregon.Lon, oregon.Together));
+        Assert.Equal(["italynorth"], oregon.Regions!.Select(r => r.Region));
+        var other = Assert.Single(views, p => p.State is null);
+        Assert.Equal(((double?)null, (double?)null, true), (other.Lat, other.Lon, other.Together));
+        Assert.Equal(["westeurope"], other.Regions!.Select(r => r.Region));
+        var written = CloudPlaces.Of(Pairs(("Oregon", "web-one"), ("Region 9", "web-two")), TwoRegions).ToList();
+        Assert.True(Assert.Single(written, p => p.State is null).CityUnsure);
+    }
+
+    [Fact]
+    public void A_precise_place_stays_one_whatever_the_states()
+    {
+        var signal = Tried with { Origins = [new("Oregon", "web-one", Now.AddHours(-1)), new("Maine", "web-two", Now.AddHours(-1)), new("", "web-one", Now.AddHours(-1))] };
+
+        var place = Assert.Single(CloudPlaces.Of(signal, TwoRegions));
+
+        Assert.Equal((CloudPlaces.Precise, "198.51.100.7", false, false, (string?)null), (place.Kind, place.Address, place.Together, place.CityUnsure, place.State));
+        Assert.Equal(["italynorth", "westeurope"], place.Regions);
+    }
+
+    [Fact]
+    public void Two_portlands_read_from_the_log_are_two_positions_and_what_is_reported_does_not_change()
+    {
+        static CloudSignal Read_(string origins, string last) => Assert.Single(CloudRules.Read(CloudQueries.Exploring, CloudTable.Parse(CloudRulesTests.Answer(
+            ["place", "hidden", "refused", "paths", "answered", "functions", "firstSeen", "lastSeen", "lat", "lon", "origins"],
+            ["United States / Portland", true, 25, 13, 0, "", "2026-12-28T11:00:00Z", last, null, null, origins])), CloudRulesTests.Policy, Now));
+        var bare = Read_("", "2026-12-28T11:30:00Z");
+        var state = new CloudState();
+        state.Add([Read_("Oregon~web-one", "2026-12-28T11:10:00Z")], Now);
+        state.Add([Read_("Maine~web-two", "2026-12-28T11:30:00Z")], Now);
+
+        var kept = Assert.Single(state.Signals.Values);
+        Assert.Equal((bare.Key, bare.Severity, bare.Count), (kept.Key, kept.Severity, kept.Count));
+
+        var view = Read(CloudPlaces.Build(state, [], Now, Limits, "Shop", TwoRegions), AzurePlacesReader.ReadCities());
+
+        Assert.Equal(2, view.Places.Count);
+        var oregon = Assert.Single(view.Places, p => p.State == "Oregon");
+        var maine = Assert.Single(view.Places, p => p.State == "Maine");
+        Assert.InRange(oregon.Lon!.Value, -123.0, -122.4);
+        Assert.InRange(oregon.Lat!.Value, 45.2, 45.8);
+        Assert.InRange(maine.Lon!.Value, -70.6, -70.0);
+        Assert.InRange(maine.Lat!.Value, 43.4, 44.0);
+        Assert.Equal(["italynorth"], oregon.Regions!.Select(r => r.Region));
+        Assert.Equal(["westeurope"], maine.Regions!.Select(r => r.Region));
+        Assert.Equal((new DateTimeOffset(2026, 12, 28, 11, 10, 0, TimeSpan.Zero), new DateTimeOffset(2026, 12, 28, 11, 30, 0, TimeSpan.Zero)), (oregon.Last, maine.Last));
+        Assert.All(view.Places, p => Assert.Equal((true, bare.Count, bare.Severity), (p.Together, p.Count, p.Severity)));
     }
 
     [Theory]
@@ -261,7 +441,7 @@ public sealed class CloudPlacesTests : IDisposable
     [Fact]
     public void The_file_of_a_watch_holds_the_state_and_the_regions_and_never_the_name_of_a_component()
     {
-        var file = Built(TwoRegions, From(["Oregon"], "web-one"), Refused, Tried with { Components = ["web-three"] });
+        var file = Built(TwoRegions, From(["Oregon"], "web-one"), Refused, Tried with { Origins = [new("", "web-three", Now.AddHours(-1))] });
 
         Assert.Equal(["italynorth", "westeurope"], file.Regions);
         var wide = Assert.Single(file.Places, p => p.Kind == CloudPlaces.Wide);
@@ -378,26 +558,12 @@ public sealed class CloudPlacesTests : IDisposable
     private static CloudPlacesView Read(CloudPlacesFile file, CloudCities? cities = null) =>
         CloudPlaces.ForPage([("Azure", JsonSerializer.Deserialize<CloudPlacesFile>(JsonSerializer.Serialize(file, Json), Json))], Now, 24, cities: cities);
 
-    [Fact]
-    public void A_wide_place_with_two_states_is_put_on_no_city_also_when_the_name_is_there_once()
-    {
-        var cities = CloudCities.Parse(["United States\tVirginia\tAshburn\t39.04\t-77.49"]);
-        CloudSignal In(params string[] states) => Exploring with { Subject = "United States / Ashburn", States = states };
-
-        // With one state the city is found: the table and the names are right.
-        Assert.Equal(39.04, Assert.Single(Read(Built(null, In("Virginia")), cities).Places).Lat);
-
-        var place = Assert.Single(Read(Built(null, In("Virginia", "Texas")), cities).Places);
-
-        Assert.Equal(("Ashburn", (string?)null, (double?)null, (double?)null), (place.City, place.State, place.Lat, place.Lon));
-    }
-
     [Theory]
     [InlineData("web-one", false)]
     [InlineData("web-three", true)]
     public void A_watch_with_regions_says_that_a_place_has_none_of_them(string component, bool unknown)
     {
-        var view = Read(Built(TwoRegions, From(null, component), Tried with { Components = [component] }));
+        var view = Read(Built(TwoRegions, From(null, component), Tried with { Origins = [new("", component, Now.AddHours(-1))] }));
 
         Assert.Equal(2, view.Places.Count);
         Assert.All(view.Places, p => Assert.Equal(unknown, p.RegionUnknown));

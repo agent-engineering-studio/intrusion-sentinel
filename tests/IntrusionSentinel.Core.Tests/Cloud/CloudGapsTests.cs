@@ -358,6 +358,15 @@ public sealed class CloudGapsTests : IDisposable
     }
 
     [Fact]
+    public void Xrc_check_shows_a_component_that_has_no_line_on_the_map()
+    {
+        if (OperatingSystem.IsWindows() || !File.Exists("/bin/bash")) return;
+        var output = Watch("ok      app-insights/hosts: 0 signal(s) in the last day\nNO LINE shop-orders: in no region, so its attempts have no line on the map.\n", 0, "intrusion-sentinel-azure");
+
+        Assert.Contains("note the watch: on the map: shop-orders: in no region", output);
+    }
+
+    [Fact]
     public void Xrc_check_says_what_to_do_for_logs_that_never_arrived_and_for_logs_that_arrived_after_all()
     {
         if (OperatingSystem.IsWindows() || !File.Exists("/bin/bash")) return;

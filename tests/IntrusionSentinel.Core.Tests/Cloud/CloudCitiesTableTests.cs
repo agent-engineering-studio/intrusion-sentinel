@@ -64,6 +64,11 @@ public sealed class CloudCitiesTableTests
     [InlineData("Canada", "Oregon", "Boardman")]
     [InlineData("Norway", null, "Gävle")]
     [InlineData("Japan", null, "Milan")]
+    [InlineData("United Kingdom", null, "Newport")]
+    [InlineData("United Kingdom", "England", "Newport")]
+    // Several places of one name in one province, and their population is not known.
+    [InlineData("Indonesia", "West Java", "Banjar")]
+    [InlineData("Indonesia", "Central Java", "Batang")]
     public void A_city_that_does_not_point_to_one_position_has_none(string country, string? state, string city)
     {
         // A table that did not load would also answer null.
@@ -71,6 +76,25 @@ public sealed class CloudCitiesTableTests
 
         Assert.Null(Table.Find(country, state, city));
     }
+
+    [Theory]
+    [InlineData("Vietnam", "Hanoi", "Hanoi", 21.03, 105.85)]
+    [InlineData("Vietnam", null, "Hanoi", 21.03, 105.85)]
+    [InlineData("China", "Guangdong", "Shenzhen", 22.54, 114.06)]
+    [InlineData("United Kingdom", "Wales", "Newport", 51.59, -3.00)]
+    [InlineData("United Kingdom", "England", "Preston", 53.76, -2.70)]
+    [InlineData("United States", "California", "Mountain View", 37.39, -122.08)]
+    [InlineData("Malta", null, "Valletta", 35.90, 14.51)]
+    [InlineData("Gambia", null, "Banjul", 13.45, -16.58)]
+    public void A_large_city_or_a_capital_is_found_also_beside_small_places_of_its_name(string country, string? state, string city, double lat, double lon) =>
+        AssertAt(lat, lon, Table.Find(country, state, city));
+
+    [Theory]
+    [InlineData("Poland", "Wroclaw", 51.11, 17.03)]
+    [InlineData("Poland", "Lodz", 51.76, 19.46)]
+    [InlineData("Turkey", "Diyarbakir", 37.91, 40.23)]
+    public void A_city_a_log_writes_in_ascii_is_found(string country, string city, double lat, double lon) =>
+        AssertAt(lat, lon, Table.Find(country, null, city));
 
     [Theory]
     [InlineData("Turkey", "Kütahya", "Tavşanlı", 39.54, 29.50)]
@@ -135,7 +159,7 @@ public sealed class CloudCitiesTableTests
         {
             var signal = new CloudSignal(CloudRules.ExploringRequests, "High", $"United States / {city}", Now.AddHours(-2), Now.AddHours(-1), count,
                 new Dictionary<string, string> { ["address"] = "hidden by the log" }, $"attempt-{n++}")
-            { FoundAt = Now.AddHours(-1), SeenAt = Now.AddHours(-1), States = [region] };
+            { FoundAt = Now.AddHours(-1), SeenAt = Now.AddHours(-1), Origins = [new(region, "", Now.AddHours(-1))] };
             state.Signals[signal.Key] = signal;
         }
         var file = CloudPlaces.Build(state, [], Now, new CloudLimits(TimeSpan.FromHours(2), TimeSpan.FromMinutes(15)), "Shop");

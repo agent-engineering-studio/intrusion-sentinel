@@ -2469,7 +2469,7 @@ the workspace (`azure sources off`): not read, not a fault, and not watched ther
 has no recent reading, or in the last day was too big to read completely; `rulesOff` lists the rules that are not running. `GET /api/cloud?hours=24` gives the same answer as the tool, with a `query` key.
 
 `IntrusionSentinel.Server azure check [--env-file <file>]` reads every source once and sends nothing: exit 0 if all answered and
-`app-insights` and `sql-audit` have data, 1 if not, 2 for a wrong command. With more than one region set, `NO LINE <component>` names each component of the log that is in none; it is not a fault. Its first line says whether the
+`app-insights` and `sql-audit` have data, 1 if not, 2 for a wrong command. With more than one region set, `NO LINE <component>` names the components of the log that are in none, at most ten, then says how many more there are; it is not a fault. Its first line says whether the
 [Azure-only mode](#7-the-azure-only-mode-optional) is on and where the alerts go, from the two settings files as they
 are written (names only): `azure-only: off. Alerts: teams`.
 

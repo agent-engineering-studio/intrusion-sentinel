@@ -42,12 +42,12 @@ xUnit; the KQL parser for the queries; the query engine in CI; the stand-in of `
   The middle of a country stays in the page, which holds the outlines.
 - **The state counts also for a name that does not repeat.** The table does not hold every village. When the log gives a
   state the table knows in that country and the city is in another, the city is not used.
-- **States and components are fields of the signal, not details.** Details go to the agent's report, which must not change.
+- **The pairs of state and component are a field of the signal, not details.** Details go to the agent's report, which must not change.
 - **Readings add up.** A signal is read many times: its states and components are the union of the readings, up to a
-  limit. Two states for one place are an unknown state.
+  limit. Two states for one place are two places (see the corrections below).
 - **A place carries the positions of its regions**, each one also among the regions of its watch: two watches may have
   the same name, so the page never matches by name.
-- **The application's marker never covers the machine's.** Both can be in one region. Within one degree of the machine
+- **The application's marker never covers the machine's.** Both can be in one region. While the two would touch on the screen
   the marker is drawn beside it, at a fixed distance in pixels, and the lines end there (FR-010).
 - **The setup proposes only what the watch's log names.** A subscription holds other applications too, and their regions
   have no place on this map.
@@ -83,7 +83,7 @@ public sealed class CloudCities
     public (double Lat, double Lon)? Find(string? country, string? state, string? city);
 }
 
-// CloudSignal:      IReadOnlyList<string>? States { get; init; }   IReadOnlyList<string>? Components { get; init; }
+// CloudSignal:      IReadOnlyList<CloudOrigin>? Origins { get; init; }   // CloudOrigin(State, Component, Last)
 // CloudPlace:       string? State = null, IReadOnlyList<string>? Regions = null              (last, optional)
 // CloudPlacesFile:  IReadOnlyList<string>? Regions = null                                    (last, optional)
 // CloudPlaceView:   string? State = null, IReadOnlyList<CloudRegionView>? Regions = null     (last, optional)
@@ -94,7 +94,7 @@ public sealed class CloudCities
 // CloudQueries.Components(source): app-insights and sql-audit, one column "component"
 ```
 
-- The queries `exploring` and `injection` return two more columns, `states` and `apps`, each a list joined with `|`.
+- The queries `exploring` and `injection` return one more column, `origins`: pairs `state~component` joined with `|`.
 - A wide place whose city is found has `Lat` and `Lon` in the view. Without them the page uses the middle of the country.
 - Country, state and city are compared without case, accents or the difference between "Saint" and "St.".
 - In the answer a list of regions is empty, never null. `Untrusted` gains `places[].state`.
@@ -112,7 +112,19 @@ In Server:
 
 ## Corrected after the reviews
 
-- Two states for one place mean that the name repeats: the city is not used (`CloudPlace.CityUnsure`).
+- Two states for one place are two cities of one name. The queries return pairs of state and component (`origins`), kept
+  beside the signal (`CloudSignal.Origins`, at most 60, each with its last time; they replace `States` and `Components`).
+  `CloudPlaces.Of` makes one place for each state, with the regions of what was tried from there. Key, level and count of
+  the signal do not change, so the count is of all the states (`Together`) and the page says it. The attempts without a
+  state beside two or more states are a place whose city is not used (`CityUnsure`).
+- Without a city there is no name that repeats: one place, whatever the states. Of several states, one that the table does
+  not know, or that cannot be shown, is put on no city.
+- A city far larger than the places of its name in its state is alone in the table, and every capital is in it. A place
+  whose people GeoNames does not know is hidden only by a seat of a higher rank.
+- The check names at most ten components in no region, then says how many more.
+- When the page's service stops answering, what it had said is forgotten: no zoom or switch draws it again.
+- The region's mark stands beside the machine's while the two would touch on the screen, not within a distance in degrees.
+- `xrc-check` shows the `NO LINE` lines of the check.
 - A mark whose component is in no region says so (`CloudPlaceView.RegionUnknown`).
 - The states and components of a place are those of the whole window, not of its worst hour.
 - With one region every attempt has a line to it: the setup says so before its question, and so does the command.

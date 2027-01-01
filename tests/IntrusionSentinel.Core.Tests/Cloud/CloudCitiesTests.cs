@@ -85,6 +85,19 @@ public class CloudCitiesTests
         Assert.Equal((lat, lon), Cities.Find(country, state, city));
 
     [Theory]
+    [InlineData("Łódź", "Lodz")]
+    [InlineData("Diyarbakır", "Diyarbakir")]
+    [InlineData("Tromsø", "Tromso")]
+    [InlineData("Đakovo", "Dakovo")]
+    [InlineData("Gießen", "Giessen")]
+    [InlineData("Næstved", "Naestved")]
+    public void A_letter_with_no_accent_to_take_off_compares_as_its_ascii_writing(string written, string ascii)
+    {
+        Assert.Equal((10.5, 20.5), CloudCities.Parse([$"Exampleland\tState\t{written}\t10.5\t20.5"]).Find("Exampleland", null, ascii));
+        Assert.Equal((10.5, 20.5), CloudCities.Parse([$"Exampleland\tState\t{ascii}\t10.5\t20.5"]).Find("Exampleland", null, written));
+    }
+
+    [Theory]
     [InlineData("Turkey", "Türkiye")]
     [InlineData("Türkiye", "Turkey")]
     [InlineData("Czechia", "Czech Republic")]
@@ -111,6 +124,18 @@ public class CloudCitiesTests
         Assert.Null(cities.Find("Ireland", null, "Cork"));
         Assert.Equal((53.33, -6.25), cities.Find("Ireland", null, "Dublin"));
     }
+
+    [Theory]
+    [InlineData("United States", "Virginia", true)]
+    [InlineData("UNITED STATES", "virginia", true)]
+    [InlineData("Canada", "Quebec", true)]
+    [InlineData("canada", "QUÉBEC", true)]
+    [InlineData("United States", "Atlantis", false)]
+    [InlineData("United States", null, false)]
+    [InlineData("Ireland", "Virginia", false)]
+    [InlineData(null, "Virginia", false)]
+    public void A_state_is_known_only_where_the_table_has_a_city_of_it(string? country, string? state, bool known) =>
+        Assert.Equal(known, Cities.Knows(country, state));
 
     [Fact]
     public void An_empty_table_finds_nothing()
