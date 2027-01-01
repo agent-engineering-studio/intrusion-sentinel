@@ -32,7 +32,8 @@ Environment=Server__Mode=azure
 Restart=on-failure
 RestartSec=30
 
-# What was already said (cloud-state.json) and the places for the page's map (places.json): all it writes.
+# What was already said (cloud-state.json), the places for the page's map (places.json) and its report for the
+# machine's own MCP server (report.json): all it writes.
 StateDirectory=intrusion-sentinel-azure-%i
 StateDirectoryMode=0750
 

@@ -18,6 +18,10 @@ public interface IToolkitRecords
 
     /// <summary>What the installer did with the guardians and which ones a person left out.</summary>
     GuardianRecords Guardians() => GuardianRecords.None;
+
+    /// <summary>The ids of the watches of a cloud that were set up on this machine (<c>default</c> for the first), as the
+    /// installer listed them; null when it kept no list.</summary>
+    IReadOnlyList<string>? CloudWatches() => null;
 }
 
 /// <summary>No records: a simulated host, a collector, a test.</summary>

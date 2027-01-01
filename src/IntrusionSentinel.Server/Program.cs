@@ -246,6 +246,10 @@ if (!server.IsCollector && !server.IsAzure)
     builder.Services.AddSingleton<GuardQueries>();
     builder.Services.AddSingleton(sp => new IntrusionSentinel.Server.Cloud.AzurePlacesReader(sp.GetRequiredService<TimeProvider>(),
         builder.Configuration["Page:AzureStateRoot"] is { Length: > 0 } root ? root : IntrusionSentinel.Server.Cloud.AzurePlacesReader.DefaultRoot));
+    // One server for everything the installation watches: the reports the watches of a cloud wrote, read as files.
+    builder.Services.AddSingleton(sp => new IntrusionSentinel.Server.Cloud.CloudReportsReader(sp.GetRequiredService<TimeProvider>(),
+        builder.Configuration["Page:AzureStateRoot"] is { Length: > 0 } root ? root : IntrusionSentinel.Server.Cloud.AzurePlacesReader.DefaultRoot,
+        sp.GetService<IToolkitRecords>() is { } records ? records.CloudWatches : null));
     builder.Services.AddSingleton(builder.Configuration.GetSection(AdviceOptions.SectionName).Get<AdviceOptions>() ?? new AdviceOptions());
     builder.Services.AddSingleton<AdviceStore>();
     // Proposed fixes: stored here, decided only by a person with xrc-remediate on the server.

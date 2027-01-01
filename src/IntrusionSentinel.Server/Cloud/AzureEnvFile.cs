@@ -67,6 +67,35 @@ public static class AzureEnvFile
         return kept;
     }
 
+    public const string SourcesPrefix = "Azure__Sources__";
+
+    /// <summary>The sources the file names, in the order of their numbers. None: the watch reads them all.</summary>
+    public static IReadOnlyList<string> Sources(IEnumerable<string> lines) =>
+        [.. lines.Select(l => Numbered(l, SourcesPrefix)).Where(h => h is not null).OrderBy(h => h!.Value.Index).Select(h => h!.Value.Host)];
+
+    /// <summary>
+    /// The file's lines with exactly these sources read, numbered from 0 with no gap. All of them is written as no line at
+    /// all, which is how the service reads "every source". A name that is not a source, or no source at all, is refused, and
+    /// then nothing is changed.
+    /// </summary>
+    public static IReadOnlyList<string> WithSources(IEnumerable<string> lines, IEnumerable<string> sources)
+    {
+        var on = new List<string>();
+        foreach (var raw in sources)
+        {
+            var source = CloudSources.All.FirstOrDefault(s => string.Equals(s, raw.Trim(), StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException($"'{Show(raw)}' is not a source: one of {string.Join(", ", CloudSources.All)}.");
+            if (!on.Contains(source, StringComparer.Ordinal)) on.Add(source);
+        }
+        if (on.Count == 0) throw new InvalidOperationException("a watch reads at least one source: to stop watching this workspace, stop its service instead.");
+        var kept = lines.Where(l => Numbered(l, SourcesPrefix) is null).ToList();
+        if (on.Count == CloudSources.All.Count) return kept;
+        var ordered = CloudSources.All.Where(on.Contains).Select((s, i) => $"{SourcesPrefix}{i.ToString(CultureInfo.InvariantCulture)}={s}").ToList();
+        var firstHost = kept.FindIndex(l => HostLine(l) is not null);
+        if (firstHost >= 0) kept.InsertRange(firstHost, ordered); else kept.AddRange(ordered);
+        return kept;
+    }
+
     /// <summary>The file's lines with these settings: a setting that is there is replaced where it is, a new one is added.</summary>
     public static IReadOnlyList<string> WithSettings(IEnumerable<string> lines, IReadOnlyList<(string Key, string Value)> settings)
     {
@@ -122,7 +151,29 @@ public static class AzureEnvFile
         return Path.Combine(directory, "azure.d", instance + ".env");
     }
 
-    public static bool IsInstanceName(string name) => name.Length is >= 1 and <= 20 && name.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9');
+    /// <summary>A watch's name: lower-case letters and digits. Never <c>default</c>, which is the id of the first watch in the
+    /// answers of the machine's own server.</summary>
+    public static bool IsInstanceName(string name) =>
+        name.Length is >= 1 and <= 20 && name.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9') && name != IntrusionSentinel.Core.Cloud.CloudWatches.DefaultId;
+
+    /// <summary>
+    /// The list of the watches that are set up, for the machine's own server, which may not open this folder: the names of
+    /// the settings files and nothing of what is in them. Written whole, in the installer's own folder (root's). Nothing is
+    /// written when that folder is not there: the install makes it, and writes the list itself at every run.
+    /// </summary>
+    public static bool WriteWatchList(string directory, string records)
+    {
+        if (!Directory.Exists(records)) return false;
+        var ids = new List<string>();
+        if (File.Exists(Path.Combine(directory, "azure.env"))) ids.Add(IntrusionSentinel.Core.Cloud.CloudWatches.DefaultId);
+        var named = Path.Combine(directory, "azure.d");
+        if (Directory.Exists(named))
+            ids.AddRange(Directory.EnumerateFiles(named, "*.env").Select(f => Path.GetFileNameWithoutExtension(f)).Where(IsInstanceName).Order(StringComparer.Ordinal));
+        var path = Path.Combine(records, IntrusionSentinel.Server.Sources.ToolkitRecordFiles.CloudWatchesName);
+        File.WriteAllText(path + ".tmp", string.Concat(ids.Select(id => $"{id}\t{IntrusionSentinel.Core.Cloud.CloudWatches.Azure}\n")));
+        File.Move(path + ".tmp", path, overwrite: true);
+        return true;
+    }
 
     /// <summary>
     /// A port for a new named watch: the first from <see cref="FirstInstancePort"/> that no other named watch has in its

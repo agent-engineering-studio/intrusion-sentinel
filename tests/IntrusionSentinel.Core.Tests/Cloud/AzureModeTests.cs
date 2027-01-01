@@ -25,6 +25,8 @@ public sealed class AzureModeTests : IDisposable
         b.UseSetting("Azure:ApprovedHosts:0", "model.example");
         b.UseSetting("Azure:StatePath", Path.Combine(_dir.FullName, "cloud-state.json"));
         b.UseSetting("Actions:Path", Path.Combine(_dir.FullName, "actions.json"));
+        // Where the machine's own server looks for the watches of a cloud: a folder of the test, never the machine's.
+        b.UseSetting("Page:AzureStateRoot", Path.Combine(_dir.FullName, "state"));
     });
 
     private static HttpClient WithKey(WebApplicationFactory<Program> app)
@@ -70,13 +72,65 @@ public sealed class AzureModeTests : IDisposable
     }
 
     [Fact]
-    public async Task The_other_modes_never_offer_the_azure_tool()
+    public async Task The_machines_own_server_answers_for_every_watch_with_its_one_key_and_only_reads()
     {
+        // One watch of the machine, as it writes its report for the machine's own server (specification 015).
+        var folder = Directory.CreateDirectory(Path.Combine(_dir.FullName, "state", "intrusion-sentinel-azure-staging")).FullName;
+        var now = DateTimeOffset.UtcNow;
+        var state = new IntrusionSentinel.Core.Cloud.CloudState();
+        state.Signals["k"] = new IntrusionSentinel.Core.Cloud.CloudSignal("unapproved-host", "Critical", "models.attacker.example", now, now, 3,
+            new Dictionary<string, string>(), "k") { FoundAt = now, SeenAt = now };
+        var report = IntrusionSentinel.Core.Cloud.CloudReport.Build(state, [], now, new(TimeSpan.FromHours(2), TimeSpan.FromMinutes(15)), "shop staging", true, [], 720);
+        File.WriteAllText(Path.Combine(folder, IntrusionSentinel.Core.Cloud.CloudWatches.FileName), System.Text.Json.JsonSerializer.Serialize(
+            IntrusionSentinel.Core.Cloud.CloudWatches.ForFile("azure", report, now, 60), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
+
         using var app = App("simulated");
         using var client = WithKey(app);
         var tools = await Mcp(client, "tools/list");
         Assert.Contains("intrusion_summary", tools);
-        Assert.DoesNotContain("intrusion_cloud", tools);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/cloud")).StatusCode);
+        // The two tools about the clouds are read-only, as every tool but the three that the constitution names.
+        var source = File.ReadAllText(RepoFile("src", "IntrusionSentinel.Server", "Tools", "IntrusionTools.cs"));
+        foreach (var tool in new[] { "intrusion_cloud_alerts", "intrusion_coverage" })
+        {
+            Assert.Contains($"\"name\":\"{tool}\"", tools);
+            Assert.Contains($"[McpServerTool(Name = \"{tool}\", ReadOnly = true)", source);
+        }
+
+        var answer = await Mcp(client, "tools/call", """{"name":"intrusion_cloud_alerts","arguments":{}}""");
+        Assert.Contains("models.attacker.example", answer);
+        Assert.Contains("staging", answer);
+        Assert.Contains("shop staging", answer);
+        var coverage = await Mcp(client, "tools/call", """{"name":"intrusion_coverage","arguments":{}}""");
+        Assert.Contains("staging", coverage);
+        Assert.Contains("azure", coverage);
+
+        // The same for a program that does not speak MCP, and nothing without a key.
+        var api = await client.GetAsync("/api/cloud?watch=staging");
+        Assert.Equal(HttpStatusCode.OK, api.StatusCode);
+        Assert.Contains("models.attacker.example", await api.Content.ReadAsStringAsync());
+        using var nobody = app.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await nobody.GetAsync("/api/cloud")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_machine_with_no_watch_says_that_no_cloud_is_watched()
+    {
+        using var app = App("simulated");
+        using var client = WithKey(app);
+        var answer = await Mcp(client, "tools/call", """{"name":"intrusion_cloud_alerts","arguments":{}}""");
+        // No watch wrote anything, and the answer is an answer, not an error.
+        Assert.Contains("watches", answer);
+        Assert.DoesNotContain("models.attacker.example", answer);
+        Assert.DoesNotContain("\"isError\":true", answer);
+    }
+
+    private static string RepoFile(params string[] parts)
+    {
+        for (var dir = AppContext.BaseDirectory; dir is not null; dir = Path.GetDirectoryName(dir))
+        {
+            var candidate = Path.Combine([dir, .. parts]);
+            if (File.Exists(candidate)) return candidate;
+        }
+        throw new FileNotFoundException($"{Path.Combine(parts)} not found in any parent of {AppContext.BaseDirectory}");
     }
 }

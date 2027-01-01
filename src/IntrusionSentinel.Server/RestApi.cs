@@ -114,6 +114,11 @@ public static class RestApi
         api.MapGet("/azure-places", (HttpContext http, IntrusionSentinel.Server.Cloud.AzurePlacesReader places, int? hours) =>
             places.Read(hours ?? IntrusionSentinel.Core.Cloud.CloudReport.DefaultHours, Page.PageSignIn.PublicView(http)));
 
+        // One server for everything the installation watches (specification 015): what each watch of a cloud on this machine
+        // wrote, for a program that does not speak MCP. The same answer as intrusion_cloud_alerts, under the same key rule.
+        api.MapGet("/cloud", (IntrusionSentinel.Server.Cloud.CloudReportsReader clouds, int? hours, string? watch) =>
+            clouds.Report(hours ?? IntrusionSentinel.Core.Cloud.CloudReport.DefaultHours, watch));
+
         api.MapGet("/guardians", (GuardQueries g, TimeProvider clock) => g.Guardians(clock.GetUtcNow()));
 
         api.MapGet("/vpn", (GuardQueries g, TimeProvider clock) => g.Vpn(clock.GetUtcNow()));

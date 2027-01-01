@@ -87,6 +87,9 @@ public sealed class AzureOptions
         ? CloudSources.All
         : CloudSources.All.Where(s => Sources.Contains(s, StringComparer.OrdinalIgnoreCase)).ToList();
 
+    /// <summary>The sources a person left out: not expected in this workspace, so not read and not watched there.</summary>
+    public IReadOnlyList<string> SourcesOff => CloudSources.All.Except(ActiveSources, StringComparer.Ordinal).ToList();
+
     public CloudPolicy Policy => new(Names(ApprovedHosts), Names(ApprovedDatabases), ChangeOperations.Select(o => o.Trim()).Where(o => o.Length > 0).ToList(),
         Math.Max(1, ChangesPerHour), DefenderSeverities.Count == 0 ? ["High"] : DefenderSeverities.Select(s => s.Trim()).ToList(), Math.Max(1, WafBlockedRequests), SqlKnownUntil)
     {

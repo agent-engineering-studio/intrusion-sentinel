@@ -14,7 +14,8 @@ public sealed record CloudMessage(string Lane, IReadOnlyList<string> Keys, strin
 /// message. The same signal is said again only after <see cref="Repeat"/>, if it is still going on. No two lines of a message
 /// are alike: signals that would read the same are one line, which says how many they are. A database login from a new origin
 /// is one line for each account, with its addresses and servers; one from a known origin (<see cref="CloudRules.Known"/>) is
-/// never said, and stays in the report.
+/// never said, and stays in the report. One found in the first days of a server's audit logs (<see cref="CloudRules.Learning"/>)
+/// is never said alone: one summary a day counts them.
 /// Plain text; a name from the logs is cleaned and its dots and colons bracketed, so a phone never makes it a link. Pure.
 /// </summary>
 public static class CloudAlerts
@@ -88,7 +89,7 @@ public static class CloudAlerts
             .OrderByDescending(g => g.Addresses)
             .Select(g => new Entry(CloudRules.NewSqlLogin, g.Signals[0].Severity, g.Signals.Select(s => s.Key).ToList(), AccountLine(g.Signals, it))));
 
-        return lines
+        var messages = lines
             .GroupBy(d => (d.Rule, d.Severity))
             .Where(g => !state.LastMessage.TryGetValue(Lane(g.Key), out var last) || now - last >= Pace)
             .Select(g =>
@@ -112,6 +113,96 @@ public static class CloudAlerts
                         : $"To do: ask the account's owner whether they know the address and the program. If the origin is yours, a person approves it on the machine: {ApproveCommand}");
                 return new CloudMessage(Lane(g.Key), all.Take(fit).SelectMany(d => d.Keys).ToList(), $"AZURE · {Safe(name)}\n{title}\n{string.Join('\n', text)}");
             }).ToList();
+
+        // The learning days of a database server (specification 016): one summary, at most once a day, for what was not said
+        // yet. Accounts with a name that did not fit the last one do not wait a day: they follow at the pace of any message.
+        var learning = state.Signals.Values.Where(s => IsLearning(s) && !state.Said.ContainsKey(s.Key) && now - s.SeenAt < Wait).ToList();
+        if (learning.Count > 0)
+        {
+            var never = !state.LastMessage.TryGetValue(LearningLane, out var summarised);
+            var leftOver = !never && learning.Exists(s => !IsApplicationIdentity(s.Subject) && s.FoundAt <= summarised);
+            if (never || now - summarised >= SummaryEvery || (leftOver && now - summarised >= Pace))
+            {
+                var (text, keys) = Summary(learning, it);
+                messages.Add(new CloudMessage(LearningLane, keys, $"AZURE · {Safe(name)}\n{text}"));
+            }
+        }
+        return messages;
+    }
+
+    /// <summary>The lane of the summary of the learning days, and how often it is sent.</summary>
+    public const string LearningLane = $"{CloudRules.NewSqlLogin}|learning";
+    public static readonly TimeSpan SummaryEvery = TimeSpan.FromHours(24);
+
+    /// <summary>The most text of the summary's line of named accounts, the most addresses shown for one account, the most
+    /// applications' identities shown with their addresses, and the most servers named.</summary>
+    public const int MaxNamedText = 1500;
+    public const int MaxNamedAddresses = 2;
+    public const int MaxIdentities = 3;
+    public const int MaxLearningServers = 5;
+
+    private static bool IsLearning(CloudSignal s) =>
+        s.Rule == CloudRules.NewSqlLogin && s.Details.ContainsKey(CloudRules.Learning) && !s.Details.ContainsKey(CloudRules.Known);
+
+    /// <summary>An application's own identity, as the audit log writes it: two ids joined by an at sign. Every other account
+    /// is a name somebody chose, a person's or a database's, and the summary says it.</summary>
+    public static bool IsApplicationIdentity(string account)
+    {
+        var at = account.IndexOf('@');
+        return at > 0 && Guid.TryParseExact(account[..at], "D", out _) && Guid.TryParseExact(account[(at + 1)..], "D", out _);
+    }
+
+    // The summary and the keys it says. Every account that is not an application's identity is named with its addresses, as
+    // many as fit: those that do not fit are not marked as said, and come in the next summary. A name from the logs is made
+    // safe by itself; every line is cut to a length a channel takes.
+    private static (string Text, IReadOnlyList<string> Keys) Summary(IReadOnlyList<CloudSignal> learning, bool it)
+    {
+        var accounts = learning.GroupBy(s => s.Subject, StringComparer.Ordinal)
+            .Select(g => (Account: g.Key, Signals: g.ToList(), Addresses: g.Select(Address).Where(a => a.Length > 0).Distinct(StringComparer.Ordinal).ToList())).ToList();
+        var from = (List<string> addresses, int most) => addresses.Count == 0 ? "?"
+            : string.Join(", ", addresses.Take(most).Select(Safe)) + (addresses.Count > most ? $", +{addresses.Count - most}" : "");
+        var named = accounts.Where(a => !IsApplicationIdentity(a.Account)).OrderBy(a => a.Signals.Min(s => s.FoundAt)).ThenBy(a => a.Account, StringComparer.Ordinal).ToList();
+        var shown = new List<string>();
+        var said = new List<CloudSignal>();
+        foreach (var a in named)
+        {
+            var one = $"{Safe(a.Account)} ({from(a.Addresses, MaxNamedAddresses)})";
+            if (shown.Count > 0 && shown.Sum(x => x.Length + 2) + one.Length > MaxNamedText) break;
+            shown.Add(one.Length > MaxLine ? one[..MaxLine] + "…" : one);
+            said.AddRange(a.Signals);
+        }
+        var identities = accounts.Where(a => IsApplicationIdentity(a.Account)).OrderByDescending(a => a.Addresses.Count).ThenBy(a => a.Account, StringComparer.Ordinal).ToList();
+        said.AddRange(identities.SelectMany(a => a.Signals));
+        // Counted over what this message says: what waits for the next one is said to wait.
+        var counted = said.Select(s => s.Subject).Distinct(StringComparer.Ordinal).Count();
+        var addresses = said.Select(Address).Where(a => a.Length > 0).Distinct(StringComparer.Ordinal).Count();
+        // The day is the watch's own; the server's name comes from the logs.
+        var servers = said.Select(s => (Server: s.Details.GetValueOrDefault("server") ?? "", Until: s.Details[CloudRules.Learning]))
+            .Where(x => x.Server.Length > 0).GroupBy(x => x.Server, StringComparer.Ordinal)
+            .Select(g => (Server: g.Key, Until: g.Max(x => x.Until)!)).OrderBy(x => x.Until, StringComparer.Ordinal).ThenBy(x => x.Server, StringComparer.Ordinal).ToList();
+        var more = (int n, int max) => n > max ? it ? $" e altri {n - max}, tutti nel report" : $" and {n - max} more, all in the report" : "";
+        var until = (string day) => day.Length == 10 && day.All(c => char.IsAsciiDigit(c) || c == '-') ? day : "?";
+        var cut = (string line) => line.Length > MaxNamedText + MaxLine ? line[..(MaxNamedText + MaxLine)] + "…" : line;
+        var text = new List<string>
+        {
+            it ? "Accessi al database: primi giorni dei log" : "Database logins: the first days of the logs",
+            it ? $"- {counted} account ({identities.Count} identità di applicazioni) da {addresses} indirizzi, su {servers.Count} server, visti per la prima volta"
+               : $"- {counted} account(s) ({identities.Count} applications' identities) from {addresses} address(es), on {servers.Count} server(s), seen for the first time",
+        };
+        if (shown.Count > 0)
+            text.Add(cut((it ? "- Account con un nome: " : "- Accounts with a name: ") + string.Join("; ", shown)
+                + (named.Count > shown.Count ? it ? $"; altri {named.Count - shown.Count} nel prossimo riepilogo" : $"; {named.Count - shown.Count} more in the next summary" : "")));
+        // A stolen secret of an application logs in as a true identity: the ones that come from the most addresses are shown.
+        if (identities.Count > 0)
+            text.Add(cut((it ? "- Identità di applicazioni con più indirizzi: " : "- Applications' identities with the most addresses: ")
+                + string.Join("; ", identities.Take(MaxIdentities).Select(a => $"{Safe(a.Account)} ({from(a.Addresses, MaxNamedAddresses)})")) + more(identities.Count, MaxIdentities)));
+        if (servers.Count > 0)
+            text.Add(cut((it ? "- L'apprendimento finisce: " : "- The learning ends: ")
+                + string.Join(", ", servers.Take(MaxLearningServers).Select(x => $"{Safe(x.Server)} {until(x.Until)}")) + more(servers.Count, MaxLearningServers)));
+        text.Add(it
+            ? "Da fare: i log di questi server hanno meno di 7 giorni, quindi non c'è nulla con cui confrontare e ogni accesso risulta nuovo. Nessuno di questi è verificato: guarda account e indirizzi ORA, perché un'origine vista in questi giorni dopo conta come propria dell'account e non verrà più segnalata. Il dettaglio è nel report (intrusion_cloud_alerts). Finito l'apprendimento, un accesso da un'origine mai vista viene detto subito."
+            : "To do: the logs of these servers are younger than 7 days, so there is nothing to compare with and every login is new. None of these is checked: look at the accounts and the addresses NOW, because an origin seen in these days counts as the account's own afterwards and will not be said again. The detail is in the report (intrusion_cloud_alerts). When the learning has ended, a login from an origin never seen is said at once.");
+        return (string.Join('\n', text), said.Select(s => s.Key).ToList());
     }
 
     private sealed record Entry(string Rule, string Severity, IReadOnlyList<string> Keys, string Line);
@@ -147,7 +238,7 @@ public static class CloudAlerts
 
     // Said already: again only if it was read again just now and happened after the message. A database login from a known origin
     // is never said: it is in the report.
-    private static bool Due(CloudState state, CloudSignal s, DateTimeOffset now) => !s.Details.ContainsKey(CloudRules.Known) && (state.Said.TryGetValue(s.Key, out var said)
+    private static bool Due(CloudState state, CloudSignal s, DateTimeOffset now) => !s.Details.ContainsKey(CloudRules.Known) && !IsLearning(s) && (state.Said.TryGetValue(s.Key, out var said)
         ? now - said >= Repeat && s.Last > said && now - s.SeenAt < GoingOn && now - s.Last < GoingOn * 3
         : now - s.SeenAt < Wait);
 

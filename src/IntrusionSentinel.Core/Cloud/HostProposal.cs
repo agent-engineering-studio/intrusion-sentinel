@@ -12,7 +12,8 @@ public sealed record CalledHost(string Host, long Calls, bool Internal = false);
 /// Where a called host was placed. <c>Group</c>: <c>yours</c> (exactly the host name Azure itself gave to one of the
 /// organisation's resources), <c>named</c> (exactly a name that someone chose on one of those resources, such as a custom
 /// domain of a web app: whoever may write the resource may write the name, so it is shown and never proposed),
-/// <c>platform</c> (one of Microsoft's sign-in and platform hosts), <c>not-placed</c> (none of these: perhaps in a
+/// <c>platform</c> (one of Microsoft's sign-in and platform hosts, or a host shared by every organisation that one of the
+/// resources names, such as where its telemetry is sent), <c>not-placed</c> (none of these: perhaps in a
 /// subscription the person cannot read, perhaps not theirs), <c>internal</c> (an internal or metadata address, never
 /// proposed). <c>Proposed</c>: the setup offers it for approval; nothing is approved before a person says yes.
 /// <c>New</c>: its resource was created in the last 30 days, so it deserves a second look.
@@ -48,10 +49,17 @@ public static class HostProposal
     /// </summary>
     public static readonly IReadOnlyList<string> AzureEndings =
     [
-        ".azurewebsites.net", ".vault.azure.net", ".documents.azure.com", ".cosmos.azure.com", ".core.windows.net", ".search.windows.net",
+        ".azurewebsites.net", ".vault.azure.net", ".documents.azure.com", ".cosmos.azure.com", ".cosmosdb.azure.com", ".core.windows.net", ".search.windows.net",
         ".cognitiveservices.azure.com", ".openai.azure.com", ".services.ai.azure.com", ".azurecontainerapps.io", ".azure-api.net",
         ".service.signalr.net", ".azconfig.io", ".servicebus.windows.net", ".database.windows.net", ".redis.cache.windows.net",
     ];
+
+    /// <summary>
+    /// The endings of hosts that a resource of the organisation names and that are not its own: where an Application
+    /// Insights resource sends its telemetry is one host for every organisation of a region. Such a host is the platform's,
+    /// shown with the resource that names it: an attacker's resource of the same kind sends to the same host.
+    /// </summary>
+    public static readonly IReadOnlyList<string> SharedEndings = [".applicationinsights.azure.com"];
 
     public static IReadOnlyList<HostPlacement> Place(IEnumerable<CalledHost> called, IEnumerable<ResourceHost> inventory, IEnumerable<string> approved,
         DateTimeOffset now)
@@ -77,7 +85,10 @@ public static class HostProposal
             placed[host] =
                 c.Internal || seen is { Group: Internal } ? new HostPlacement(host, calls, Internal, false, false, isApproved)
                 : name is not null && mine.TryGetValue(host, out var r)
-                    ? AzureEndings.Any(e => host.EndsWith(e, StringComparison.Ordinal))
+                    ? SharedEndings.Any(e => host.EndsWith(e, StringComparison.Ordinal))
+                        ? new HostPlacement(host, calls, Platform, true, r.Created is { } made && now - made < NewWithin && made <= now,
+                            isApproved, r.Resource, r.Type, r.Group, r.Subscription, r.Created)
+                    : AzureEndings.Any(e => host.EndsWith(e, StringComparison.Ordinal))
                         ? new HostPlacement(host, calls, Yours, true, r.Created is { } at && now - at < NewWithin && at <= now,
                             isApproved, r.Resource, r.Type, r.Group, r.Subscription, r.Created)
                         // A name someone chose on the resource: when it was added is not known, so it is never "old enough".

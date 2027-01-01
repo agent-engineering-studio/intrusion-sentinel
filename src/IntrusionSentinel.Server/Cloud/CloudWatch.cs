@@ -30,7 +30,7 @@ public sealed class CloudWatch(AzureOptions options, ILogAnalytics logs, IAlertS
     public CloudReport Report(int hours)
     {
         lock (_gate) return CloudReport.Build(State, options.ActiveSources, clock.GetUtcNow(), options.Limits, options.Name, alerts.Enabled && !_sendFailing, options.RulesOff, hours,
-            options.Policy.KnownSqlOrigins);
+            options.Policy.KnownSqlOrigins, options.SourcesOff);
     }
 
     private CloudState State => _state ??= Load();
@@ -77,6 +77,12 @@ public sealed class CloudWatch(AzureOptions options, ILogAnalytics logs, IAlertS
             foreach (var query in CloudQueries.For(source, _policy, WindowMinutes(last, now), now))
             {
                 var table = await logs.QueryAsync(query, ct);
+                // Which database servers are in their first days: remembered before this reading's logins are judged.
+                if (query.Id == CloudQueries.SqlServers)
+                {
+                    lock (_gate) State.Remember(CloudRules.Servers(table), now);
+                    continue;
+                }
                 partial |= table.Partial;
                 cut |= table.Partial || table.Rows.Count >= CloudQueries.MaxRows;
                 signals.AddRange(CloudRules.Read(query.Id, table, _policy, now));
@@ -155,11 +161,17 @@ public sealed class CloudWatch(AzureOptions options, ILogAnalytics logs, IAlertS
 
     private void Save()
     {
-        string text, places;
+        string text, places, report;
         lock (_gate)
         {
             text = JsonSerializer.Serialize(State, Json);
             places = JsonSerializer.Serialize(CloudPlaces.Build(State, options.ActiveSources, clock.GetUtcNow(), options.Limits, options.Name), Json);
+            // For the machine's own server, which answers an AI agent for every watch (specification 015): this watch's whole
+            // report, as its own tool gives it. No key is in it, and the reader needs none.
+            report = JsonSerializer.Serialize(CloudWatches.ForFile(CloudWatches.Azure,
+                CloudReport.Build(State, options.ActiveSources, clock.GetUtcNow(), options.Limits, options.Name, alerts.Enabled && !_sendFailing, options.RulesOff,
+                    CloudReport.MaxHours, options.Policy.KnownSqlOrigins, options.SourcesOff),
+                clock.GetUtcNow(), (int)options.Interval.TotalSeconds), Json);
         }
         try
         {
@@ -170,6 +182,9 @@ public sealed class CloudWatch(AzureOptions options, ILogAnalytics logs, IAlertS
             var forPage = Path.Combine(Path.GetDirectoryName(_path)!, CloudPlaces.FileName);
             File.WriteAllText(forPage + ".tmp", places);
             File.Move(forPage + ".tmp", forPage, overwrite: true);
+            var forServer = Path.Combine(Path.GetDirectoryName(_path)!, CloudWatches.FileName);
+            File.WriteAllText(forServer + ".tmp", report);
+            File.Move(forServer + ".tmp", forServer, overwrite: true);
             _saveFailing = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

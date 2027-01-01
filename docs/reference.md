@@ -1336,11 +1336,11 @@ processor (`uname -m` on the server: `x86_64` → x64, `aarch64` → arm64):
 From the command line, and straight to the server:
 
 ```bash
-gh release download v0.19.0 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
-scp intrusion-sentinel-0.19.0-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
+gh release download v0.21.0 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
+scp intrusion-sentinel-0.21.0-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
 ```
 
-Or build it from this repository: `make package VERSION=0.19.0` (add `RID=linux-arm64` for ARM); the file lands in
+Or build it from this repository: `make package VERSION=0.21.0` (add `RID=linux-arm64` for ARM); the file lands in
 `out/`.
 
 ### 2. Install it
@@ -1350,8 +1350,8 @@ On the server (Debian or Ubuntu):
 ```bash
 cd /tmp
 sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf intrusion-sentinel-0.19.0-linux-x64.tar.gz
-cd intrusion-sentinel-0.19.0-linux-x64
+tar -xzf intrusion-sentinel-0.21.0-linux-x64.tar.gz
+cd intrusion-sentinel-0.21.0-linux-x64
 sudo ./install.sh
 ```
 
@@ -1588,25 +1588,17 @@ It serves four things, each asked for its key by the server, and refuses every o
 | `/intrusion-mcp/api/…` | The REST API |
 | `/intrusion-mcp/a2a`, `/intrusion-mcp/.well-known/agent-card.json` | The agent-to-agent endpoint and its card |
 
-On a machine that watches Azure it also serves, for **each watch that is switched on** when the install runs, two more
-paths. A watch is another service: it asks for **its own key**, and refuses the server's.
+**One server for everything.** On a machine that watches a cloud, this same server answers for every watch
+(`intrusion_cloud_alerts`, `intrusion_coverage`, and `/intrusion-mcp/api/cloud`): no watch has a path of its own. A key
+that reads the machine reads every watch. The paths versions 0.18 and 0.19 published for the watches of Azure (`/azure-mcp/`,
+`/azure-mcp-<name>/`) are taken away from the site at the first run of the install, also without `MCP_ALLOW`; the
+addresses that may call and the certificate stay.
 
-| Path | What |
-|---|---|
-| `/azure-mcp/mcp`, `/azure-mcp/api/cloud` | The first watch: its MCP server and its report |
-| `/azure-mcp-<name>/mcp`, `/azure-mcp-<name>/api/cloud` | The watch named `<name>` (`azure.d/<name>.env`) |
-
-A watch is "switched on" when its settings file is there and its unit is enabled. Its name must be lower-case letters
-and digits. Its file must have one line `Urls=http://127.0.0.1:<port>` and no other line that gives an address or a
-mode, and the port must be its own (not 8470, the page's, 8472, 8080 or another watch's). The first watch's file must
-have no such line at all: its unit gives the port. A watch that fails this is left out, and the install says which
-(a file with a name it does not accept is not named).
-
-The site is written only when you give `MCP_ALLOW`: give it again after you switch a watch on, switch one off or change
-its port. `sudo xrc-check` says which watches are published, names one that is on and is not, and reports as a fault a
-path whose watch is no longer on or answers on another port: until the site is written again that path leads to a port
-where the watch no longer listens. If you keep `MCP_ALLOW` in the install's settings file, every upgrade writes the
-site, and so publishes the watches that are on then.
+The site is written only when you give `MCP_ALLOW`. A watch switched on or off afterwards needs nothing: the server reads
+what each watch wrote. An administrator of the monitoring page reads the same answer through the page's own key
+(`GET /api/cloud`); a viewer of the page does not. On a machine with **a site of your own** on port 443, the blocks for
+`/azure-mcp/…` that versions 0.18 and 0.19 printed for you to add are yours to remove: the install does not touch your
+site, and the watches' own services still answer on the machine itself.
 
 On a machine with a site of its own, the block the install prints has the same two paths for each watch, not the whole
 service.
@@ -2172,6 +2164,8 @@ The period is the last 24 hours by default (`hours`, max 720), or `since`/`until
 | Tool | Answers |
 |---|---|
 | `intrusion_status` | Active jails, addresses banned now per jail, bans and attempts in the last 24 h, latest event. |
+| `intrusion_coverage` | What this installation watches, in one answer: the machine with its guardians, and each watch of a cloud set up on it (`cloud[]`: id, provider such as `azure`, name, state: `watching`, `stopped`, `never`, `unreadable`). `providers` lists the clouds with at least one watch: a cloud that is not there is not watched. |
+| `intrusion_cloud_alerts` | What every watch of a cloud on this machine recognised, in one answer: for each watch its state, when it last wrote, and its report (sources, rules off, signals with what to check, approved origins). `healthy` is false when a watch is not watching or a source is not read. With every watch at once, each gives its 50 most serious signals (`signalsLeftOut` counts the rest); `watch` gives all of one. Read from the file each watch writes at every reading: the server holds no key of a watch and asks no cloud anything. Parameters: `hours`, `watch`. |
 | `intrusion_banned_ips` | Addresses banned now: jail, attack type, since when, location. Filter by `jail`. |
 | `intrusion_attempts` | One row per source address, dangerous first: [threat level](#noise-targeted-dangerous) and its `explanation`, attempts, bans, accounts tried, attack types, severity, location, Suricata signatures, what Falco saw it do inside (`hostActivity`), and the text it wrote for the AI (`promptInjections`). Filters: `jail`, `attackType`, `country`, `top`, `minLevel` (default `targeted`: the noise only counted in `byLevel`). |
 | `intrusion_ip_detail` | Everything one address did: summary, suspicious logins, timeline (up to 200 events), including the Falco alerts of the session it opened. |
@@ -2467,7 +2461,10 @@ How to connect it: [Connect Azure](azure/connect.md); a template for its machine
 minutes, with up to ten lines and never more text than a channel takes (what does not fit waits for the next), no two lines alike (signals that
 read the same are one line, with `[n signals]`), and names the same thing at most once a day. A database login from a new origin is one line for each
 account, with up to five addresses and three servers. A `new-sql-login` with `details.known` (`same-network`, `approved`) has severity Low and is
-never in a message: it is in `intrusion_cloud_alerts`, with `origin` and `firstUse` for an approved one, and `knownSqlOrigins` lists what a person approved. `healthy` is false when a source cannot be read, is silent,
+never in a message: it is in `intrusion_cloud_alerts`, with `origin` and `firstUse` for an approved one, and `knownSqlOrigins` lists what a person approved. A `new-sql-login` with
+`details.learning` was found in the first 7 days of its server's audit logs (from the oldest record the watch ever saw of that server): severity Medium, never said alone, counted in one
+summary a day that names the accounts which are not an application's identity; it is not known to be the organisation's. `sourcesOff` lists the sources a person said are not expected in
+the workspace (`azure sources off`): not read, not a fault, and not watched there. `healthy` is false when a source cannot be read, is silent,
 has no recent reading, or in the last day was too big to read completely; `rulesOff` lists the rules that are not running. `GET /api/cloud?hours=24` gives the same answer as the tool, with a `query` key.
 
 `IntrusionSentinel.Server azure check [--env-file <file>]` reads every source once and sends nothing: exit 0 if all answered and
@@ -2486,7 +2483,10 @@ runs on the machine; a person can run them too, as root. Each takes `--instance 
 | `azure hosts set` | Replaces the list with the hosts given on its input, one a line |
 | `azure origins list` | The origins of database logins a person approved, one a line |
 | `azure origins add [<address or network>…]`, `azure origins remove <address or network>…` | Adds or removes approved origins. Without one, `add` reads them on its input, one a line; an address is taken also as a message shows it (`203[.]0[.]113[.]7`). The lines `Azure__KnownSqlOrigins__N` are written again, numbered from 0; a refused one changes nothing. The watch reads them at its next start |
-| `azure hosts propose --inventory <file> [--page <n>]` | The hosts the application called in the last day, each placed against a list of the organisation's resources and their host names: `yours` (the same name, and one Azure itself gave), `named` (the same name, but one a person chose on the resource, such as a custom domain), `platform` (`login.microsoftonline.com`, `graph.microsoft.com`, `management.azure.com`), `not-placed`, `internal`. Only `yours` and `platform` are marked as proposed. It approves nothing. In pages of 12 |
+| `azure sources list` | Each source and whether this watch reads it (`on`, `off`) |
+| `azure sources off <source>…`, `azure sources on <source>…` | Says that a source is not expected in this watch's workspace, or takes that back. The lines `Azure__Sources__N` are written again; every source on is no line at all. The last source cannot be switched off. The watch reads them at its next start |
+| `azure request [<settings file>…]` | What the watches cannot read and what to ask of whom: a role where the workspace refuses the machine, a setting where the logs are not in the workspace. One light question for each source; the same gap once. It changes nothing. `sudo xrc-check --request` runs it for every watch of the machine |
+| `azure hosts propose --inventory <file> [--page <n>]` | The hosts the application called in the last day, each placed against a list of the organisation's resources and their host names: `yours` (the same name, and one Azure itself gave), `named` (the same name, but one a person chose on the resource, such as a custom domain), `platform` (`login.microsoftonline.com`, `graph.microsoft.com`, `management.azure.com`, and the host where one of the organisation's Application Insights resources sends its telemetry), `not-placed`, `internal`. Only `yours` and `platform` are marked as proposed. It approves nothing. In pages of 12 |
 
 Only an exact host name, or an exact address in numbers, is accepted: a pattern, a scheme, a port or a path is refused and
 nothing is written. After a change, restart the watch: `sudo systemctl restart intrusion-sentinel-azure`.
@@ -2675,7 +2675,8 @@ is where.
 | `/etc/intrusion-sentinel/env` | `ApiKeys__Hash`: the SHA-256 of the AI agent's key; optionally a propose key's `ApiKeys__Keys__1__*` (see [Connect Claude Desktop](#connect-claude-desktop)) | root and the service |
 | `/etc/intrusion-sentinel/dashboard.env` | `ApiKeys__Keys__0__Id=dashboard`, `ApiKeys__Keys__0__Hash`: the fingerprint of the page's own key (the page reads the API through nginx, which adds that key; the browser never sees it) | root and the service |
 | `/etc/intrusion-sentinel/site.env` | `Connection__PublicUrl`, `Site__Title`, `Site__LogoFile`, `Site__TrustedSources__N` (and `Logs__DecoyPaths__N` with `--with decoys`), from `PUBLIC_URL`, `SITE_TITLE`, `SITE_LOGO`, `TRUSTED_SOURCES` (and the logo file beside it) | root and the service |
-| `/var/lib/sentinel-toolkit/` | `managed.tsv` (path, SHA-256 and time of each unit, drop-in, link and sudoers rule `install.sh` wrote), `maintenance.log` (`start`/`end` of each run, with the version), `guardians.tsv` (the outcome of the last run for each guardian: `installed`, `present`, `left-out`, `unavailable` or `failed`, a reason from a fixed list, the memory the machine has and the memory needed) and `guardians-left-out.tsv` (the guardians a person left out, with the day). Root's, outside the service's own state directory, which the service could rewrite | everyone reads, root writes |
+| `/var/lib/intrusion-sentinel-azure/`, `/var/lib/intrusion-sentinel-azure-<name>/` | What a watch of Azure writes: `cloud-state.json` (what it said), `places.json` (for the page's map) and `report.json`, its whole report, which the machine's own MCP server reads to answer for every watch. No key in any of them | the service |
+| `/var/lib/sentinel-toolkit/` | `cloud-watches.tsv` (the watches of a cloud that are set up, by name only, so that the machine's server can name one that never started: written by the install and by `azure init`), `managed.tsv` (path, SHA-256 and time of each unit, drop-in, link and sudoers rule `install.sh` wrote), `maintenance.log` (`start`/`end` of each run, with the version), `guardians.tsv` (the outcome of the last run for each guardian: `installed`, `present`, `left-out`, `unavailable` or `failed`, a reason from a fixed list, the memory the machine has and the memory needed) and `guardians-left-out.tsv` (the guardians a person left out, with the day). Root's, outside the service's own state directory, which the service could rewrite | everyone reads, root writes |
 | `/var/lib/sentinel-decoys/` | With `--with decoys`: which decoy files were made, with their SHA-256, the programs that may read them, the web paths | root only |
 | `/etc/falco/rules.d/sentinel-decoys.yaml` | With `--with decoys`: the Falco rule on the decoy files | root only |
 | `/etc/nginx/sentinel-dashboard/` | The page's certificate and the page's key for nginx (`key.conf`). No password file: the server decides who signs in | root, nginx |
@@ -2714,7 +2715,7 @@ service, with `__` for each level: `Policy__AllowedCountries__0=IT`, `Logs__Time
 | Variable | Used by | What it is |
 |---|---|---|
 | `INTRUSION_MCP_API_KEY` | `make run` | A key of your choice for the local server, read from the environment and never written in a file |
-| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.19.0`) |
+| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.21.0`) |
 | `RID` | `make package` | `linux-x64` (default) or `linux-arm64` |
 | `TAG` | `make docker-build`, `docker-push`, `deploy` | The demo image's tag (default `dev`) |
 | `SVC` | `make lab-logs`, `make lab-shell` | The lab container: `server` (default for the shell), `attacker`, `tunnel`, `metasploit` |
@@ -2725,12 +2726,14 @@ service, with `__` for each level: `Policy__AllowedCountries__0=IT`, `Logs__Time
 
 ### The agent's tools
 
-Twenty-one tools, the same on MCP (`/mcp`) and REST (`/api`), all read-only but `intrusion_propose_fix`, `intrusion_act` and `intrusion_abuse_report_sent`: see
+Twenty-three tools, the same on MCP (`/mcp`) and REST (`/api`), all read-only but `intrusion_propose_fix`, `intrusion_act` and `intrusion_abuse_report_sent`: see
 [the agent's tools](#tools) for what each one answers. In one line each:
 
 | Tool | The question it answers |
 |---|---|
 | `intrusion_status` | Is anything happening right now? |
+| `intrusion_coverage` | What does this installation watch: the machine, and which clouds? |
+| `intrusion_cloud_alerts` | What happened in the clouds this machine watches, and is every watch working? |
 | `intrusion_summary` | What happened in this period, all in one (numbers, map, top attackers, how many are noise, targeted, dangerous)? |
 | `intrusion_attempts` | Who attacked, dangerous first, and what got through? |
 | `intrusion_ip_detail` | What did this address do, step by step? |

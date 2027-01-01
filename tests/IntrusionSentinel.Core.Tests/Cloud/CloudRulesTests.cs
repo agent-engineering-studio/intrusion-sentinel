@@ -101,9 +101,9 @@ public class CloudRulesTests
     [Fact]
     public void A_sql_login_is_a_signal_by_account_and_address()
     {
-        var s = CloudRules.Read(CloudQueries.SqlLogins, CloudTable.Parse(Answer(["server", "login", "ip", "program", "programs", "calls", "firstSeen", "lastSeen", "sameNetwork"],
-            ["sql-1", "admin", "203.0.113.9", "python", 2, 4, "2026-12-28T11:00:00Z", "2026-12-28T11:00:00Z", false],
-            ["sql-1", "admin", "203.0.113.10", "python", 1, 1, "2026-12-28T11:00:00Z", "2026-12-28T11:00:00Z", false])), Policy, Now);
+        var s = CloudRules.Read(CloudQueries.SqlLogins, CloudTable.Parse(Answer(["server", "login", "ip", "program", "programs", "calls", "firstSeen", "lastSeen", "sameNetwork", "serverFirst"],
+            ["sql-1", "admin", "203.0.113.9", "python", 2, 4, "2026-12-28T11:00:00Z", "2026-12-28T11:00:00Z", false, "2026-11-01T00:00:00Z"],
+            ["sql-1", "admin", "203.0.113.10", "python", 1, 1, "2026-12-28T11:00:00Z", "2026-12-28T11:00:00Z", false, "2026-11-01T00:00:00Z"])), Policy, Now);
         Assert.Equal(2, s.Count);
         Assert.Equal("203.0.113.9", s[0].Details["address"]);
     }
@@ -289,7 +289,11 @@ public class CloudRulesTests
     [Fact]
     public void Every_query_chooses_rows_by_arrival_and_has_a_limit()
     {
-        var all = CloudSources.All.SelectMany(s => CloudQueries.For(s, Policy, 75, Now)).ToList();
+        // Every rule's question. The one for the watch's memory of the database servers (specification 016) is not one: it
+        // reads the whole period on purpose, one row for each server, and has its own limit.
+        var servers = CloudQueries.For(CloudSources.SqlAudit, Policy, 75, Now).Single(q => q.Id == CloudQueries.SqlServers);
+        Assert.EndsWith($"| take {CloudState.MaxSqlServers}", servers.Text);
+        var all = CloudSources.All.SelectMany(s => CloudQueries.For(s, Policy, 75, Now)).Where(q => q.Id != CloudQueries.SqlServers).ToList();
         Assert.Equal(9, all.Count);
         Assert.All(all, q =>
         {
@@ -306,7 +310,8 @@ public class CloudRulesTests
         // The rules of the attempts are asked unless a person switched them off by name.
         var quiet = none with { SwitchedOff = CloudRules.CanBeSwitchedOff };
         Assert.Equal(CloudQueries.Hosts, Assert.Single(CloudQueries.For(CloudSources.AppInsights, quiet, 60, Now)).Id);
-        Assert.Equal(CloudQueries.SqlLogins, Assert.Single(CloudQueries.For(CloudSources.SqlAudit, quiet, 60, Now)).Id);
+        // Beside the question for the watch's memory of the servers (specification 016), which is no rule's.
+        Assert.Equal([CloudQueries.SqlServers, CloudQueries.SqlLogins], CloudQueries.For(CloudSources.SqlAudit, quiet, 60, Now).Select(q => q.Id));
     }
 
     [Fact]

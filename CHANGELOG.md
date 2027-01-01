@@ -6,6 +6,59 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.21.0] - 2027-01-01
+
+### Changed
+- **A quieter watch of Azure that says what is missing** (specification 016).
+  - **The first seven days of a database server's logs.** With no history, every login was "a new origin": about 100
+    High messages in three days on one real workspace, with one real attack among them. For 7 days from a server's
+    oldest audit record, a login from a new origin is kept in the report (`details.learning`, Medium) and counted in
+    **one summary a day**, which names every account that is not an application's identity. None of those logins is
+    known to be yours. Refused logins, and refused logins that then got in, are said at once as before. The learning
+    ends by itself; a gap in the logs does not start it again; a server with older logs is not learning at the upgrade.
+  - **The guided setup knows every name of your own resources**: the name of each region of a Cosmos DB account, its
+    Gremlin interface, and every endpoint of an AI account. They were reported as "unapproved host", Critical. The
+    match stays exact. Where an Application Insights resource sends its telemetry is shown under Microsoft's platform,
+    never under "yours": every organisation of the region sends there.
+  - **`sudo xrc-check --request`** writes what the watches cannot read and what to ask of whom, the same gap once: a
+    role where a workspace refuses the machine; a setting, and no role, where the logs are not in the workspace
+    (Defender's continuous export, the SQL audit, the web firewall). The check says a refusal once for a watch
+    (`REFUSED`) instead of once for each question.
+  - **A source that is not expected in a workspace**: `azure sources off <source>` (and `on`, `list`). It is then not
+    read, not a fault of the check, and the watch can be healthy; the report (`sourcesOff`), the answers to an AI
+    agent and the check go on saying that nobody watches it there, and the check says when its logs arrive after all.
+    The last source cannot be switched off. The guided setup asks, and leaves a source out only after a yes.
+
+## [0.20.0] - 2026-12-31
+
+### Changed
+- **One MCP server for everything an installation watches** (specification 015). A machine that watched four
+  workspaces answered on five MCP servers, each with its own address and key. Now the machine's own server answers for
+  the machine and for every watch of a cloud on it: `intrusion_cloud_alerts` gives what every watch recognised in one
+  answer (`watch` for one of them in full), and `intrusion_coverage` says what the installation watches, the machine
+  with its guardians and each watch with its cloud. Both are read-only. The same answer is at `/api/cloud`. The server
+  reads the report each watch writes at every reading: it holds no key of a watch and asks no cloud anything. A watch
+  that stopped, never read or cannot be read is named, never left out. The answer is not shaped for Azure alone: a
+  watch of another cloud, when there is one, fits the same tool.
+- **A key that reads the machine now reads every watch on it**: the main key, the propose key and every read key. A
+  program that was given a read key sees every workspace the machine watches.
+- **No watch of Azure is published by itself any more.** The paths versions 0.18 and 0.19 wrote for each watch
+  (`/azure-mcp/`, `/azure-mcp-<name>/`) are taken away from the site at the first run of the install, also without
+  `MCP_ALLOW`; the addresses that may call and the certificate stay. An AI agent connected to one of those paths must
+  be connected to `/intrusion-mcp/mcp` instead, with the machine's key. `xrc-check` no longer asks to publish each
+  watch, and reports a path that is still there. On a machine with a site of your own on port 443, the blocks for
+  `/azure-mcp/…` you added by hand are yours to remove: the install does not touch your site. An upgrade says all of
+  this in a block that begins with `CHANGED:`.
+- **An administrator of the monitoring page reads the watches too**, through the page's own key (`GET /api/cloud`). A
+  viewer of the page does not.
+- **No watch can be named `default`**: it is the id of the first watch in the answers.
+
+### Not tried yet
+- The one server on a real machine with real watches. The machine's service may not open the folder of the watches'
+  settings, so the install lists the watches that are set up for it (`/var/lib/sentinel-toolkit/cloud-watches.tsv`):
+  that the service reads that list on a real machine was not seen. Until this version is installed there is no list,
+  and the answer says that the watches could not all be listed.
+
 ## [0.19.0] - 2026-12-31
 
 ### Changed
@@ -525,7 +578,9 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.20.0...v0.21.0
+[0.20.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.16.0...v0.17.0

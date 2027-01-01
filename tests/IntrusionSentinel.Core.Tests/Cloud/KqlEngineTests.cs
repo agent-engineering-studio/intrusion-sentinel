@@ -139,12 +139,19 @@ public sealed class KqlEngineTests : IDisposable
                 ("application_name_s", "Core"), ("LogicalServerName_s", "db"), ("TimeGenerated", _now)),
             Row(("Category", "Errors"), ("server_principal_name_s", "app"), ("client_ip_s", "203.0.113.78")));
 
+        // The watch's memory of the servers: one row for the server, with its oldest audit record.
+        var servers = CloudRules.Servers(await Query(CloudQueries.For(CloudSources.SqlAudit, CloudRulesTests.Policy, 1440, DateTimeOffset.UtcNow.AddDays(1)).Single(q => q.Id == CloudQueries.SqlServers)));
+        Assert.Equal("db", Assert.Single(servers).Server);
+        Assert.True(servers[0].First <= _now.AddDays(-9));
+
         // Without a trusted date the known period ends a day before now; with one, there.
         foreach (var (now, policy) in new[] { (knownUntil.AddDays(1), CloudRulesTests.Policy), (knownUntil.AddDays(2), CloudRulesTests.Policy with { SqlKnownUntil = knownUntil }) })
         {
             var found = (await Signals(CloudSources.SqlAudit, now: now, policy: policy)).Where(s => s.Rule == CloudRules.NewSqlLogin).ToList();
             var login = Assert.Single(found, s => s.Details["address"] == "203.0.113.9");
             Assert.False(login.Details.ContainsKey(CloudRules.Known));
+            // The server's oldest audit record, for the learning days (specification 016): ten days before, so it is not learning.
+            Assert.True(DateTimeOffset.Parse(login.Details[CloudRules.ServerFirst], System.Globalization.CultureInfo.InvariantCulture) <= _now.AddDays(-9));
             Assert.Equal((CloudRules.NewSqlLogin, "High", "app", "203.0.113.9", "2", "db", 2L),
                 (login.Rule, login.Severity, login.Subject, login.Details["address"], login.Details["programs"], login.Details["server"], login.Count));
             var near = Assert.Single(found, s => s.Details["address"] == "198.51.100.200");

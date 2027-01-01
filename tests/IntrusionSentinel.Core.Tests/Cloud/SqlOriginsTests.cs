@@ -10,7 +10,7 @@ public sealed class SqlOriginsTests : IDisposable
 {
     private static readonly DateTimeOffset Now = CloudRulesTests.Now;
     private static readonly CloudLimits Limits = new(TimeSpan.FromHours(2), TimeSpan.FromMinutes(15));
-    private static readonly string[] Columns = ["server", "login", "ip", "program", "programs", "calls", "firstSeen", "lastSeen", "sameNetwork"];
+    private static readonly string[] Columns = ["server", "login", "ip", "program", "programs", "calls", "firstSeen", "lastSeen", "sameNetwork", "serverFirst"];
 
     private readonly string _etc = Path.Combine(Path.GetTempPath(), "xrc-azure-origins-" + Guid.NewGuid().ToString("N"));
 
@@ -19,7 +19,8 @@ public sealed class SqlOriginsTests : IDisposable
     public void Dispose() => Directory.Delete(_etc, true);
 
     private static object?[] Login(string server, string login, string ip, bool sameNetwork = false, string program = "Core", string at = "2026-12-28T10:09:00Z") =>
-        [server, login, ip, program, 1, 1, at, at, sameNetwork];
+        // The server's audit logs are old: it is not in its learning days (specification 016).
+        [server, login, ip, program, 1, 1, at, at, sameNetwork, "2026-11-01T00:00:00Z"];
 
     private static IReadOnlyList<CloudSignal> Read(CloudPolicy policy, params object?[][] rows) =>
         CloudRules.Read(CloudQueries.SqlLogins, CloudTable.Parse(CloudRulesTests.Answer(Columns, rows)), policy, Now);

@@ -469,11 +469,11 @@ hosts_of() {
 local inst_opt="" file_opt=""
 [[ "$1" == "-" || "$1" =~ ^[a-z0-9]{1,20}$ ]] || stop "the name of the watch cannot be used" "it is not lower-case letters and digits" "report it"
 if [[ "$1" != "-" ]]; then inst_opt=" --instance $1"; file_opt=" --env-file /etc/intrusion-sentinel/azure.d/$1.env"; fi
-printf '/opt/intrusion-sentinel/IntrusionSentinel.Server azure check%s 2>&1 | grep -E "^(ok|FAILED|EMPTY) +app-insights" | head -3\n' "$file_opt" > "$WORK/read.sh"
+printf '/opt/intrusion-sentinel/IntrusionSentinel.Server azure check%s 2>&1 | grep -E "^((ok|FAILED|EMPTY) +app-insights|REFUSED )" | head -3\n' "$file_opt" > "$WORK/read.sh"
 on_machine "$WORK/read.sh" > "$WORK/read" || true
 HOSTS_DONE=0
-if grep -q '^FAILED' "$WORK/read"; then
-  warn "the machine cannot read the workspace yet: $(sed -n 's/^FAILED *//p' "$WORK/read" | head -1 | tr -cd 'A-Za-z0-9 .:/_()-')"
+if grep -Eq '^(FAILED|REFUSED)' "$WORK/read"; then
+  warn "the machine cannot read the workspace yet: $(sed -n -e 's/^FAILED *//p' -e 's/^REFUSED *//p' "$WORK/read" | head -1 | tr -cd 'A-Za-z0-9 .:/_()-')"
   warn "a role given a moment ago needs some minutes; a role in the request needs the administrator. Start this again afterwards: it goes on from here."
 else
   say "Reading the host names of your resources in $(wc -l < "$WORK/subs" | tr -d ' ') subscription(s)..."
@@ -481,6 +481,22 @@ else
   # text on some kind of resource is not read. The custom names of a web app are read too, and shown apart.
   graph "resources | extend h = case(type =~ 'microsoft.web/sites', array_concat(pack_array(properties.defaultHostName), properties.hostNames), type =~ 'microsoft.keyvault/vaults', pack_array(properties.vaultUri), type =~ 'microsoft.documentdb/databaseaccounts', pack_array(properties.documentEndpoint), type =~ 'microsoft.storage/storageaccounts', pack_array(properties.primaryEndpoints.blob, properties.primaryEndpoints.queue, properties.primaryEndpoints.table, properties.primaryEndpoints.file, properties.primaryEndpoints.web, properties.primaryEndpoints.dfs), type =~ 'microsoft.search/searchservices', pack_array(properties.endpoint), type =~ 'microsoft.cognitiveservices/accounts', pack_array(properties.endpoint), type =~ 'microsoft.app/containerapps', pack_array(properties.configuration.ingress.fqdn), type =~ 'microsoft.apimanagement/service', pack_array(properties.gatewayUrl), type =~ 'microsoft.signalrservice/signalr', pack_array(properties.hostName), type =~ 'microsoft.appconfiguration/configurationstores', pack_array(properties.endpoint), type =~ 'microsoft.servicebus/namespaces', pack_array(properties.serviceBusEndpoint), type =~ 'microsoft.sql/servers', pack_array(properties.fullyQualifiedDomainName), type =~ 'microsoft.cache/redis', pack_array(properties.hostName), dynamic([])) | mv-expand h | where isnotempty(h) | project host = tostring(h), name, type, resourceGroup, subscriptionId, created = tostring(systemData.createdAt)" \
         "data[].[host, name, type, resourceGroup, subscriptionId, created]" > "$WORK/inventory.raw" || : > "$WORK/inventory.raw"
+  # The other names Azure itself gives to a resource (specification 016), each from the one property where Azure writes
+  # it: the name of each region of a database account; its graph interface, which has no property and is the account's
+  # own name before a fixed ending, only on an account made for it; each endpoint of an AI account; and where an
+  # Application Insights resource sends its telemetry, a host of the platform that every organisation shares. A question
+  # that fails adds nothing: those hosts stay NOT PLACED. An address is taken only when the host is all of it up to a
+  # slash, a port or the end: a value with a name and an at sign before the host, or with an odd character, gives nothing.
+  local more
+  for more in \
+    "resources | where type =~ 'microsoft.documentdb/databaseaccounts' | mv-expand l = properties.locations | extend h = tostring(l.documentEndpoint)" \
+    "resources | where type =~ 'microsoft.documentdb/databaseaccounts' | mv-expand c = properties.capabilities | where tostring(c.name) =~ 'EnableGremlin' | extend h = strcat(tolower(name), '.gremlin.cosmos.azure.com')" \
+    "resources | where type =~ 'microsoft.documentdb/databaseaccounts' | mv-expand c = properties.capabilities | where tostring(c.name) =~ 'EnableGremlin' | extend h = strcat(tolower(name), '.gremlin.cosmosdb.azure.com')" \
+    "resources | where type =~ 'microsoft.cognitiveservices/accounts' | mv-expand e = properties.endpoints | extend h = extract('(https://[A-Za-z0-9.-]+)(:[0-9]+)?[^A-Za-z0-9._%@:-]', 1, tostring(e))" \
+    "resources | where type =~ 'microsoft.insights/components' | extend h = extract('IngestionEndpoint=(https://[A-Za-z0-9.-]+)(:[0-9]+)?([/;]|\$)', 1, tostring(properties.ConnectionString))"; do
+    graph "$more | where isnotempty(h) | project host = h, name, type, resourceGroup, subscriptionId, created = tostring(systemData.createdAt)" \
+          "data[].[host, name, type, resourceGroup, subscriptionId, created]" >> "$WORK/inventory.raw" 2>/dev/null || true
+  done
   # What Azure returned is data written by whoever may create a resource: only lines that are what they should be go on.
   # Six fields; the first a host name or an address of one; no control character anywhere. The subscription's name in
   # place of its id, cleaned, for the person who reads the proposal.
@@ -492,7 +508,7 @@ else
                 for (i = 2; i <= 6; i++) gsub(/[^A-Za-z0-9 ._\/():-]/, "?", $i)
                 if ($5 in name) $5 = name[$5]
                 print }' \
-      "$WORK/subs" "$WORK/inventory.raw" > "$WORK/inventory"
+      "$WORK/subs" "$WORK/inventory.raw" | awk '!seen[$0]++' > "$WORK/inventory"
   [[ -s "$WORK/inventory" ]] || warn "Azure gave no host name for your resources: every host will be shown as NOT PLACED. Nothing is approved by itself; you can still name the ones you know."
   say "Host names found: $(wc -l < "$WORK/inventory" | tr -d ' ')"
   : > "$WORK/proposal"
@@ -516,7 +532,7 @@ else
     warn "the application called no host in the last day (is it new?). Nothing is approved. Start this again after a day."
   else
     say "YOURS: exactly the host name Azure gave to one of your resources ($(count yours))"; show yours
-    say "MICROSOFT'S PLATFORM: its sign-in and management hosts. They serve every organisation, an attacker's too: approving them means their calls are not reported ($(count platform))"; show platform
+    say "MICROSOFT'S PLATFORM: its sign-in and management hosts, and where your resources send their telemetry. They serve every organisation, an attacker's too: approving them means their calls are not reported ($(count platform))"; show platform
     if [[ "$(count named)" -gt 0 ]]; then
       say "NAMES SOMEONE CHOSE on your resources, such as a custom domain. Whoever may change the resource may add one: not proposed ($(count named))"; show named
     fi
@@ -545,6 +561,36 @@ else
       [[ "$(awk -F'\t' '$4 == "approved"' "$WORK/proposal" | wc -l | tr -d ' ')" -gt 0 ]] && HOSTS_DONE=1
     fi
   fi
+fi
+return 0
+}
+
+# sources_of <"-" or the name of a watch>: for each kind of log that never reached this workspace, asks whether to leave
+# it out of this watch (specification 016). Only an explicit yes leaves one out: it is then not read, not a fault of the
+# check, and the report goes on saying that it is not watched there. The application's own telemetry is never asked
+# about: without it there is no watch.
+sources_of() {
+local inst_opt="" file_opt="" source gone=""
+[[ "$1" == "-" || "$1" =~ ^[a-z0-9]{1,20}$ ]] || return 0
+if [[ "$1" != "-" ]]; then inst_opt=" --instance $1"; file_opt=" --env-file /etc/intrusion-sentinel/azure.d/$1.env"; fi
+printf '/opt/intrusion-sentinel/IntrusionSentinel.Server azure check%s 2>&1 | grep -E "^MISSING " | head -4\n' "$file_opt" > "$WORK/sources.sh"
+on_machine "$WORK/sources.sh" > "$WORK/sources" || true
+# Only the names of the fixed list: what comes back from the machine is never a word of a command.
+for source in defender sql-audit waf; do
+  grep -q "^MISSING $source: " "$WORK/sources" || continue
+  if agree "The logs of '$source' never reached this workspace. Leave them out of this watch (nobody then watches them here, and the watch counts as healthy without them; say no if they will be sent later)"; then
+    gone="$gone $source"
+  else
+    say "  $source: kept. Until its logs arrive the check reports it; 'sudo xrc-check --request' on the machine says what to ask, and of whom."
+  fi
+done
+[[ -n "$gone" ]] || return 0
+printf '/opt/intrusion-sentinel/IntrusionSentinel.Server azure sources off%s%s\n' "$gone" "$inst_opt" > "$WORK/sources-set.sh"
+on_machine "$WORK/sources-set.sh" > "$WORK/sources-set" || true
+if grep -q '^sources' "$WORK/sources-set"; then
+  say "Left out of this watch, so not watched in this workspace:$gone. To take one back, on the machine: azure sources on <source>"
+else
+  warn "the sources were not changed: $(head -1 "$WORK/sources-set" | tr -cd 'A-Za-z0-9 .:/_()-')"
 fi
 return 0
 }
@@ -690,6 +736,7 @@ INIT
   if [[ $HOSTS_DONE -eq 1 ]]; then
     if [[ "$INSTANCE" == "-" ]]; then echo intrusion-sentinel-azure; else echo "intrusion-sentinel-azure@$INSTANCE"; fi >> "$WORK/units"
     origins_of "$INSTANCE"
+    sources_of "$INSTANCE"
   fi
 done 3< "$WORK/chosen"
 

@@ -21,6 +21,10 @@ public static class CloudQueries
     public const string SqlLogins = "sql-logins";
     public const string Waf = "waf";
     public const string SqlRefused = "sql-refused";
+
+    /// <summary>Not a rule's question: the oldest audit record of each database server, for the watch's memory of which
+    /// servers are in their learning days (specification 016). It gives no signal.</summary>
+    public const string SqlServers = "sql-servers";
     public const string Exploring = "exploring";
     public const string Injection = "injection";
     public const string Fresh = "fresh";
@@ -45,6 +49,8 @@ public static class CloudQueries
         CloudSources.Defender => [DefenderAlerts(policy, window)],
         CloudSources.SqlAudit =>
         [
+            // First: the logins of this same reading are judged with what it says.
+            ServersFirstRecord(),
             NewSqlLogins(policy, window, now),
             .. policy.Runs(CloudRules.RefusedSqlLogins) ? [RefusedSqlLogins(policy, window)] : Array.Empty<CloudQuery>(),
         ],
@@ -62,6 +68,18 @@ public static class CloudQueries
         CloudSources.Waf => "AGWFirewallLogs",
         _ => throw new ArgumentOutOfRangeException(nameof(source), source, "unknown source"),
     } + $"\n| where TimeGenerated > ago({FreshDays(source)}d)\n| extend arrived = ingestion_time()\n| summarize lastSeen = max(arrived)", FreshDays(source));
+
+    /// <summary>Did the logs of this source ever reach the workspace? It fails, naming what is not there, when the table or a
+    /// column the rules read is missing: the database servers share their table with other resources, so their question
+    /// names a column that only their audit writes. One row at most.</summary>
+    public static CloudQuery Reached(string source) => new(Fresh, source, source switch
+    {
+        CloudSources.AppInsights => "AppDependencies",
+        CloudSources.SqlAudit => "AzureDiagnostics\n| where Category == \"SQLSecurityAuditEvents\" and isnotempty(action_name_s)",
+        CloudSources.Defender => "SecurityAlert",
+        CloudSources.Waf => "AGWFirewallLogs",
+        _ => throw new ArgumentOutOfRangeException(nameof(source), source, "unknown source"),
+    } + "\n| where TimeGenerated > ago(1d)\n| summarize lastSeen = max(TimeGenerated)", 1);
 
     private static int FreshDays(string source) => CloudSources.AlwaysHasData(source) ? 1 : BaselineDays;
 
@@ -116,6 +134,17 @@ public static class CloudQueries
         | top {MaxRows} by lastSeen desc
         """, RecentDays);
 
+    // Every server the audit logs show, whether or not anybody new logged in: a server whose clients never change would
+    // otherwise never be remembered, and the first login after a month of silence would find it "new".
+    private static CloudQuery ServersFirstRecord() => new(SqlServers, CloudSources.SqlAudit, $"""
+        AzureDiagnostics
+        | where Category == "SQLSecurityAuditEvents" and isnotempty(action_name_s)
+        | summarize serverFirst = min(TimeGenerated) by server = LogicalServerName_s
+        | where isnotempty(server)
+        | sort by serverFirst asc
+        | take {CloudState.MaxSqlServers.ToString(CultureInfo.InvariantCulture)}
+        """, BaselineDays + 1);
+
     private static CloudQuery NewSqlLogins(CloudPolicy p, int window, DateTimeOffset now)
     {
         // Without a trusted date the last day is compared with the 30 before it. With one, for at most 30 days: later the logs
@@ -131,6 +160,9 @@ public static class CloudQueries
         // account, which is reported, must not make the addresses beside it silent the day after. An address that is not one, or
         // an IPv4 address written inside an IPv6 one (all of them would fall in one network), has no network and is never known.
         // Those that are not known come first, so that a cut answer loses the known ones.
+        // serverFirst: the oldest audit record of the login's server in the whole period read. A server whose logs are younger
+        // than a week has nothing to be compared with: the watch keeps its logins and says them in one summary a day
+        // (specification 016).
         var (V4, V6) = (SqlOrigins.SameNetworkV4.ToString(CultureInfo.InvariantCulture), SqlOrigins.SameNetworkV6.ToString(CultureInfo.InvariantCulture));
         return new(SqlLogins, CloudSources.SqlAudit, $"""
             let audit = AzureDiagnostics
@@ -140,6 +172,9 @@ public static class CloudQueries
             let before = audit
                 | where TimeGenerated between (datetime({Time(from)}) .. datetime({Time(until)})) and ingestion_time() < datetime({Time(until)});
             let known = before | distinct login, ip, program;
+            let servers = AzureDiagnostics
+                | where Category == "SQLSecurityAuditEvents" and TimeGenerated > datetime({Time(from)})
+                | summarize serverFirst = min(TimeGenerated) by server = LogicalServerName_s;
             let knownNets = before | where isnotempty(net)
                 | summarize firstUse = min(TimeGenerated), days = dcount(bin(TimeGenerated, 1d)) by login, net
                 | where firstUse < datetime({Time(until.AddDays(-SqlOrigins.EstablishedDays))}) and days >= {SqlOrigins.EstablishedOnDays.ToString(CultureInfo.InvariantCulture)}
@@ -150,7 +185,8 @@ public static class CloudQueries
             | summarize calls = count(), programs = dcount(program), program = take_any(program), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated)
                 by server = LogicalServerName_s, login, ip, net
             | join kind=leftouter knownNets on login, net
-            | project server, login, ip, program, programs, calls, firstSeen, lastSeen, sameNetwork = coalesce(sameNetwork, false)
+            | join kind=leftouter servers on server
+            | project server, login, ip, program, programs, calls, firstSeen, lastSeen, sameNetwork = coalesce(sameNetwork, false), serverFirst
             | sort by sameNetwork asc, firstSeen desc
             | take {MaxRows}
             """, days);
