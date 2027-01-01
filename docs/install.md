@@ -116,6 +116,33 @@ with Microsoft Entra ID instead: see [Azure](azure/connect.md#signing-in-to-the-
 (`CHANGED: the map of the monitoring page is no longer open`). The account the page had is an administrator with the
 same password; a screen on a wall or an embedded page shows the sign-in until a person signs in on it.
 
+### Open the page from another network
+
+The page answers only the server itself and private networks. To open it from a fixed public address, such as your
+office's, **two** locks must let that address in:
+
+1. **The firewall in front of the server**, if there is one (in Azure, the network security group): a rule for
+   incoming TCP, destination port `8471`, from your address only. Leave the **source** port at `*`: the browser picks
+   a different one each time.
+2. **The page's own list**, in nginx: run the installer again, from the folder of its package, with every address or
+   network that may open the page. This list takes the place of the default one: add your private networks (office,
+   VPN) if people use the page from there. It is written again at each run, so give it at every update too:
+
+   ```bash
+   sudo DASHBOARD_ALLOW="127.0.0.1 ::1 203.0.113.10" ./install.sh
+   ```
+
+   Add the options you installed with, such as `--with`, if you used any.
+
+| What the browser says | Which lock is closed |
+|---|---|
+| Nothing, then a timeout | The firewall |
+| `403 Forbidden` | The page's own list. The address it saw is at the start of the last lines of `/var/log/nginx/sentinel-dashboard.log` |
+| A warning about the certificate | None: the server made its own certificate. For everyday use give it a name and a certificate that browsers accept |
+
+Never open the page to the whole internet with only a password in front of it. On Azure, see
+[the safer ways in](azure/architecture.md#the-page-from-outside-the-office).
+
 Then [connect Claude](connect-claude.md).
 
 ## In Docker

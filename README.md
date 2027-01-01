@@ -118,6 +118,27 @@ The installer asks for two **keys** (at least 24 characters each) and keeps only
 which can also [block an attacker](#safe-by-design), and the **propose key**, which only reads and proposes. Give Claude
 the propose key. Step by step, and how to run it in Docker instead: [Install](docs/install.md).
 
+## Sign in to the monitoring page
+
+The page is on port 8471 of your server, over HTTPS, and shows nothing before signing in. There are two ways to sign
+in, one at a time:
+
+| Way | Who signs in | How to turn it on |
+|---|---|---|
+| **User name and password** (the default) | The accounts kept on the server. The first administrator is `admin`, unless you chose another name; its password is the one you gave the installer, or the one it made and showed once | `sudo xrc-page add <name> --viewer` or `--admin` makes more accounts |
+| **Microsoft Entra ID** (only on a virtual machine in Azure) | The accounts of your organisation. No password and no secret is kept on the server | An administrator registers an application, then `sudo xrc-page entra` on the server |
+
+A **viewer** sees the map; an **administrator** also sees what to fix and the server's status. With Entra ID on, the
+user name and the password are not accepted; `sudo xrc-page entra off` brings them back.
+
+- **Password lost?** Nobody can read it back. Make a new one: `sudo xrc-page password admin --generate`.
+- **How do people sign in now?** `sudo xrc-page status`.
+- **The page does not open, or says `403 Forbidden`?** It answers only private networks unless you add yours:
+  [Open the page from another network](docs/install.md#open-the-page-from-another-network).
+
+Step by step with Entra ID, and what to ask of its administrator:
+[Signing in with Microsoft Entra ID](docs/azure/connect.md#signing-in-to-the-page-with-microsoft-entra-id).
+
 ## Connect Claude
 
 Claude reads the server through its MCP address, with the propose key. For **Claude Code**:
