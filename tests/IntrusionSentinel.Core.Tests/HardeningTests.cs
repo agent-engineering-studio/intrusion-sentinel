@@ -183,7 +183,7 @@ public class HardeningTests
     [Fact]
     public void The_docker_group_counts_listed_members_and_those_who_have_it_as_their_own()
     {
-        const string passwd = "root:x:0:0::/root:/bin/bash\nmario:x:1000:1000::/home/mario:/bin/bash\nci:x:1001:998::/home/ci:/bin/bash\n";
+        const string passwd = "root:x:0:0::/root:/bin/bash\nmario:x:1000:1000::/home/mario:/bin/bash\nci:x:1001:998::/home/ci:/bin/bash\n";  // gate:allow-secret: invented for the test
         Assert.Equal(["ci", "mario"], AuditParsers.GroupMembers(passwd, "sudo:x:27:\ndocker:x:998:mario\n", "docker"));
         Assert.Empty(AuditParsers.GroupMembers(passwd, "sudo:x:27:mario\n", "docker"));
     }

@@ -174,7 +174,7 @@ public sealed class AzureOnlyModeTests : IDisposable
         var sent = new Sent();
         var perimeter = new PerimeterOptions { AzureOnly = true };
         var telegram = new TelegramAlertSender(Configured(new HttpClient(new PerimeterHandler(perimeter, sent))),
-            new AlertOptions { Telegram = new TelegramOptions { BotToken = "123456:test-only-token", ChatId = "1" } });
+            new AlertOptions { Telegram = new TelegramOptions { BotToken = "123456:test-only-token", ChatId = "1" } });  // gate:allow-secret: invented for the test
 
         var result = await telegram.SendAsync("test", default);
 
@@ -189,12 +189,7 @@ public sealed class AzureOnlyModeTests : IDisposable
         return client;
     }
 
-    private sealed class NoSite : IntrusionSentinel.Core.Guard.ISiteLocation
-    {
-        public IntrusionSentinel.Core.Guard.SiteLocation Current => new();
-    }
-
-    private WebApplicationFactory<Program> App(params (string Key, string Value)[] settings) => new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+    private WebApplicationFactory<Program> App(params (string Key, string Value)[] settings) => new Support.SentinelHost().WithWebHostBuilder(b =>
     {
         b.UseSetting("Server:Mode", "simulated");
         b.UseSetting("ApiKeys:Hash", Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Key))));
@@ -206,8 +201,6 @@ public sealed class AzureOnlyModeTests : IDisposable
         b.UseSetting("Alerts:StatePath", Path.Combine(_dir.FullName, "alerts-state.json"));
         b.UseSetting("Alerts:IntervalSeconds", "3600");
         foreach (var (key, value) in settings) b.UseSetting(key, value);
-        // The server's own place would be asked to the machine's metadata address: a test asks nothing to anyone.
-        b.ConfigureServices(services => services.AddSingleton<IntrusionSentinel.Core.Guard.ISiteLocation>(new NoSite()));
     });
 
     [Fact]

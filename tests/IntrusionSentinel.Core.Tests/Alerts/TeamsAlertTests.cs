@@ -7,7 +7,7 @@ namespace IntrusionSentinel.Core.Tests.Alerts;
 
 public sealed class TeamsAlertTests
 {
-    private const string FakeToken = "123456789:AAFakeTokenForTestsOnly_abcdefghijklmnop";
+    private const string FakeToken = "123456789:AAFakeTokenForTestsOnly_abcdefghijklmnop";  // gate:allow-secret: invented for the test
     private const string Workflow = "https://prod-00.westeurope.logic.azure.com:443/workflows/0123456789abcdef/triggers/manual/paths/invoke?api-version=2016-06-01&sig=FakeSignatureForTestsOnly";
 
     private static AlertOptions Teams(string? url = Workflow) => new() { Teams = new TeamsOptions { WorkflowUrl = url } };

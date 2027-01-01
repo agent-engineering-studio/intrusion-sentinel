@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# The one command that says whether this repository is healthy. Used by the Stop hook, the subagents and CI.
+# Exit 0: everything passed. Exit 3: nothing to run. Anything else: a check failed.
+# It must not modify files (use `ruff format --check`, not `ruff format`).
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+
+# Dependency audit: 1 runs it after the checks, 0 turns it off. A tool that is not installed is reported, not failed.
+AUDIT=${AUDIT:-1}
+# 0 turns off only the audits detected from the files in the root, and their SKIPPED lines: AUDIT_COMMANDS still run.
+AUDIT_DETECT=${AUDIT_DETECT:-1}
+
+# Your commands, one per line. When empty, they are detected from the files in the root.
+COMMANDS='
+'
+
+# Extra audit commands, one per line, for what is not detected (Yarn, Poetry, ...). They run after the checks and
+# the detected audits, and never replace anything: to replace the detected audits, set AUDIT_DETECT=0 as well.
+AUDIT_COMMANDS='
+'
+
+strip() { printf '%s\n' "$1" | grep -vE '^[[:space:]]*(#|$)'; }
+OWN="add your own audit to AUDIT_COMMANDS; AUDIT_DETECT=0 then turns off this line and every detected audit"
+# Only a `dependencies` key of the [project] table itself: other tables (setuptools dynamic, Hatch) have one too.
+project_deps() { awk '/^\[/{p=($0 ~ /^\[project\][[:space:]]*(#.*)?$/)} p && /^dependencies[[:space:]]*=/{f=1} END{exit !f}' pyproject.toml; }
+
+has_script() { node -e 'process.exit((require("./package.json").scripts||{})[process.argv[1]]?0:1)' "$1" 2>/dev/null; }
+
+detect() {
+  if [ -f Makefile ] && grep -qE '^check:' Makefile; then echo "make check"; return; fi
+  if [ -f package.json ]; then
+    pm=npm; [ -f pnpm-lock.yaml ] && pm=pnpm; [ -f yarn.lock ] && pm=yarn
+    for s in lint typecheck test; do has_script "$s" && echo "$pm run $s"; done
+  fi
+  if [ -f pyproject.toml ]; then
+    run=""; [ -f uv.lock ] && run="uv run "
+    grep -q '^\[tool\.ruff' pyproject.toml && echo "${run}ruff check ." && echo "${run}ruff format --check ."
+    grep -q '^\[tool\.mypy' pyproject.toml && echo "${run}mypy ."
+    echo "${run}python -m pytest -q"
+  fi
+  if [ -n "$(ls ./*.sln ./*.slnx ./*.csproj 2>/dev/null)" ]; then echo "dotnet test --nologo"; fi
+  if [ -f go.mod ]; then echo "go vet ./..."; echo "go test ./..."; fi
+  if [ -f Cargo.toml ]; then echo "cargo test --quiet"; fi
+}
+
+# "tool|command": the audit runs only when the tool is installed. "-|text": an audit this script cannot run.
+audits() {
+  [ -f package-lock.json ] && echo "npm|npm audit --audit-level=high"
+  [ -f pnpm-lock.yaml ] && echo "pnpm|pnpm audit --audit-level high"
+  [ -f yarn.lock ] && echo "-|yarn audit (the command depends on your Yarn version: $OWN)"
+  # The project's dependencies, not the environment pip-audit happens to be installed in.
+  if [ -f uv.lock ]; then
+    # Only a pip-audit that the project has locked: nothing unpinned is downloaded and run. In a separate
+    # environment with every workspace member, extra and group, so that .venv and uv.lock stay as they are.
+    if grep -q '^conflicts = \[\[' uv.lock; then
+      echo "-|pip-audit (uv.lock declares conflicting extras or groups, which cannot be installed together: $OWN)"
+    elif grep -q '^name = "pip-audit"' uv.lock; then
+      echo "uv|uv run --isolated --frozen --all-packages --all-extras --all-groups pip-audit"
+    else echo "-|pip-audit (lock it with the project: uv add --dev pip-audit)"; fi
+  elif [ -f requirements.txt ]; then echo "pip-audit|pip-audit -r requirements.txt"
+  elif [ -f pyproject.toml ]; then
+    if project_deps; then
+      echo "pip-audit|pip-audit ."
+    else
+      echo "-|pip-audit (pyproject.toml has no dependencies list in its [project] table: $OWN)"
+    fi
+  fi
+  [ -f go.mod ] && echo "govulncheck|govulncheck ./..."
+  [ -f Cargo.toml ] && echo "cargo-audit|cargo audit"
+  if [ -n "$(ls ./*.sln ./*.slnx ./*.csproj 2>/dev/null)" ]; then
+    # In English, because the sentence is translated; and an audit that could not run is a failure, not a pass.
+    echo "dotnet|out=\$(DOTNET_CLI_UI_LANGUAGE=en dotnet list package --vulnerable --include-transitive 2>&1) || { echo \"\$out\"; exit 1; }; echo \"\$out\"; ! echo \"\$out\" | grep -q 'has the following vulnerable packages'"
+  fi
+  return 0
+}
+
+list=$(strip "$COMMANDS")
+[ -n "$list" ] || list=$(detect)
+if [ -z "$list" ]; then
+  echo "scripts/check: no checks configured or detected."
+  exit 3
+fi
+
+skipped=""
+if [ "$AUDIT" != 0 ]; then
+  while IFS='|' read -r tool cmd; do
+    [ -n "$tool" ] || continue
+    if [ "$tool" = - ]; then skipped="$skipped"$'\n'"SKIPPED: $cmd: dependencies were not audited."
+    elif command -v "$tool" >/dev/null 2>&1; then list="$list"$'\n'"$cmd"
+    else skipped="$skipped"$'\n'"SKIPPED: $cmd ($tool is not installed): dependencies were not audited."; fi
+  done <<< "$([ "$AUDIT_DETECT" = 0 ] || audits)"
+  extra=$(strip "$AUDIT_COMMANDS"); [ -z "$extra" ] || list="$list"$'\n'"$extra"
+  [ "$AUDIT_DETECT" != 0 ] || [ -n "$extra" ] \
+    || skipped=$'\n'"SKIPPED: dependency audit (AUDIT_DETECT=0 and AUDIT_COMMANDS is empty): dependencies were not audited."
+fi
+
+failed=0
+while IFS= read -r cmd; do
+  echo "==> $cmd"
+  if bash -c "$cmd" </dev/null; then echo "ok: $cmd"; else echo "FAILED: $cmd"; failed=1; fi
+done <<< "$list"
+[ -z "$skipped" ] || printf '%s\n' "${skipped#?}"
+exit $failed

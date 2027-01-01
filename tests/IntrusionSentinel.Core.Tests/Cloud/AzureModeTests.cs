@@ -16,7 +16,7 @@ public sealed class AzureModeTests : IDisposable
 
     public void Dispose() => _dir.Delete(true);
 
-    private WebApplicationFactory<Program> App(string mode) => new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+    private WebApplicationFactory<Program> App(string mode) => new Support.SentinelHost().WithWebHostBuilder(b =>
     {
         b.UseSetting("Server:Mode", mode);
         b.UseSetting("ApiKeys:Hash", Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Key))));

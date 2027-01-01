@@ -16,7 +16,7 @@ public class ActionTests
     private const string AutoUpgrades = "/etc/apt/apt.conf.d/20auto-upgrades";
     private const string Key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA== admin@laptop";
 
-    private const string Passwd = "root:x:0:0:root:/root:/bin/bash\nmario:x:1000:1000:Mario:/home/mario:/bin/bash\nweb:x:1001:1001::/home/web:/bin/bash\n";
+    private const string Passwd = "root:x:0:0:root:/root:/bin/bash\nmario:x:1000:1000:Mario:/home/mario:/bin/bash\nweb:x:1001:1001::/home/web:/bin/bash\n";  // gate:allow-secret: invented for the test
     private const string Group = "root:x:0:\nsudo:x:27:mario\nmario:x:1000:\nweb:x:1001:\n";
 
     private readonly FakeHostSystem _h = new();

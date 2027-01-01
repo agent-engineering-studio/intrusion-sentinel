@@ -18,6 +18,10 @@ jobs:
       - uses: actions/checkout@v7
       - name: Lab isolation (compose file)
         run: lab/isolation-check.sh --static
+      - name: Secret scan
+        run: python3 .claude/hooks/gate.py scan --all
+      - name: Quality gate tests
+        run: python3 -m unittest discover -s tests/gate
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json

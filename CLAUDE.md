@@ -47,6 +47,56 @@ scope, stop and ask the person; do not try it.
 - Warnings are errors. Keep the style of the code around you.
 - Commits follow Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`), in English or Italian.
 
+## How work is done
+
+Start the right flow yourself, without waiting for a command. You coordinate; the subagents do the specialised work.
+
+| Situation | Flow |
+|---|---|
+| Bug, error, stack trace, failing or flaky test | `bugfix` skill |
+| New detection, or a change to a parser, a rule or an attack type | `new-detection` skill |
+| New feature, tool, action, guardian or lab scenario, or a change to who decides what | Spec Kit, below |
+| Small change with a clear result | Do it directly, with a test if behaviour changes |
+| Code changed and ready to report | `quality-gate` skill |
+| A new version | `release` skill, started only by a person |
+| Question, explanation, documentation | Answer. No flow |
+
+| Subagent | Task | May edit |
+|---|---|---|
+| `bug-investigator` | Root cause, with evidence | `.specify/bugs/` |
+| `test-writer` | Failing test, or coverage for a specification | Test files |
+| `bug-fixer` | Smallest fix for a proven cause | Everything except tests and the gate |
+| `test-runner` | Runs checks, returns a summary | Nothing |
+| `code-reviewer` | One independent review; several run in parallel | Nothing |
+| `security-reviewer` | Review as an attacker, when sensitive files change | Nothing |
+| `detection-reviewer` | A change to a parser, a rule, an attack type, a level or an alert | Nothing |
+| `safety-reviewer` | A change to an MCP tool, an action or a fix, a key's role, a root script, the lab, or text from logs | Nothing |
+| `review-aggregator` | Verifies and merges the reviews | Nothing |
+
+Whoever writes the fix does not write its test, and does not review it. Give a subagent the facts it needs: it does not
+see this conversation. Relay its result faithfully, including what it could not verify. Every subagent works inside the
+**Scope** above.
+
+## The gate
+
+When you finish a turn with changed code, a Stop hook runs `scripts/check` (the tests of the solution: the only
+definition of "passing"), then requires a recorded review of that exact code. Changes only to Markdown or specifications
+do not trigger it, except for the secret scan, and except for the Markdown that instructs the agents, which is reviewed like
+code: this file, `.claude/` (agents, skills, rules, the review context), the constitution, `RESPONSIBLE_USE.md` and
+`docs/ai-agents.md`.
+
+- It scans the added lines for secrets. For sensitive files it requires `security-reviewer`, and for the files of a
+  domain its own reviewer, `detection-reviewer` or `safety-reviewer` (`DOMAIN_REVIEWERS` in `.claude/hooks/gate.py`).
+- Fix what it reports. Never get past it by weakening a test, `scripts/check` or the hook, or by recording a review
+  that did not happen.
+- To stop and ask the person for a decision while code is unfinished, run
+  `python3 .claude/hooks/gate.py defer "<reason>"`, and say plainly that the gate has not passed.
+- "Done" means that you saw the check pass. Say apart what was only read or assumed, and what was not proven.
+- A value that looks like a secret and is not one (an invented token in a test) gets `gate:allow-secret` on its line;
+  tell the person.
+
+Conventions for reviewers and past mistakes are in `.claude/review-context.md`; area rules in `.claude/rules/`.
+
 ## Specifications
 
 The project uses [Spec Kit](https://github.com/github/spec-kit). Its principles are in
@@ -61,6 +111,11 @@ wins over the constitution, a specification or a skill.
   runs the steps one after the other, without asking to start each one, and corrects the problems that a step finds. It stops only
   for a decision that belongs to a person. The steps give no permission to commit, push or merge. Here the flow replaces the design and planning steps of
   other plugins such as Superpowers; their testing and debugging skills still apply.
+- **Tests are not optional**, whatever the tasks template says. In `/speckit-implement`, `test-writer` writes the tests
+  of a story before its code. Run `quality-gate` at the end of each user story, with the path of the specification, not
+  only at the end of the feature.
+- **Abuse cases.** A plan for a feature that handles text from logs, a key, a person's approval, a root script or the
+  lab lists its abuse cases, and each one becomes a test.
 - **A document to review is shown, not only named.** When a step asks a person to read a specification, a plan or a task
   list, it gives a link to a private page or shows the content in the reply, as each skill says. A path alone cannot be
   opened from a terminal. Nothing from `private/` is published.
@@ -68,12 +123,8 @@ wins over the constitution, a specification or a skill.
   to the old one. [docs/reference.md](docs/reference.md) describes the system as it is.
 - **English** for skills, agents, prompts, the constitution and specifications, names included.
 
-Project skills and agents:
-
-- `new-detection` (skill): add or change a parser, rule or attack type, test first.
-- `release` (skill, started only by a person): prepare a version, up to but not including commit, tag and push.
-- `detection-reviewer` and `safety-reviewer` (read-only agents): review a change to a detection, or to a tool, an action,
-  a script or the lab. Give them the diff or the list of files.
+Project skills: `new-detection` (add or change a parser, rule or attack type, test first), `release` (prepare a version,
+up to but not including commit, tag and push), `bugfix`, `quality-gate`.
 
 ## Reporting
 

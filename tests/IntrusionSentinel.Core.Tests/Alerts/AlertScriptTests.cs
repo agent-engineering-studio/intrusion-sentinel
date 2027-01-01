@@ -125,7 +125,7 @@ public sealed class AlertScriptTests
         Assert.Equal(2, AlertsCommand.ChatId(["--since", "-5", "--code", "xrc-0a1b2c3d"], new StringReader(updates), TextWriter.Null, TextWriter.Null));
     }
 
-    private const string FakeToken = "123456789:AAFakeTokenForTestsOnly_abcdefghijklmnop";
+    private const string FakeToken = "123456789:AAFakeTokenForTestsOnly_abcdefghijklmnop";  // gate:allow-secret: invented for the test
 
     [Theory]
     [InlineData("TELEGRAM_BOT_TOKEN=" + FakeToken + "\nTELEGRAM_CHAT_ID=42", 0, "OK")]

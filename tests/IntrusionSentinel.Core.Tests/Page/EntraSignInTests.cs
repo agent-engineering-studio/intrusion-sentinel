@@ -54,7 +54,7 @@ public sealed class EntraSignInTests : IDisposable
 
     public EntraSignInTests()
     {
-        _app = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        _app = new Support.SentinelHost().WithWebHostBuilder(b =>
         {
             b.UseSetting("Server:Mode", "simulated");
             b.UseSetting("ApiKeys:Hash", Hash(AgentKey));

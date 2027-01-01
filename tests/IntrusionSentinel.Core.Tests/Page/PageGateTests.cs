@@ -31,7 +31,7 @@ public sealed class PageGateTests : IDisposable
             new PageAccount("anna", PageAccounts.Admin, PageAccounts.Hash(AdminPassword)),
             new PageAccount("marco", PageAccounts.Viewer, PageAccounts.Hash(ViewerPassword)),
         ]));
-        _app = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        _app = new Support.SentinelHost().WithWebHostBuilder(b =>
         {
             b.UseSetting("Server:Mode", "simulated");
             b.UseSetting("ApiKeys:Hash", Hash(AgentKey));

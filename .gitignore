@@ -39,3 +39,8 @@ sentinel-request-for-administrator.txt
 /private/*
 !/private/README.md
 !/private/templates/
+
+# The quality gate keeps what it checked in this session (.claude/hooks/gate.py)
+.claude/state/
+.claude/settings.local.json
+.claude/worktrees/
