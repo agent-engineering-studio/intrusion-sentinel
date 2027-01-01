@@ -6,6 +6,8 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.21.1] - 2027-01-01
+
 ### Added
 - **The Azure resources, drawn** (`docs/azure/resources.md`, and a page of the website): which resources are needed on
   Azure and how to set each, with diagrams of the subscriptions, the logs, the network, the roles and the private way
@@ -583,7 +585,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.21.1...HEAD
+[0.21.1]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.18.0...v0.19.0
