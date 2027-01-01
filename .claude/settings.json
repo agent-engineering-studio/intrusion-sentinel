@@ -18,6 +18,7 @@
     },
     "network": {
       "strictAllowlist": true,
+      "allowLocalBinding": true,
       "allowedDomains": [
         "api.nuget.org",
         "globalcdn.nuget.org",
