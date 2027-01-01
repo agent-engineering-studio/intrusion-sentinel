@@ -1336,11 +1336,11 @@ processor (`uname -m` on the server: `x86_64` → x64, `aarch64` → arm64):
 From the command line, and straight to the server:
 
 ```bash
-gh release download v0.22.0 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
-scp intrusion-sentinel-0.22.0-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
+gh release download v0.22.1 -R agent-engineering-studio/intrusion-sentinel -p '*linux-x64.tar.gz' -p SHA256SUMS
+scp intrusion-sentinel-0.22.1-linux-x64.tar.gz SHA256SUMS admin@<server>:/tmp/
 ```
 
-Or build it from this repository: `make package VERSION=0.22.0` (add `RID=linux-arm64` for ARM); the file lands in
+Or build it from this repository: `make package VERSION=0.22.1` (add `RID=linux-arm64` for ARM); the file lands in
 `out/`.
 
 ### 2. Install it
@@ -1350,8 +1350,8 @@ On the server (Debian or Ubuntu):
 ```bash
 cd /tmp
 sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf intrusion-sentinel-0.22.0-linux-x64.tar.gz
-cd intrusion-sentinel-0.22.0-linux-x64
+tar -xzf intrusion-sentinel-0.22.1-linux-x64.tar.gz
+cd intrusion-sentinel-0.22.1-linux-x64
 sudo ./install.sh
 ```
 
@@ -2647,8 +2647,8 @@ Variables, given before the command (`sudo VAR=value ./install.sh …`) or in th
 | `TRUSTED_SOURCES` | — | The administrators' own addresses and networks (IPv4/IPv6, CIDR; `"203.0.113.10 10.88.0.0/24"`): never attackers or map points, shown apart as administration. `none` forgets them; kept by later runs that give none. At most a /8 (IPv4) or /32 (IPv6); a whole VPN network trusts every VPN user. With CrowdSec, also its whitelist (and allowlist): it takes no new decision against them, and switching the bouncer on removes the ones it had |
 | `GUARDIANS_WITH`, `GUARDIANS_WITHOUT` | — | The same lists as `--with` and `--without`, for the `--env-file`; added to the options |
 | `CROWDSEC_BOUNCER_COMMUNITY` | `off` | With CrowdSec: `on` lets the bouncer (once switched on) also block CrowdSec's community blocklist. Off by default: on a CrowdSec without allowlists (before 1.6.8) the whitelist does not stop those decisions. Kept by later runs |
-| `DASHBOARD_PORT` | `8471` | Port of the monitoring page (HTTPS). Not 80 or 443, so the customer's sites are not touched |
-| `DASHBOARD_ALLOW` | loopback and private networks | Who may open the page: addresses or networks separated by spaces (`"192.168.1.0/24 10.8.0.0/24"`) |
+| `DASHBOARD_PORT` | `8471` | Port of the monitoring page (HTTPS). Not 80 or 443, so the customer's sites are not touched. Not given, the port in `/etc/intrusion-sentinel/page-network.env` is kept |
+| `DASHBOARD_ALLOW` | loopback and private networks | Who may open the page. Given, it replaces the whole list; not given, the list in `/etc/intrusion-sentinel/page-network.env` is kept; `default` goes back to the first list. Addresses or networks separated by spaces (`"192.168.1.0/24 10.8.0.0/24"`) |
 | `DASHBOARD_USER` | `admin` | The page's first administrator. Everyone signs in; more accounts, and viewers who see the map only, with `sudo xrc-page` |
 | `DASHBOARD_PASSWORD` | made up and printed once | Its password, at least 10 characters. Given, it is the one in use and is set again at every run. To change it later: `sudo xrc-page password <name>` |
 | `SURICATA_INTERFACE` | the default route's interface | The network card Suricata listens on |
@@ -2685,6 +2685,7 @@ is where.
 | `/etc/falco/rules.d/sentinel-decoys.yaml` | With `--with decoys`: the Falco rule on the decoy files | root only |
 | `/etc/nginx/sentinel-dashboard/` | The page's certificate and the page's key for nginx (`key.conf`). No password file: the server decides who signs in | root, nginx |
 | `/etc/intrusion-sentinel/page-users` | The accounts of the page's password sign-in, one a line (`name:kind:hash`, `kind` is `admin` or `viewer`, the hash PBKDF2-SHA256). Written by `xrc-page`. **No password in clear** | root and the service (0640) |
+| `/etc/intrusion-sentinel/page-network.env` | Who may open the monitoring page (`DASHBOARD_ALLOW`) and its port (`DASHBOARD_PORT`). Written by `install.sh`, read again by every update; a person may edit it and run `sudo ./install.sh`. The first update from a version without this file copies the list from the page's nginx site. A line that cannot be read stops the install before anything changes | root only |
 | `/etc/intrusion-sentinel/page.env` | How people sign in to the page, written by `sudo xrc-page entra`: `Page__SignIn=entra` and the `Page__Entra__*` values. Absent: user name and password. **No secret** | root and the service (0640) |
 | `/usr/local/sbin/xrc-page` | Always: the command that adds and removes the page's accounts and turns the Entra sign-in on and off | everyone |
 | `/etc/fail2ban/jail.d/sentinel-page.conf`, `filter.d/sentinel-page.conf` | Where fail2ban is installed: the jail that bans an address that keeps trying passwords at the page's sign-in | everyone |
@@ -2719,7 +2720,7 @@ service, with `__` for each level: `Policy__AllowedCountries__0=IT`, `Logs__Time
 | Variable | Used by | What it is |
 |---|---|---|
 | `INTRUSION_MCP_API_KEY` | `make run` | A key of your choice for the local server, read from the environment and never written in a file |
-| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.22.0`) |
+| `VERSION` | `make package` | The package version (default: the current one, e.g. `0.22.1`) |
 | `RID` | `make package` | `linux-x64` (default) or `linux-arm64` |
 | `TAG` | `make docker-build`, `docker-push`, `deploy` | The demo image's tag (default `dev`) |
 | `SVC` | `make lab-logs`, `make lab-shell` | The lab container: `server` (default for the shell), `attacker`, `tunnel`, `metasploit` |

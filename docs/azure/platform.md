@@ -70,8 +70,8 @@ whole: a rule added by hand is lost the next time you run it.
 sudo MCP_ALLOW="203.0.113.77 198.51.100.11 198.51.100.12" ./install.sh
 ```
 
-Here `203.0.113.77` is an address that was already let in. If you gave `DASHBOARD_ALLOW` at the install, give it again:
-the page's list is written at each run.
+Here `203.0.113.77` is an address that was already let in. The page's own list is kept in
+`/etc/intrusion-sentinel/page-network.env`: it need not be given again.
 
 ## 2. Give the machine a name and a certificate
 

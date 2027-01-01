@@ -27,7 +27,7 @@ In the examples the server is called `sentinel.example.com`: use your own name.
 
 ```bash
 curl -LO https://github.com/agent-engineering-studio/intrusion-sentinel/releases/latest/download/SHA256SUMS
-curl -LO https://github.com/agent-engineering-studio/intrusion-sentinel/releases/download/v0.22.0/intrusion-sentinel-0.22.0-linux-x64.tar.gz
+curl -LO https://github.com/agent-engineering-studio/intrusion-sentinel/releases/download/v0.22.1/intrusion-sentinel-0.22.1-linux-x64.tar.gz
 sha256sum -c SHA256SUMS --ignore-missing      # must say OK
 tar -xzf *-linux-x64.tar.gz && cd *-linux-x64
 ```
@@ -126,13 +126,19 @@ office's, **two** locks must let that address in:
    a different one each time.
 2. **The page's own list**, in nginx: run the installer again, from the folder of its package, with every address or
    network that may open the page. This list takes the place of the default one: add your private networks (office,
-   VPN) if people use the page from there. It is written again at each run, so give it at every update too:
+   VPN) if people use the page from there. Give it once: it is kept in
+   `/etc/intrusion-sentinel/page-network.env`, and later updates read it from there and say who may open the page:
 
    ```bash
    sudo DASHBOARD_ALLOW="127.0.0.1 ::1 203.0.113.10" ./install.sh
    ```
 
    Add the options you installed with, such as `--with`, if you used any.
+
+   To add or remove an address later, edit that file (`sudo nano /etc/intrusion-sentinel/page-network.env`) and run
+   `sudo ./install.sh` again. `DASHBOARD_ALLOW` on the command line replaces the whole list; `DASHBOARD_ALLOW=default`
+   goes back to this machine and the private networks. Taking the variable away does not take an address away, and an
+   empty list counts as not given: write who may stay. Keep one `DASHBOARD_ALLOW` line, with all the addresses.
 
 | What the browser says | Which lock is closed |
 |---|---|
