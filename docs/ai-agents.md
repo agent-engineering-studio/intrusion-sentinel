@@ -46,6 +46,16 @@ anyone who runs an agent on this repository, with or without CVP access.
   as a command of its own, not after `cd` or `&&`: a chained command stays in the sandbox.
   The sandbox is a second layer, not a replacement for the VM: on a workstation it narrows what a command can touch,
   it does not remove the workstation's credentials from reach.
+- **The quality gate runs the tests outside that sandbox.** At the end of a turn with changed code, a Stop hook runs
+  `scripts/check` (the tests of the solution and the audit of the packages). Claude Code starts a hook itself, so the
+  Bash sandbox, its network list and the scope guard do not cover that run: a test the agent has just written runs
+  with the workstation's own network and files, with no prompt, before any review. The project's owner accepted this
+  on 2027-01-01, in exchange for a check that does not depend on the agent running it. What limits it: the agent works
+  inside the Scope; `scripts/check`, the Makefile, the tests of the gate and everything under `.claude/` need the
+  security and the safety review when they change; the run is stopped after 14 minutes with everything it started.
+  What does not limit it: a test that opens a connection or reads a file of the workstation. That is one more reason
+  to give the agent a virtual machine (above), where there is nothing to reach. `CLAUDE_GATE=off` in the environment
+  turns the run off for a session.
 
 ### 2. What the agent may reach
 

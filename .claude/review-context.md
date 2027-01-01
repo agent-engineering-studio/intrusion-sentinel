@@ -29,6 +29,9 @@ Read by `bug-investigator`, `code-reviewer`, `security-reviewer`, `detection-rev
 - `tests/**` hold invented tokens and passwd lines, marked `gate:allow-secret`; `deploy/linux/xrc-decoys` holds the
   key of AWS's own documentation on purpose.
 - The engine tests of the queries (`KqlEngineTests`) are skipped outside CI: they need Microsoft's emulator.
+- The Stop hook runs `scripts/check` outside the Bash sandbox, with no prompt. The owner accepted it on 2027-01-01
+  (`docs/ai-agents.md`, "The quality gate runs the tests outside that sandbox"). Still a finding: a change that makes
+  that run reach further, or that takes `scripts/check`, the Makefile or `.claude/` out of the sensitive files.
 - `lab/` holds attack scenarios on purpose. They are detection triggers against `lab-01` only: report one that could
   reach another host, load a server, or read or change data.
 
