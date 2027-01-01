@@ -120,14 +120,16 @@ fi
 # ---- each watch of Azure: its settings, its service, its approved hosts, its sources ----
 # watch <label> <settings file> <unit> <url>
 watch() {
-  local label="$1" file="$2" unit="$3" url="$4" hosts out line
+  local label="$1" file="$2" unit="$3" url="$4" hosts out line inst=""
+  # Every command it suggests names its watch: without the name it would change the main one.
+  [[ "$unit" == *@* ]] && inst=" --instance ${unit#*@}"
   if ! grep -q '^Azure__WorkspaceId=.' "$file" 2>/dev/null; then
-    off "$label" "its settings have no workspace ($file)" "run the setup again, or: sudo $BIN azure init"
+    off "$label" "its settings have no workspace ($file)" "run the setup again, or: sudo $BIN azure init$inst"
     return
   fi
   hosts="$(grep -c '^Azure__ApprovedHosts__[0-9][0-9]*=.' "$file" 2>/dev/null || true)"
   if [[ "${hosts:-0}" -eq 0 ]]; then
-    off "$label" "no host is approved: the watch refuses to start, or would report every call" "run the setup again to choose them, or: sudo $BIN azure hosts add <host>"
+    off "$label" "no host is approved: the watch refuses to start, or would report every call" "run the setup again to choose them, or: sudo $BIN azure hosts add <host>$inst"
   fi
   if [[ -z "$url" ]]; then
     off "$label" "its settings have no line Urls=http://127.0.0.1:<port>" "sudo $BIN azure init --instance <name> ... writes it"
@@ -141,8 +143,7 @@ watch() {
   # The sources: asked once. A source with no data is not a fault of the setup, but nobody watches what it would say.
   # As the service's own user, not as root: it calls Azure with the machine's identity, and needs nothing more to read
   # the settings than the service has.
-  local inst="" skipped="" rc=0
-  [[ "$unit" == *@* ]] && inst=" --instance ${unit#*@}"
+  local skipped="" rc=0
   out="$(runuser -u "$USER_NAME" -- "$BIN" azure check --env-file "$file" 2>&1)" || rc=$?
   [[ $rc -eq 0 ]] && ok "$label: every source of logs it expects answers"
   # Each fault once (specification 016): a refusal is one line for the watch, and what to ask is one command away.
