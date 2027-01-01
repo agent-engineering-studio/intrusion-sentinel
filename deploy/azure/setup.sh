@@ -595,6 +595,80 @@ fi
 return 0
 }
 
+# not_placed: what the machine could not place, and why, from its answer in $WORK/regions.
+not_placed() {
+  sed -n -e 's/^unplaced	/  in no region found: /p' -e 's/^twice	/  in two regions, so not placed: /p' -e 's/^note	/  /p' "$WORK/regions" | tr -cd 'A-Za-z0-9 .:,?/_()\n-'
+}
+
+# regions_of <"-" or the name of a watch>: in which Azure regions the application is, for the lines on the page's map
+# (specification 017). Reads where the resources are with the sign-in of this person. The machine gets their names and
+# regions to place the components its log names, and writes in its settings only what a person said yes to. The watch works without: whatever goes wrong here is said.
+regions_of() {
+  local inst_opt=""
+  [[ "$1" == "-" || "$1" =~ ^[a-z0-9]{1,20}$ ]] || return 0
+  [[ "$1" == "-" ]] || inst_opt=" --instance $1"
+  printf '/opt/intrusion-sentinel/IntrusionSentinel.Server azure regions list%s | cut -c1-60\n' "$inst_opt" > "$WORK/regions-list.sh"
+  if ! on_machine "$WORK/regions-list.sh" > "$WORK/regions-list"; then
+    warn "the machine did not say which regions the application has: nothing is proposed for the map."
+    return 0
+  fi
+  if grep -Eq '^[A-Za-z0-9]{1,40}(:|$)' "$WORK/regions-list" && ! grep -q '^usage:' "$WORK/regions-list"; then
+    say "The regions of the application are set already, for the lines on the map: they are kept. To change them, on the machine: azure regions set <region>"
+    return 0
+  fi
+  if [[ ! -f "$WORK/places" ]]; then
+    graph "resources | where type in~ ('microsoft.web/sites', 'microsoft.app/containerapps', 'microsoft.sql/servers') | project location, name" \
+          "data[].[location, name]" > "$WORK/places.raw" || { rm -f "$WORK/places.raw"
+      warn "the regions of your resources could not be read from Azure: none is proposed for the map. A person can name one on the machine: azure regions set <region>."
+      return 0; }
+    [[ "$(wc -l < "$WORK/places.raw" | tr -d ' ')" -lt 1000 ]] || warn "Azure returned 1000 resources, its most in one answer: there may be more, whose region is not proposed."
+    # A name is written by whoever may create a resource: two fields, a region and a name, each of its own characters.
+    awk -F'\t' 'NF == 2 && length($1) <= 40 && length($2) <= 100 && $1 ~ /^[a-z0-9]+$/ && $2 ~ /^[A-Za-z0-9._-]+$/' "$WORK/places.raw" | sort -u > "$WORK/places" || true
+  fi
+  if [[ ! -s "$WORK/places" ]]; then
+    say "Azure shows you no web app, container app or database server: no region is proposed for the map. A person can name one on the machine: azure regions set <region>."
+    return 0
+  fi
+  printf 'f="$(umask 077; mktemp /run/sentinel-places.XXXXXX)"; printf %%s "%s" | base64 -d > "$f"\n/opt/intrusion-sentinel/IntrusionSentinel.Server azure regions propose --inventory "$f"%s; rm -f "$f"\n' \
+         "$(encoded "$WORK/places")" "$inst_opt" > "$WORK/regions-propose.sh"
+  if ! on_machine "$WORK/regions-propose.sh" > "$WORK/regions.raw"; then
+    warn "the machine did not answer: no region is proposed for the map. A person can name one on the machine: azure regions set <region>."
+    return 0
+  fi
+  # Azure puts an empty line after what the machine wrote.
+  grep -v '^[[:space:]]*$' "$WORK/regions.raw" > "$WORK/regions" || true
+  # Only lines that are what they should be: a region, and names of the same characters as above.
+  sed -n 's/^region	//p' "$WORK/regions" | grep -E '^[a-z0-9]{1,40}(:[A-Za-z0-9._,-]+)?$' | head -10 > "$WORK/regions-new" || true
+  # A line with no mark of its own is an error the machine said: it is the reason, whatever else was written.
+  [[ -s "$WORK/regions" ]] || echo "the machine gave no answer" > "$WORK/regions"
+  grep -Ev '^(region|unplaced|twice|note)	' "$WORK/regions" > "$WORK/regions-why" || true
+  if [[ ! -s "$WORK/regions-new" && -s "$WORK/regions-why" ]]; then
+    warn "no region is proposed for the map: $(head -1 "$WORK/regions-why" | tr -cd 'A-Za-z0-9 .,:/_()-' | cut -c1-200). The watch works without; a person can name one on the machine: azure regions set <region>."
+    return 0
+  fi
+  if [[ ! -s "$WORK/regions-new" ]]; then
+    say "No region was found for the components in this watch's log: the map shows its attempts without lines. A person can name one on the machine: azure regions set <region>."
+    not_placed
+    return 0
+  fi
+  say "WHERE THE APPLICATION IS. On the page's map a faint line joins each attempt to the region of what was tried. Everyone who sees the map sees these regions, never the names of the components."
+  sed -e 's/:/: /' -e 's/,/, /g' -e 's/^/  /' "$WORK/regions-new"
+  not_placed
+  [[ "$(wc -l < "$WORK/regions-new" | tr -d ' ')" -ne 1 ]] || say "  With one region every attempt has a line to it, whatever component was tried: those not placed too."
+  if ! agree "Show these regions on the map?"; then
+    say "No region is set: the map shows the attempts without lines. To set them later, on the machine: azure regions set <region>"
+    return 0
+  fi
+  printf 'printf %%s "%s" | base64 -d | /opt/intrusion-sentinel/IntrusionSentinel.Server azure regions set%s\n' "$(encoded "$WORK/regions-new")" "$inst_opt" > "$WORK/regions-set.sh"
+  on_machine "$WORK/regions-set.sh" > "$WORK/regions-set" || true
+  if grep -q '^regions	[0-9]' "$WORK/regions-set"; then
+    say "The regions are set. To change them, on the machine: azure regions set <region>"
+  else
+    warn "the regions were not set: $(head -1 "$WORK/regions-set" | tr -cd 'A-Za-z0-9 .:/_()-'). The watch works without them."
+  fi
+  return 0
+}
+
 # origins_of <"-" or the name of a watch>: where the organisation's own database logins come from (specs/014). Reads
 # the addresses its resources leave from, shows each with its resource, and gives the machine only what a person said
 # yes to. A login from an approved origin is not reported as a new origin; it stays in the report. Two groups, asked
@@ -737,6 +811,7 @@ INIT
     if [[ "$INSTANCE" == "-" ]]; then echo intrusion-sentinel-azure; else echo "intrusion-sentinel-azure@$INSTANCE"; fi >> "$WORK/units"
     origins_of "$INSTANCE"
     sources_of "$INSTANCE"
+    regions_of "$INSTANCE"
   fi
 done 3< "$WORK/chosen"
 

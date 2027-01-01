@@ -1,3 +1,4 @@
+using System.Globalization;
 using IntrusionSentinel.Core.Cloud;
 
 namespace IntrusionSentinel.Server.Cloud;
@@ -9,7 +10,10 @@ namespace IntrusionSentinel.Server.Cloud;
 public static class AzureCommand
 {
     public const string DefaultEnvFile = "/etc/intrusion-sentinel/azure.env";
-    private const string Usage = "usage: azure check [--env-file <file>] | azure init ... | azure hosts ... | azure origins ... | azure sources ... | azure request (azure hosts for their usage)";
+
+    /// <summary>The most components in no region that the check names: the others are a number.</summary>
+    private const int MaxWithoutLine = 10;
+    private const string Usage = "usage: azure check [--env-file <file>] | azure init ... | azure hosts ... | azure origins ... | azure sources ... | azure regions ... | azure request (azure hosts for their usage)";
 
     public static int Run(string[] args, TextWriter output)
     {
@@ -17,6 +21,7 @@ public static class AzureCommand
         if (args is ["init", ..]) return AzureSetupCommand.Init(args[1..], output);
         if (args is ["hosts", ..]) return AzureSetupCommand.Hosts(args[1..], Console.In, output);
         if (args is ["origins", ..]) return AzureSetupCommand.Origins(args[1..], Console.In, output);
+        if (args is ["regions", ..]) return AzureSetupCommand.Regions(args[1..], Console.In, output);
         if (args is ["sources", ..]) return AzureSetupCommand.Sources(args[1..], output);
         if (args is ["request", ..]) return Request(args[1..], output);
         string? file;
@@ -125,6 +130,21 @@ public static class AzureCommand
             output.WriteLine(last is null
                 ? $"SKIPPED {source}: not expected in this workspace, by a person's choice (azure sources)."
                 : $"PRESENT {source}: said to be not expected here, and its logs are in this workspace. To watch it: azure sources on {source}");
+        }
+        // Of several regions, an attempt has a line on the map only to that of a component somebody placed (specification 017).
+        if (options.AppRegions.Count > 1)
+        {
+            try
+            {
+                var (components, cut, unread) = await AzureSetupCommand.ComponentsAsync(options, logs);
+                foreach (var source in unread) output.WriteLine($"NO LINE ?: the components of {source} could not be read: its logs, or the column with their name, are not in the workspace");
+                if (cut) output.WriteLine("NO LINE ?: the log names too many components to read them all, so some in no region may not be named");
+                var without = components.Where(c => CloudRegions.Of(options.AppRegions, [c]).Count == 0).ToList();
+                if (without.Count > MaxWithoutLine) output.WriteLine($"NO LINE ?: {(without.Count - MaxWithoutLine).ToString(CultureInfo.InvariantCulture)} more components are in no region than those named here");
+                foreach (var component in without.Take(MaxWithoutLine))
+                    output.WriteLine($"NO LINE {CloudRegions.Show(component)}: in no region, so its attempts have no line on the map (azure regions set)");
+            }
+            catch (Exception ex) when (ex is LogAnalyticsException or CloudAnswerException) { output.WriteLine("NO LINE ?: the components of the log could not be read, so those in no region are not named"); }
         }
         if (options.RulesOff.Count > 0) output.WriteLine($"OFF     {string.Join(", ", options.RulesOff)}: no source or no list for these rules, or switched off by name.");
         if (policy.ApprovedHosts.Count == 0 && options.ActiveSources.Contains(CloudSources.AppInsights))

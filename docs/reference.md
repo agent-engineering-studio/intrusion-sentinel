@@ -2447,6 +2447,7 @@ How to connect it: [Connect Azure](azure/connect.md); a template for its machine
 | `Azure:DefenderSeverities` | `High` | The Defender alerts to report: `High`, `Medium`, `Low`, `Informational` |
 | `Azure:WafBlockedRequests` | 20 | Blocked SQL injection requests from one address in a reading before a signal; one that passes is always a signal |
 | `Azure:KnownSqlOrigins` | — | Where your own database logins come from: exact addresses, or networks no wider than /16 (IPv4) or /48 (IPv6). A login from one of them is not said as a new origin (`new-sql-login`); it stays in the report with `known: approved`. Set with `azure origins add`. A name, a pattern or a wider network stops the start |
+| `Azure:Regions` | — (no line) | The Azure regions of the application, for the map: up to 10, each `<region>` or `<region>:<component>,<component>…`. With more than one, each needs its components (up to 50, a component in one region only). An unknown region stops the start. Set with `azure regions set`. Everyone who sees the map sees the regions, never the components |
 | `Azure:SqlKnownUntil` | yesterday | The last moment you trust: database logins seen in the 30 days before it are known, and so are the networks an account used at least 7 days before it, on two days or more. It counts for 30 days |
 | `Azure:SqlRefusedLogins` | 10 | Logins refused by one database server in an hour before a signal (`refused-sql-logins`). Refused: failed. Whether a login stopped by the server's firewall is written in the audit is not verified |
 | `Azure:RefusedRequests` | 20 | Requests refused (401, 403) to one place in an hour before a signal (`exploring-requests`) |
@@ -2468,7 +2469,7 @@ the workspace (`azure sources off`): not read, not a fault, and not watched ther
 has no recent reading, or in the last day was too big to read completely; `rulesOff` lists the rules that are not running. `GET /api/cloud?hours=24` gives the same answer as the tool, with a `query` key.
 
 `IntrusionSentinel.Server azure check [--env-file <file>]` reads every source once and sends nothing: exit 0 if all answered and
-`app-insights` and `sql-audit` have data, 1 if not, 2 for a wrong command. Its first line says whether the
+`app-insights` and `sql-audit` have data, 1 if not, 2 for a wrong command. With more than one region set, `NO LINE <component>` names the components of the log that are in none, at most ten, then says how many more there are; it is not a fault. Its first line says whether the
 [Azure-only mode](#7-the-azure-only-mode-optional) is on and where the alerts go, from the two settings files as they
 are written (names only): `azure-only: off. Alerts: teams`.
 
@@ -2485,6 +2486,9 @@ runs on the machine; a person can run them too, as root. Each takes `--instance 
 | `azure origins add [<address or network>…]`, `azure origins remove <address or network>…` | Adds or removes approved origins. Without one, `add` reads them on its input, one a line; an address is taken also as a message shows it (`203[.]0[.]113[.]7`). The lines `Azure__KnownSqlOrigins__N` are written again, numbered from 0; a refused one changes nothing. The watch reads them at its next start |
 | `azure sources list` | Each source and whether this watch reads it (`on`, `off`) |
 | `azure sources off <source>…`, `azure sources on <source>…` | Says that a source is not expected in this watch's workspace, or takes that back. The lines `Azure__Sources__N` are written again; every source on is no line at all. The last source cannot be switched off. The watch reads them at its next start |
+| `azure regions list` | The regions of the application, one a line, as `<region>:<component>,…` |
+| `azure regions set [<entry>…]`, `azure regions remove <region>…` | Replaces all the regions, or takes some away. Without an entry, `set` reads them on its input, one a line; with none there either it is refused, and `remove` is the way to take the last one away. The lines `Azure__Regions__N` are written again, numbered from 0; a refused entry changes nothing. The watch reads them at its next start |
+| `azure regions propose --inventory <file>` | The components this watch's log names in the last day, placed against a list of the organisation's resources (`location`, tab, `name`): `region` with its entry, `unplaced` for a component found in no known region, `twice` for one found in two. It writes nothing |
 | `azure request [<settings file>…]` | What the watches cannot read and what to ask of whom: a role where the workspace refuses the machine, a setting where the logs are not in the workspace. One light question for each source; the same gap once. It changes nothing. `sudo xrc-check --request` runs it for every watch of the machine |
 | `azure hosts propose --inventory <file> [--page <n>]` | The hosts the application called in the last day, each placed against a list of the organisation's resources and their host names: `yours` (the same name, and one Azure itself gave), `named` (the same name, but one a person chose on the resource, such as a custom domain), `platform` (`login.microsoftonline.com`, `graph.microsoft.com`, `management.azure.com`, and the host where one of the organisation's Application Insights resources sends its telemetry), `not-placed`, `internal`. Only `yours` and `platform` are marked as proposed. It approves nothing. In pages of 12 |
 
@@ -2788,6 +2792,7 @@ Twenty-three tools, the same on MCP (`/mcp`) and REST (`/api`), all read-only bu
 | OpenTelemetry, Azure Monitor | Optional traces and metrics | Apache-2.0 / MIT |
 | Leaflet | The map on the monitoring page (bundled, no external call) | BSD-2 |
 | Natural Earth | Country borders and city names on the map (bundled) | public domain |
+| GeoNames | Positions of the cities on the map, reduced by `src/IntrusionSentinel.Server/Data/make-cities.py` (bundled) | CC BY 4.0 |
 | ipwho.is, ipapi.co | Where the server itself is on the map (its own public IP); `Site:LocationFile` avoids the call | free tiers |
 
 ### The lab
@@ -2950,5 +2955,5 @@ The code builds on work copyright 2026 Hevolus Srl (https://www.hevolus.it), rel
 changes since are by Intrusion Sentinel's contributors: see [NOTICE](NOTICE) and the history of the repository.
 
 The licence covers only the toolkit's own code. The programs the installer adds (fail2ban, CrowdSec, Suricata, Falco,
-ModSecurity, WireGuard…) and the parts bundled in the page (Leaflet, Natural Earth) keep their own licences, listed in
+ModSecurity, WireGuard…) and the parts bundled in the page (Leaflet, Natural Earth, GeoNames) keep their own licences, listed in
 [Every tool explained](#every-tool-explained): the toolkit reads their logs, it does not include or change them.

@@ -11,6 +11,10 @@
     <ProjectReference Include="..\IntrusionSentinel.Core\IntrusionSentinel.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup Label="Positions of the cities on the page's map, made by Data/make-cities.py">
+    <EmbeddedResource Include="Data\cities.tsv" LogicalName="cities.tsv" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="IntrusionSentinel.Core.Tests" />
   </ItemGroup>

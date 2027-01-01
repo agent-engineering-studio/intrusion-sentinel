@@ -78,6 +78,8 @@ public sealed class CloudState
                 ? s with { Severity = old.Severity, Details = s.Details.Where(d => d.Key != CloudRules.Known).ToDictionary(d => d.Key, d => d.Value, StringComparer.Ordinal) }
                 : s;
             kept = Learn(kept, old, now);
+            // A signal is read many times, and its first and last are of all the readings: so are its origins.
+            kept = kept with { Origins = CloudOrigin.Both(old?.Origins, s.Origins) };
             Signals[s.Key] = old is not null
                 ? kept with { First = old.First < s.First ? old.First : s.First, Last = old.Last > s.Last ? old.Last : s.Last, FoundAt = old.FoundAt, SeenAt = now }
                 : kept with { FoundAt = now, SeenAt = now };

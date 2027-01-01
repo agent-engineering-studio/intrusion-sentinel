@@ -26,8 +26,8 @@ public partial class KqlAnalysisTests
         [CloudQueries.SqlServers] = ["server", "serverFirst"],
         [CloudQueries.Waf] = ["ip", "site", "passed", "refused", "firstSeen", "lastSeen"],
         [CloudQueries.SqlRefused] = ["server", "attempts", "addresses", "entered", "enteredIps", "ips", "positions", "logins", "programs", "firstSeen", "lastSeen"],
-        [CloudQueries.Exploring] = ["place", "hidden", "refused", "paths", "answered", "functions", "firstSeen", "lastSeen", "lat", "lon"],
-        [CloudQueries.Injection] = ["place", "hidden", "calls", "answered", "slow", "errors", "functions", "sample", "firstSeen", "lastSeen", "lat", "lon"],
+        [CloudQueries.Exploring] = ["place", "hidden", "refused", "paths", "answered", "functions", "firstSeen", "lastSeen", "lat", "lon", "origins"],
+        [CloudQueries.Injection] = ["place", "hidden", "calls", "answered", "slow", "errors", "functions", "sample", "firstSeen", "lastSeen", "lat", "lon", "origins"],
         [CloudQueries.Fresh] = ["lastSeen"],
     };
 
@@ -52,6 +52,37 @@ public partial class KqlAnalysisTests
             var answer = Assert.IsType<TableSymbol>(KustoCode.ParseAndAnalyze(query.Text, Globals).ResultType);
             Assert.Empty(Needed[query.Id].Except(answer.Columns.Select(c => c.Name), StringComparer.Ordinal));
         }
+    }
+
+    [Theory]
+    [InlineData(CloudQueries.Exploring, 60)]
+    [InlineData(CloudQueries.Exploring, 1440)]
+    [InlineData(CloudQueries.Injection, 60)]
+    [InlineData(CloudQueries.Injection, 1440)]
+    public void The_questions_about_the_requests_are_valid_also_on_an_older_workspace(string id, int window)
+    {
+        // An AppRequests table made before the state and the name of the component were columns.
+        var older = GlobalState.Default.WithDatabase(new DatabaseSymbol("workspace", KqlTables.Workspace.Concat(KqlTables.ApplicationInsights).Select(t =>
+            new TableSymbol(t.Key, t.Key != "AppRequests" ? $"({t.Value})"
+                : $"({string.Join(", ", t.Value.Split(", ").Where(c => c.Split(':')[0] is not ("ClientStateOrProvince" or "AppRoleName")))})"))));
+        Assert.NotEmpty(KustoCode.ParseAndAnalyze("AppRequests | project AppRoleName", older).GetDiagnostics());
+        Assert.NotEmpty(KustoCode.ParseAndAnalyze("AppRequests | project ClientStateOrProvince", older).GetDiagnostics());
+        var query = Assert.Single(CloudQueries.For(CloudSources.AppInsights, CloudRulesTests.Policy, window, Now), q => q.Id == id);
+
+        Assert.Empty(KustoCode.ParseAndAnalyze(query.Text, older).GetDiagnostics().Select(d => $"{d.Severity} {d.Code} at {d.Start}: {d.Message}"));
+    }
+
+    [Theory]
+    [InlineData(CloudSources.AppInsights)]
+    [InlineData(CloudSources.SqlAudit)]
+    public void The_question_about_the_components_is_valid_and_answers_with_one_column(string source)
+    {
+        var query = CloudQueries.Components(source);
+
+        Assert.Equal(source, query.Source);
+        Assert.Empty(Problems(query.Text));
+        var answer = Assert.IsType<TableSymbol>(KustoCode.ParseAndAnalyze(query.Text, Globals).ResultType);
+        Assert.Equal(["component"], answer.Columns.Select(c => c.Name));
     }
 
     [Fact]

@@ -13,6 +13,22 @@ public sealed record CloudSignal(string Rule, string Severity, string Subject, D
 {
     public DateTimeOffset FoundAt { get; init; }
     public DateTimeOffset SeenAt { get; init; }
+
+    /// <summary>For the page's map only (specification 017), and not among the details an agent reads: from which states or
+    /// provinces of the place which components of the application were tried. Null in a state file of an older version.</summary>
+    public IReadOnlyList<CloudOrigin>? Origins { get; init; }
+
+    public const int MaxOrigins = 60;
+}
+
+/// <summary>A state or a province, empty when the log gives none, and a component tried from there, empty when the log names
+/// none. <c>Last</c>: the last event of the latest reading that had it.</summary>
+public sealed record CloudOrigin(string State, string Component, DateTimeOffset Last)
+{
+    /// <summary>The origins of several readings, each once, the latest first.</summary>
+    public static IReadOnlyList<CloudOrigin>? Both(IReadOnlyList<CloudOrigin>? old, IReadOnlyList<CloudOrigin>? now) =>
+        old is null ? now : now is null ? old : now.Concat(old).GroupBy(o => (o.State.ToUpperInvariant(), o.Component.ToUpperInvariant()))
+            .Select(g => g.First() with { Last = g.Max(o => o.Last) }).OrderByDescending(o => o.Last).Take(CloudSignal.MaxOrigins).ToList();
 }
 
 /// <summary>Rows of <see cref="CloudQueries"/> to signals. Pure.</summary>
@@ -172,7 +188,7 @@ public static class CloudRules
         var obtained = answered > 0 && (Hidden(r).Length == 0 || refused > answered);
         var signal = Signal(r, now, ExploringRequests, obtained ? "High" : "Medium", place, refused,
             ("paths", Number(r, "paths")), ("answered", answered.ToString(CultureInfo.InvariantCulture)), ("functions", Names(r.Text("functions"), 5)), ("address", Hidden(r)), ("lat", Coordinate(r, "lat", 90)), ("lon", Coordinate(r, "lon", 180)));
-        return signal with { Key = $"{ExploringRequests}|{place}|{(obtained ? "answered" : "refused")}" };
+        return Where(signal, r) with { Key = $"{ExploringRequests}|{place}|{(obtained ? "answered" : "refused")}" };
     }
 
     private static CloudSignal? Injection(CloudRow r, DateTimeOffset now)
@@ -184,8 +200,17 @@ public static class CloudRules
         var signal = Signal(r, now, RequestSqlInjection, severity, place, r.Number("calls"),
             ("answered", answered.ToString(CultureInfo.InvariantCulture)), ("slow", slow.ToString(CultureInfo.InvariantCulture)), ("errors", errors.ToString(CultureInfo.InvariantCulture)), ("functions", Names(r.Text("functions"), 5)),
             ("sample", UntrustedText.Clean(r.Text("sample"), 40) ?? ""), ("address", Hidden(r)), ("lat", Coordinate(r, "lat", 90)), ("lon", Coordinate(r, "lon", 180)));
-        return signal with { Key = $"{RequestSqlInjection}|{place}|{severity}" };
+        return Where(signal, r) with { Key = $"{RequestSqlInjection}|{place}|{severity}" };
     }
+
+    private static CloudSignal Where(CloudSignal signal, CloudRow r) => signal with
+    {
+        Origins = r.Text("origins").Split('|').Select(o => o.Split('~')).Where(o => o.Length == 2)
+            .Select(o => new CloudOrigin(Part(o[0]), Part(o[1]), signal.Last))
+            .DistinctBy(o => (o.State.ToUpperInvariant(), o.Component.ToUpperInvariant())).Take(CloudSignal.MaxOrigins).ToList(),
+    };
+
+    private static string Part(string text) => UntrustedText.Injection(text) is null ? UntrustedText.Clean(text, 100) ?? "" : "";
 
     // A latitude or a longitude as Azure gave it for an address, for the map; nothing when it gave none.
     private static string Coordinate(CloudRow r, string column, double limit) =>

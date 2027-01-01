@@ -165,7 +165,7 @@ public sealed class CloudWatch(AzureOptions options, ILogAnalytics logs, IAlertS
         lock (_gate)
         {
             text = JsonSerializer.Serialize(State, Json);
-            places = JsonSerializer.Serialize(CloudPlaces.Build(State, options.ActiveSources, clock.GetUtcNow(), options.Limits, options.Name), Json);
+            places = JsonSerializer.Serialize(CloudPlaces.Build(State, options.ActiveSources, clock.GetUtcNow(), options.Limits, options.Name, options.AppRegions), Json);
             // For the machine's own server, which answers an AI agent for every watch (specification 015): this watch's whole
             // report, as its own tool gives it. No key is in it, and the reader needs none.
             report = JsonSerializer.Serialize(CloudWatches.ForFile(CloudWatches.Azure,

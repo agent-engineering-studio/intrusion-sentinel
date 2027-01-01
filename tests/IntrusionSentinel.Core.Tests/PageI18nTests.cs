@@ -65,6 +65,42 @@ public partial class PageI18nTests
         Assert.DoesNotContain("""<td class="num">${a.attempts}</td>""", page, StringComparison.Ordinal);
     }
 
+    /// <summary>When the places of Azure can no longer be read, what was said is forgotten, so that no zoom or switch draws
+    /// it again. A page that was never answered returns before that.</summary>
+    [Fact]
+    public void Places_of_azure_that_can_no_longer_be_read_are_forgotten()
+    {
+        var page = Page();
+        var start = page.IndexOf("async function refreshAzure", StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        var failed = page.IndexOf("catch", start, StringComparison.Ordinal);
+        var check = page.IndexOf("if (!last.azure) return;", failed, StringComparison.Ordinal);
+        var forget = page.IndexOf("last.azure = null;", failed, StringComparison.Ordinal);
+
+        Assert.True(failed >= 0 && check > failed && forget > check, $"catch {failed}, check {check}, forget {forget}");
+        // Within the function, not in one that follows it.
+        var next = page.IndexOf("\nfunction ", start, StringComparison.Ordinal);
+        Assert.True(next < 0 || forget < next);
+    }
+
+    /// <summary>The sentence that says the places are no longer updated follows the language: the failure is remembered,
+    /// and a change of language writes it again.</summary>
+    [Fact]
+    public void A_change_of_language_writes_again_that_the_places_of_azure_are_old()
+    {
+        var page = Page();
+        var start = page.IndexOf("async function refreshAzure", StringComparison.Ordinal);
+        var failed = page.IndexOf("catch", start, StringComparison.Ordinal);
+        var remembered = page.IndexOf("azOld = true;", failed, StringComparison.Ordinal);
+        var next = page.IndexOf("\nconst levelCtl", failed, StringComparison.Ordinal);
+        Assert.True(start >= 0 && remembered > failed && remembered < next, $"catch {failed}, remembered {remembered}, next {next}");
+
+        var apply = page.IndexOf("function applyLang", StringComparison.Ordinal);
+        var end = page.IndexOf("\n}", apply, StringComparison.Ordinal);
+        Assert.True(apply >= 0 && end > apply);
+        Assert.Contains("if (azOld) $(\"az-note\").textContent = t(\"azStale\");", page[apply..end], StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Every_data_i18n_attribute_has_its_key()
     {
