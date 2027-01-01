@@ -88,6 +88,7 @@ page docs/azure/resources.md     docs/azure/resources.html    "../../" en "The A
 page docs/azure/connect.md       docs/azure/connect.html      "../../" en "Connect Azure · Intrusion Sentinel"
 page docs/azure/machine.md       docs/azure/machine.html      "../../" en "A machine on Azure · Intrusion Sentinel"
 page docs/azure/architecture.md  docs/azure/architecture.html "../../" en "Protecting the machine on Azure · Intrusion Sentinel"
+page docs/azure/platform.md      docs/azure/platform.html     "../../" en "Connect a platform · Intrusion Sentinel"
 page docs/azure/ai-attacks.md    docs/azure/ai-attacks.html   "../../" en "Attacks on a cloud AI platform · Intrusion Sentinel"
 page docs/google-cloud/README.md docs/google-cloud/index.html "../../" en "Google Cloud · Intrusion Sentinel"
 page docs/aws/README.md          docs/aws/index.html          "../../" en "AWS · Intrusion Sentinel"
