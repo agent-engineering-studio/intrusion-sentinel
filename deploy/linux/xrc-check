@@ -5,6 +5,7 @@
 #
 #   xrc-check            every part, then one line: WHOLE, or how many parts are off
 #   xrc-check --quiet    only the parts that are off, and the last line
+#   xrc-check --request  what the watches of Azure cannot read, and what to ask of whom: text to send, nothing is changed
 #
 # Exit 0 whole, 1 something that should be on is off, 2 usage. Run as root (it reads the settings).
 set -uo pipefail
@@ -22,7 +23,19 @@ QUIET=0
 case "${1:-}" in
   "") ;;
   --quiet) QUIET=1 ;;
-  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  --request)
+    # As the service's own user, as the check below asks the sources: the machine's identity, and no more than the
+    # service has. Only the settings files whose name is a watch's.
+    files=()
+    [[ -f "$ETC_DIR/azure.env" ]] && files+=("$ETC_DIR/azure.env")
+    for f in "$ETC_DIR"/azure.d/*.env; do
+      [[ -f "$f" ]] || continue
+      name="${f##*/}"; name="${name%.env}"
+      [[ "$name" =~ ^[a-z0-9]{1,20}$ ]] && files+=("$f")
+    done
+    if [[ ${#files[@]} -eq 0 ]]; then echo "This machine has no watch of Azure."; exit 0; fi
+    exec runuser -u "$USER_NAME" -- "$BIN" azure request "${files[@]}" ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 
 OFF=0
@@ -128,17 +141,24 @@ watch() {
   # The sources: asked once. A source with no data is not a fault of the setup, but nobody watches what it would say.
   # As the service's own user, not as root: it calls Azure with the machine's identity, and needs nothing more to read
   # the settings than the service has.
-  if out="$(runuser -u "$USER_NAME" -- "$BIN" azure check --env-file "$file" 2>&1)"; then
-    ok "$label: every source of logs answers"
-  else
-    while IFS= read -r line; do
-      case "$line" in
-        FAILED*) note "$label" "${line#FAILED  } (the logs of this source are not sent to the workspace, or the machine may not read them: ask who runs the subscription)" ;;
-        MISSING*) note "$label" "${line#MISSING } Send them to the workspace, or leave this source out of Azure__Sources in $file" ;;
-        EMPTY*)  note "$label" "${line#EMPTY   }" ;;
-      esac
-    done <<< "$out"
-  fi
+  local inst="" skipped="" rc=0
+  [[ "$unit" == *@* ]] && inst=" --instance ${unit#*@}"
+  out="$(runuser -u "$USER_NAME" -- "$BIN" azure check --env-file "$file" 2>&1)" || rc=$?
+  [[ $rc -eq 0 ]] && ok "$label: every source of logs it expects answers"
+  # Each fault once (specification 016): a refusal is one line for the watch, and what to ask is one command away.
+  while IFS= read -r line; do
+    case "$line" in
+      REFUSED*) off "$label" "${line#REFUSED }" "ask for the role: sudo xrc-check --request writes what to ask, and of whom" ;;
+      FAILED*)  note "$label" "${line#FAILED  } (what to ask, and of whom: sudo xrc-check --request)" ;;
+      MISSING*) note "$label" "${line#MISSING } What to ask: sudo xrc-check --request. If they are not expected there: sudo $BIN azure sources off <source>$inst" ;;
+      EMPTY*)   note "$label" "${line#EMPTY   }" ;;
+      # Not off, and never hidden: the only place that says it, also with --quiet.
+      PRESENT*) printf 'note     %s: %s (sudo %s azure sources on <source>%s)\n' "$label" "${line#PRESENT }" "$BIN" "$inst" ;;
+      SKIPPED*) line="${line#SKIPPED }"; skipped="$skipped ${line%%:*}" ;;
+    esac
+  done <<< "$out"
+  # Not a fault, and not silent: nobody watches what these would say.
+  [[ -z "$skipped" ]] || ok "$label: not expected in this workspace by a person's choice, so not watched:$skipped"
 }
 
 if [[ -f "$ETC_DIR/azure.env" ]]; then

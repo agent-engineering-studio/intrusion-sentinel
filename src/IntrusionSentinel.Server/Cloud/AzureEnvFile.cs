@@ -67,6 +67,35 @@ public static class AzureEnvFile
         return kept;
     }
 
+    public const string SourcesPrefix = "Azure__Sources__";
+
+    /// <summary>The sources the file names, in the order of their numbers. None: the watch reads them all.</summary>
+    public static IReadOnlyList<string> Sources(IEnumerable<string> lines) =>
+        [.. lines.Select(l => Numbered(l, SourcesPrefix)).Where(h => h is not null).OrderBy(h => h!.Value.Index).Select(h => h!.Value.Host)];
+
+    /// <summary>
+    /// The file's lines with exactly these sources read, numbered from 0 with no gap. All of them is written as no line at
+    /// all, which is how the service reads "every source". A name that is not a source, or no source at all, is refused, and
+    /// then nothing is changed.
+    /// </summary>
+    public static IReadOnlyList<string> WithSources(IEnumerable<string> lines, IEnumerable<string> sources)
+    {
+        var on = new List<string>();
+        foreach (var raw in sources)
+        {
+            var source = CloudSources.All.FirstOrDefault(s => string.Equals(s, raw.Trim(), StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException($"'{Show(raw)}' is not a source: one of {string.Join(", ", CloudSources.All)}.");
+            if (!on.Contains(source, StringComparer.Ordinal)) on.Add(source);
+        }
+        if (on.Count == 0) throw new InvalidOperationException("a watch reads at least one source: to stop watching this workspace, stop its service instead.");
+        var kept = lines.Where(l => Numbered(l, SourcesPrefix) is null).ToList();
+        if (on.Count == CloudSources.All.Count) return kept;
+        var ordered = CloudSources.All.Where(on.Contains).Select((s, i) => $"{SourcesPrefix}{i.ToString(CultureInfo.InvariantCulture)}={s}").ToList();
+        var firstHost = kept.FindIndex(l => HostLine(l) is not null);
+        if (firstHost >= 0) kept.InsertRange(firstHost, ordered); else kept.AddRange(ordered);
+        return kept;
+    }
+
     /// <summary>The file's lines with these settings: a setting that is there is replaced where it is, a new one is added.</summary>
     public static IReadOnlyList<string> WithSettings(IEnumerable<string> lines, IReadOnlyList<(string Key, string Value)> settings)
     {

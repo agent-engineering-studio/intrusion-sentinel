@@ -160,4 +160,59 @@ public sealed class HostProposalTests
         Assert.Null(inventory[1].Created);
         Assert.DoesNotContain('\u0007', inventory[2].Resource);
     }
+
+    // ---- every name of a resource (specification 016) ----
+
+    private static ResourceHost Of(string host, string resource, string type) => new(host, resource, type, "rg-shop-prod", "Production", Now.AddDays(-400));
+
+    private static readonly ResourceHost[] Names =
+    [
+        Of("https://cosmos-shop.documents.azure.com:443/", "cosmos-shop", "microsoft.documentdb/databaseaccounts"),
+        Of("https://cosmos-shop-westeurope.documents.azure.com:443/", "cosmos-shop", "microsoft.documentdb/databaseaccounts"),
+        Of("https://cosmos-shop-northeurope.documents.azure.com:443/", "cosmos-shop", "microsoft.documentdb/databaseaccounts"),
+        Of("cosmos-shop.gremlin.cosmos.azure.com", "cosmos-shop", "microsoft.documentdb/databaseaccounts"),
+        Of("cosmos-shop.gremlin.cosmosdb.azure.com", "cosmos-shop", "microsoft.documentdb/databaseaccounts"),
+        Of("https://ai-shop.openai.azure.com/", "ai-shop", "microsoft.cognitiveservices/accounts"),
+        Of("https://ai-shop.services.ai.azure.com", "ai-shop", "microsoft.cognitiveservices/accounts"),
+        Of("https://ai-shop.cognitiveservices.azure.com", "ai-shop", "microsoft.cognitiveservices/accounts"),
+        Of("https://westeurope-1.in.applicationinsights.azure.com", "appi-shop", "microsoft.insights/components"),
+    ];
+
+    [Theory]
+    [InlineData("cosmos-shop-westeurope.documents.azure.com", "cosmos-shop")]
+    [InlineData("cosmos-shop-northeurope.documents.azure.com:443", "cosmos-shop")]
+    [InlineData("cosmos-shop.gremlin.cosmos.azure.com", "cosmos-shop")]
+    [InlineData("cosmos-shop.gremlin.cosmosdb.azure.com", "cosmos-shop")]
+    [InlineData("ai-shop.openai.azure.com", "ai-shop")]
+    [InlineData("ai-shop.services.ai.azure.com", "ai-shop")]
+    [InlineData("ai-shop.cognitiveservices.azure.com", "ai-shop")]
+    public void A_regional_name_the_graph_interface_and_every_endpoint_of_an_ai_account_are_yours(string host, string resource)
+    {
+        var p = Assert.Single(HostProposal.Place([new CalledHost(host, 10)], Names, [], Now));
+        Assert.Equal((HostProposal.Yours, true, resource), (p.Group, p.Proposed, p.Resource));
+    }
+
+    [Theory]
+    [InlineData("cosmos-shop-westeurope2.documents.azure.com")]   // a region the account does not have
+    [InlineData("cosmos-shops-westeurope.documents.azure.com")]   // one character more
+    [InlineData("cosmos-shop.gremlin.cosmos.azure.com.evil.example")]
+    [InlineData("ai-shop2.services.ai.azure.com")]
+    [InlineData("ai-sh0p.openai.azure.com")]
+    [InlineData("westeurope-2.in.applicationinsights.azure.com")] // another region's telemetry: no resource of yours names it
+    public void A_name_that_only_resembles_a_resources_is_not_placed(string host)
+    {
+        var p = Assert.Single(HostProposal.Place([new CalledHost(host, 10)], Names, [], Now));
+        Assert.Equal((HostProposal.NotPlaced, false), (p.Group, p.Proposed));
+    }
+
+    [Fact]
+    public void Where_telemetry_is_sent_is_the_platforms_and_never_yours()
+    {
+        var p = Assert.Single(HostProposal.Place([new CalledHost("westeurope-1.in.applicationinsights.azure.com", 10)], Names, [], Now));
+        Assert.Equal((HostProposal.Platform, true, false, "appi-shop"), (p.Group, p.Proposed, p.New, p.Resource));
+
+        // A resource made this week, perhaps by someone else, in a region you do not use: it deserves the second look.
+        ResourceHost[] recent = [new("westeurope-9.in.applicationinsights.azure.com", "appi-new", "microsoft.insights/components", "rg", "Production", Now.AddDays(-2))];
+        Assert.True(Assert.Single(HostProposal.Place([new CalledHost("westeurope-9.in.applicationinsights.azure.com", 1)], recent, [], Now)).New);
+    }
 }

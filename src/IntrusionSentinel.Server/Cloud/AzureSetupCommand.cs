@@ -27,7 +27,57 @@ public static class AzureSetupCommand
         "usage: azure init --workspace <id> --name <text> --key-hash <sha256> [--client-id <id>] [--instance <name>]\n" +
         "       azure hosts list|add [<host>...]|remove <host>...|set [--instance <name>]   (add without a host, and set, read them on the input)\n" +
         "       azure hosts propose --inventory <file> [--page <n>] [--instance <name>]\n" +
-        "       azure origins list|add [<address or network>...]|remove <address or network>... [--instance <name>]   (add without one reads them on the input)";
+        "       azure origins list|add [<address or network>...]|remove <address or network>... [--instance <name>]   (add without one reads them on the input)\n" +
+        "       azure sources list|off <source>...|on <source>... [--instance <name>]   (a source that is off is not expected in this workspace)\n" +
+        "       azure request [<settings file>...]   (what the watches cannot read, and what to ask; no file: every watch of this machine)";
+
+    /// <summary>
+    /// <c>azure sources list | off &lt;source&gt;… | on &lt;source&gt;…</c>: which kinds of log a watch expects in its workspace
+    /// (specification 016). A source that is off is not read, is not a fault in the check and does not make the watch
+    /// unhealthy; the report goes on naming it as not watched there. Only a person runs it, as root on the machine or
+    /// through the guided setup: nothing an agent can call does. The last source cannot be switched off. It changes the
+    /// settings file and nothing else: the watch reads it at its next start.
+    /// </summary>
+    public static int Sources(string[] args, TextWriter output, string directory = AzureEnvFile.DefaultDirectory)
+    {
+        if (args.Length == 0 || args[0] is not ("list" or "off" or "on") || !Options(args[1..], ["--instance", "--env-file"], out var o, out var given))
+        {
+            output.WriteLine(Usage);
+            return 2;
+        }
+        try
+        {
+            o.TryGetValue("--instance", out var instance);
+            var path = o.TryGetValue("--env-file", out var file) ? file : AzureEnvFile.PathOf(instance, directory);
+            if (!File.Exists(path)) throw new InvalidOperationException($"{path} does not exist: the watch is not set up yet (azure init)");
+            var lines = File.ReadAllLines(path);
+            // As the service reads the file: no line is every source. (A line that names none of them stops the service at its start.)
+            var written = AzureEnvFile.Sources(lines);
+            var on = written.Count == 0 ? CloudSources.All.ToList()
+                : CloudSources.All.Where(s => written.Contains(s, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (args[0] == "list" && given.Count == 0)
+            {
+                foreach (var source in CloudSources.All) output.WriteLine($"{source}\t{(on.Contains(source) ? "on" : "off")}");
+                return 0;
+            }
+            if (args[0] == "list" || given.Count == 0)
+            {
+                output.WriteLine(Usage);
+                return 2;
+            }
+            var named = given.Select(g => CloudSources.All.FirstOrDefault(s => string.Equals(s, g.Trim(), StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException($"'{Shown(g)}' is not a source: one of {string.Join(", ", CloudSources.All)}.")).ToList();
+            var next = args[0] == "on" ? on.Concat(named).ToList() : on.Where(s => !named.Contains(s)).ToList();
+            var updated = AzureEnvFile.WithSources(lines, next);
+            AzureEnvFile.Write(path, updated);
+            var now = CloudSources.All.Where(next.Contains).ToList();
+            output.WriteLine($"sources\t{string.Join(",", now)}\toff\t{string.Join(",", CloudSources.All.Except(now))}");
+            output.WriteLine($"the watch reads them at its next start: sudo systemctl restart intrusion-sentinel-azure{(string.IsNullOrEmpty(instance) ? "" : "@" + instance)}");
+            return 0;
+        }
+        catch (InvalidOperationException ex) { output.WriteLine(ex.Message); return 1; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { output.WriteLine($"a file cannot be read or written ({ex.GetType().Name})"); return 1; }
+    }
 
     /// <summary>
     /// <c>azure origins list | add &lt;address or network&gt;… | remove &lt;address or network&gt;…</c>: where the organisation's own

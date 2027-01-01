@@ -136,6 +136,39 @@ An address can be copied from a message as it is, with its dots in brackets. For
 person, as root on the machine or through the guided setup, which reaches the machine with the person's own rights in
 Azure. Whoever may run commands on the machine in Azure can change it, as for the approved hosts.
 
+**The first seven days of a server's logs.** When a database server starts to send its audit logs, the watch has
+nothing to compare a login with: every account, from every address, is a new origin. For 7 days from the server's
+oldest audit record, a login from a new origin is kept in the report and in the answers to an AI agent, with
+`learning` (the last day of it) and the level Medium, and is **not said alone**. One summary a day says how many:
+
+```text
+AZURE · shop
+Database logins: the first days of the logs
+- 40 account(s) (36 applications' identities) from 15 address(es), on 2 server(s), seen for the first time
+- Accounts with a name: DbAdmin (203[.]0[.]113[.]1); anna[@]example[.]com (203[.]0[.]113[.]0); app_shop (203[.]0[.]113[.]2)
+- Applications' identities with the most addresses: 11111111-...[@]99999999-... (198[.]51[.]100[.]7, 203[.]0[.]113[.]4, +3) and 33 more, all in the report
+- The learning ends: sql-a 2027-01-01, sql-b 2027-01-02
+To do: the logs of these servers are younger than 7 days, so there is nothing to compare with and every login is new. None of these is checked: look at the accounts and the addresses NOW, because an origin seen in these days counts as the account's own afterwards and will not be said again. ...
+```
+
+An account that is not an application's own identity is named with its addresses, so a person's login is never only
+a number; the names that do not fit one summary follow in the next, minutes later. The form of an application's
+identity proves nothing by itself: the ones that come from the most addresses are shown. **None of these logins is
+known to be yours**, and two things follow:
+
+- a stranger who logs in during those days is in the summary, not in a message of their own;
+- **what is seen in those days becomes the baseline.** An address used on two days of the learning is, a week later,
+  one the account "used before", and the addresses beside it are no longer said. Read the summaries of the first week.
+
+Refused logins, and refused logins that then got in, are said at once as always. The learning ends by itself. A gap
+in the logs does not start it again: at every reading the watch asks which servers the audit logs show and remembers
+the oldest record it ever saw of each, whether or not anybody new logged in. A login of the learning days that comes
+again after them, as new, is said like any other. A server that already has older logs when this version is installed
+is not learning. One limit: a server with no audit record at all in the 31 days before the watch first reads it
+cannot be told from a new one, so its first login starts 7 days of learning. Nothing an AI agent can call starts,
+lengthens or ends it. When a watch holds more than 1000 such logins, the learning ones make room first, and the
+source is reported as incomplete.
+
 The guided setup (`deploy/azure/setup.sh`) proposes them for you. It reads the addresses your resources leave from and
 shows them in two groups, each asked apart, and approves nothing before a yes:
 
@@ -307,9 +340,60 @@ It reads each source once and sends no message:
 - `EMPTY`: it answers, but there is no data. For `app-insights` and `sql-audit`, go back to step 1. For `defender` and `waf` it
   can be normal, if nothing happened in 30 days: check that their logs are sent to this workspace;
 - `OFF`: rules that are not running, because a source or a list is missing;
-- `FAILED`: it says why. `no token from Microsoft Entra` is the sign-in: look up the code `AADSTS…` that follows. `HTTP 403` is the role of step 3, or a role given a few minutes ago.
+- `FAILED`: it says why. `no token from Microsoft Entra` is the sign-in: look up the code `AADSTS…` that follows. A workspace that refuses the machine is `REFUSED`, below.
 - `MISSING`: the workspace does not know the source's table or columns, so the source has never sent anything to it. Send its
-  logs to the workspace (step 1), or leave the source out of `Azure__Sources`. It is said once for the source.
+  logs to the workspace (step 1), or say that the source is not expected there (below). It is said once for the source.
+- `REFUSED`: the workspace refuses the machine's identity (the role of step 3). Said once for the watch: no other
+  question is asked, because each would be refused.
+- `SKIPPED`: a source a person said is not expected in this workspace. `PRESENT`: such a source, whose logs are in the
+  workspace after all.
+
+### What the watch cannot read, and what to ask
+
+Two gaps look alike and are not. A workspace that **refuses the machine** needs a role. Logs that **are not in the
+workspace** need a setting in Azure, and no role: asking for a permission does not bring them. On the machine:
+
+```bash
+sudo xrc-check --request
+```
+
+It asks each watch one light question for each source and writes what is missing, the same gap once with the
+workspaces it concerns, who can close it and the exact thing to ask. It changes nothing and sends nothing: the text is
+for you to send.
+
+```text
+What the watches of this machine cannot read (2):
+
+1. A ROLE IS MISSING
+   These workspaces refuse the machine:
+     - Shop staging (watch staging, workspace id 11112222-...), read by the machine's own identity (system-assigned)
+   Ask: whoever may assign roles on the workspace (Owner, or User Access Administrator).
+   To do: give that identity the role "Log Analytics Data Reader" on each workspace, and nothing more. ...
+
+2. THE ALERTS OF DEFENDER FOR CLOUD ARE NOT SENT TO THE WORKSPACE (no role is missing)
+   The machine reads these workspaces, and these logs are not in them:
+     - Shop (watch default, workspace id 01234567-...)
+   Ask: a Security Admin or an Owner of the subscription.
+   To do: in Microsoft Defender for Cloud, Environment settings, the subscription, Continuous export, ...
+```
+
+### A source that is not expected in a workspace
+
+The audit logs of your databases may go to one workspace only; the others will never have them. Say so, and the check
+stops calling it a fault:
+
+```bash
+sudo /opt/intrusion-sentinel/IntrusionSentinel.Server azure sources list
+sudo /opt/intrusion-sentinel/IntrusionSentinel.Server azure sources off defender sql-audit   # add --instance <name> for a named watch
+sudo /opt/intrusion-sentinel/IntrusionSentinel.Server azure sources on defender
+sudo systemctl restart intrusion-sentinel-azure
+```
+
+A source that is off is not read and does not make the watch unhealthy. **Nobody watches what it would say**: the
+report lists it in `sourcesOff`, the answers to an AI agent (`intrusion_cloud_alerts`, `intrusion_coverage`) say which sources are not watched by a
+person's choice, and the check names them in the watch's line. If its logs reach the workspace later, the check says so. The
+last source of a watch cannot be switched off: stop the watch instead. Only a person on the machine does this, or the
+guided setup after an explicit yes; no AI agent and no key can.
 
 ## 6. Approve the hosts
 

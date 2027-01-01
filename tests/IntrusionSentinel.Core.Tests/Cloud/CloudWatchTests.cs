@@ -135,7 +135,9 @@ public sealed class CloudWatchTests : IDisposable
         var r = w.Report(24);
         Assert.False(r.Healthy);
         Assert.Equal((CloudStatus.Ok, CloudStatus.Unreadable), (r.Sources[0].Status, r.Sources[1].Status));
-        Assert.StartsWith("Some sources are not being watched", r.Note);
+        // First what this watch was told to leave out (specification 016), then what it cannot read.
+        Assert.StartsWith("NOT WATCHED HERE, by a person's choice on the machine (sourcesOff): sql-audit, waf.", r.Note);
+        Assert.Contains("Some sources are not being watched", r.Note);
         _clock.Now += TimeSpan.FromMinutes(10);
         Assert.Equal(1, await Round(w));
         Assert.Contains("nothing is being watched\n- defender: HTTP 403", _sender.Texts[0]);
@@ -425,9 +427,13 @@ public sealed class CloudWatchTests : IDisposable
         [
             "MISSING defender: its logs never reached this workspace ('SecurityAlert' is not there).",
             "MISSING sql-audit: its logs never reached this workspace ('action_name_s' is not there).",
+            // The two sources this watch leaves out are asked one thing: whether their logs are there after all (specification 016).
+            "PRESENT app-insights: said to be not expected here, and its logs are in this workspace. To watch it: azure sources on app-insights",
+            "PRESENT waf: said to be not expected here, and its logs are in this workspace. To watch it: azure sources on waf",
         ], lines.Where(l => !l.StartsWith("OFF", StringComparison.Ordinal)));
         // One question was enough to know: the others of the source are not asked.
-        Assert.Equal(2, _logs.Asked.Count);
+        Assert.Equal(2, _logs.Asked.Count(q => q.Source is CloudSources.Defender or CloudSources.SqlAudit));
+        Assert.Equal(4, _logs.Asked.Count);
     }
 
     [Fact]

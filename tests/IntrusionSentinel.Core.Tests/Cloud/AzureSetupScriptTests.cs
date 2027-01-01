@@ -58,6 +58,14 @@ public sealed class AzureSetupScriptTests : IDisposable
                  printf ':::\tbadcolons\tmicrosoft.web/sites\trg\taaaaaaaa-0000-0000-0000-000000000001\t\n'
                  printf '1:2\tbadshort\tmicrosoft.web/sites\trg\taaaaaaaa-0000-0000-0000-000000000001\t\n'
                  printf '198.51.100.9\tname$(id)`id`;rm\tmicrosoft.network/publicipaddresses\trg\taaaaaaaa-0000-0000-0000-000000000001\t2025-01-01T00:00:00Z\n' ;;
+              # The other names of a resource (specification 016): a region of a database account, its graph interface, the
+              # endpoints of an AI account, and where telemetry is sent. One question fails: the setup goes on.
+              *"properties.locations"*) printf 'https://cosmos-shop-westeurope.documents.azure.com:443/\tcosmos-shop\tmicrosoft.documentdb/databaseaccounts\trg-shop-prod\taaaaaaaa-0000-0000-0000-000000000001\t2025-01-01T00:00:00Z\n' ;;
+              *".gremlin.cosmos.azure.com"*) printf 'cosmos-shop.gremlin.cosmos.azure.com\tcosmos-shop\tmicrosoft.documentdb/databaseaccounts\trg-shop-prod\taaaaaaaa-0000-0000-0000-000000000001\t2025-01-01T00:00:00Z\n' ;;
+              *".gremlin.cosmosdb.azure.com"*) exit 1 ;;
+              *"properties.endpoints"*) printf 'https://ai-shop.services.ai.azure.com\tai-shop\tmicrosoft.cognitiveservices/accounts\trg-shop-prod\taaaaaaaa-0000-0000-0000-000000000001\t2025-01-01T00:00:00Z\n' ;;
+              *IngestionEndpoint*) printf 'https://westeurope-1.in.applicationinsights.azure.com\tappi-shop\tmicrosoft.insights/components\trg-shop-prod\taaaaaaaa-0000-0000-0000-000000000001\t2025-01-01T00:00:00Z\n'
+                 printf '$(id)\tx\tmicrosoft.insights/components\trg\taaaaaaaa-0000-0000-0000-000000000001\t\n' ;;
               *) printf 'app-shop-prod-01.azurewebsites.net\tapp-shop-prod-01\tmicrosoft.web/sites\trg-shop-prod\taaaaaaaa-0000-0000-0000-000000000001\t2025-01-01T00:00:00Z\n'
                  # What a hostile resource could try: the end of a heredoc, a command, a name with shell characters.
                  printf 'SENTINEL_INVENTORY\nrm -rf /\nevil.example.org\tname$(id)`id`;rm\tmicrosoft.web/sites\trg\taaaaaaaa-0000-0000-0000-000000000001\t\n' ;;
@@ -74,9 +82,11 @@ public sealed class AzureSetupScriptTests : IDisposable
             case "$(basename "$f")" in
               state.sh)   if [[ "$STUB_UNREAD" == 1 ]]; then printf '9.9.9\nkey\nwatch\tShop-Prod\tunknown\n'; else printf '9.9.9\nkey\n'; [[ "$STUB_CLIENT" == 1 ]] && printf 'client\t33333333-3333-3333-3333-33333333aaaa\n'; printf 'watch\t-\t01234567-89AB-cdef-0123-456789abcdef\n'; fi ;;
               init.sh)    printf 'written\t/etc/intrusion-sentinel/azure.d/lawshopstaging.env\tnew\thosts=0\n' ;;
-              read.sh)    printf 'ok      app-insights/hosts: 2 signal(s) in the last day\n' ;;
+              read.sh)    if [[ "$STUB_REFUSED" == 1 ]]; then printf 'REFUSED the workspace refuses the machine%ss identity: it needs the role Log Analytics Data Reader on the workspace.\n' "'"; else printf 'ok      app-insights/hosts: 2 signal(s) in the last day\n'; fi ;;
               propose.sh) printf 'page 1/1 total 3\nyours\tyes\t-\t-\t40\tapp-shop-prod-01.azurewebsites.net\tapp-shop-prod-01\tmicrosoft.web/sites\trg-shop-prod\tProduction\t2025-01-01\nnot-placed\tno\t-\t-\t900\tmodels.attacker.example\t-\t-\t-\t-\t-\ninternal\tno\t-\t-\t28\t169.254.169.254\t-\t-\t-\t-\t-\n' ;;
               set.sh)     printf 'approved\t1\twas\t0\n' ;;
+              sources.sh) [[ "$STUB_MISSING" == 1 ]] && printf 'MISSING defender: its logs never reached this workspace (%s is not there).\nMISSING sql-audit: its logs never reached this workspace.\nMISSING evil;rm: x\n' "'SecurityAlert'" ;;
+              sources-set.sh) printf 'sources\tapp-insights,sql-audit,waf\toff\tdefender\n' ;;
               origins-list.sh) printf '198.51.100.8\n' ;;
               origins-set.sh)  printf 'origins\t4\twas\t1\n' ;;
               start.sh)   printf 'WHOLE: everything that should be on is on.\n' ;;
@@ -91,7 +101,7 @@ public sealed class AzureSetupScriptTests : IDisposable
         """;
 
     private (int Code, string Output) Run(string answers, bool signedIn = true, bool owner = false, bool machine = false, bool two = false, bool unread = false, bool client = false,
-        bool origins = false)
+        bool origins = false, bool missing = false, bool refused = false)
     {
         var az = Path.Combine(_dir, "bin", "az");
         File.WriteAllText(az, string.Join('\n', Az.Split('\n').Select(l => l.StartsWith("        ", StringComparison.Ordinal) ? l[8..] : l)));
@@ -109,6 +119,8 @@ public sealed class AzureSetupScriptTests : IDisposable
         psi.Environment["STUB_UNREAD"] = unread ? "1" : "0";
         psi.Environment["STUB_CLIENT"] = client ? "1" : "0";
         psi.Environment["STUB_ORIGINS"] = origins ? "1" : "0";
+        psi.Environment["STUB_MISSING"] = missing ? "1" : "0";
+        psi.Environment["STUB_REFUSED"] = refused ? "1" : "0";
         psi.Environment["HOME"] = _dir;
         using var p = System.Diagnostics.Process.Start(psi)!;
         p.StandardInput.Write(answers);
@@ -323,6 +335,29 @@ public sealed class AzureSetupScriptTests : IDisposable
     }
 
     [Fact]
+    public void Every_name_azure_gives_to_a_resource_goes_to_the_machine_and_a_question_that_fails_stops_nothing()
+    {
+        if (!CanRun) return;
+
+        var (code, output) = Run(Answers());
+
+        Assert.True(code == 0, output);
+        var inventory = Carried(File.ReadAllText(Directory.GetFiles(Path.Combine(_dir, "sent"), "*-propose.sh").Single()));
+        Assert.Contains("https://cosmos-shop-westeurope.documents.azure.com:443/\tcosmos-shop\t", inventory);
+        Assert.Contains("cosmos-shop.gremlin.cosmos.azure.com\tcosmos-shop\t", inventory);
+        Assert.Contains("https://ai-shop.services.ai.azure.com\tai-shop\t", inventory);
+        Assert.Contains("https://westeurope-1.in.applicationinsights.azure.com\tappi-shop\t", inventory);
+        // What is not a host name never travels, and no line twice.
+        Assert.DoesNotContain("$(id)", inventory);
+        var lines = inventory.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(lines.Length, lines.Distinct().Count());
+        // Each question asks one property, and builds the graph's name only from the account's own.
+        var script = File.ReadAllText(Script);
+        Assert.Contains("mv-expand l = properties.locations | extend h = tostring(l.documentEndpoint)", script);
+        Assert.Contains("where tostring(c.name) =~ 'EnableGremlin' | extend h = strcat(tolower(name), '.gremlin.cosmos.azure.com')", script);
+    }
+
+    [Fact]
     public void The_addresses_the_resources_leave_from_are_proposed_in_two_groups_and_only_a_yes_approves()
     {
         if (!CanRun) return;
@@ -352,6 +387,49 @@ public sealed class AzureSetupScriptTests : IDisposable
         Assert.DoesNotContain("$(id)", output);
         Assert.DoesNotContain("`id`", output);
         Assert.Contains("Approved now: 4 origin(s) in all.", output);
+    }
+
+    [Fact]
+    public void A_workspace_that_refuses_the_machine_is_said_and_the_setup_goes_on_to_the_end()
+    {
+        if (!CanRun) return;
+
+        // No question about hosts is asked: the answers go straight to the channel.
+        var (code, output) = Run(Answers(hosts: ""), refused: true);
+
+        Assert.True(code == 0, output);
+        Assert.Contains("NOTE: the machine cannot read the workspace yet: the workspace refuses the machines identity", output);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "sent"), "*-propose.sh"));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "sent"), "*-set.sh"));
+    }
+
+    [Fact]
+    public void A_source_that_never_reached_the_workspace_is_left_out_only_after_a_yes()
+    {
+        if (!CanRun) return;
+
+        // Yes for the first one that is missing, Enter for the second: only the first is left out.
+        var (code, output) = Run(Answers(origins: "y\n\n"), missing: true);
+
+        Assert.True(code == 0, output);
+        Assert.Contains("The logs of 'defender' never reached this workspace. Leave them out of this watch", output);
+        Assert.Contains("sql-audit: kept.", output);
+        var set = File.ReadAllText(Directory.GetFiles(Path.Combine(_dir, "sent"), "*-sources-set.sh").Single());
+        Assert.Equal("/opt/intrusion-sentinel/IntrusionSentinel.Server azure sources off defender\n", set);
+        // A name that is not one of the fixed list is never asked about and never written.
+        Assert.DoesNotContain("evil", output);
+    }
+
+    [Fact]
+    public void With_every_source_there_nothing_is_asked_and_nothing_is_left_out()
+    {
+        if (!CanRun) return;
+
+        var (code, output) = Run(Answers());
+
+        Assert.True(code == 0, output);
+        Assert.DoesNotContain("Leave them out of this watch", output);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "sent"), "*-sources-set.sh"));
     }
 
     [Fact]
@@ -408,7 +486,8 @@ public sealed class AzureSetupScriptTests : IDisposable
         Assert.DoesNotContain("SENTINEL_INVENTORY", carried);
         Assert.DoesNotContain("rm -rf", carried);
         Assert.Contains("evil.example.org\tname?(id)?id??rm\t", carried);
-        Assert.Equal(2, carried.TrimEnd('\n').Split('\n').Length);
+        // The two lines of the first question, and one for each of the four other names of a resource (specification 016).
+        Assert.Equal(6, carried.TrimEnd('\n').Split('\n').Length);
     }
 
     [Theory]

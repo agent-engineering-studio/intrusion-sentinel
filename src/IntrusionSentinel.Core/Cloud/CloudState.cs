@@ -46,6 +46,16 @@ public sealed class CloudState
     public Dictionary<string, DateTimeOffset> Said { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string, DateTimeOffset> LastMessage { get; set; } = new(StringComparer.Ordinal);
 
+    /// <summary>For how long a database server learns from its first audit record: the time a network needs to become an
+    /// account's own (<see cref="SqlOrigins.EstablishedDays"/>).</summary>
+    public static readonly TimeSpan Learning = TimeSpan.FromDays(SqlOrigins.EstablishedDays);
+
+    public const int MaxSqlServers = 500;
+
+    /// <summary>The oldest audit record the watch ever saw of each database server. It only moves back: a gap in the logs, or a
+    /// later reading that sees less, never makes a server learn again.</summary>
+    public Dictionary<string, DateTimeOffset> SqlServers { get; set; } = new(StringComparer.Ordinal);
+
     public CloudSourceState Source(string id) => Sources.TryGetValue(id, out var s) ? s : Sources[id] = new CloudSourceState();
 
     /// <summary>Keeps what one reading recognised. True when a signal nobody was told about had to go: the caller must say it.</summary>
@@ -67,18 +77,53 @@ public sealed class CloudState
             var kept = old is not null && !old.Details.ContainsKey(CloudRules.Known) && s.Details.GetValueOrDefault(CloudRules.Known) == CloudRules.KnownSameNetwork
                 ? s with { Severity = old.Severity, Details = s.Details.Where(d => d.Key != CloudRules.Known).ToDictionary(d => d.Key, d => d.Value, StringComparer.Ordinal) }
                 : s;
+            kept = Learn(kept, old, now);
             Signals[s.Key] = old is not null
                 ? kept with { First = old.First < s.First ? old.First : s.First, Last = old.Last > s.Last ? old.Last : s.Last, FoundAt = old.FoundAt, SeenAt = now }
                 : kept with { FoundAt = now, SeenAt = now };
         }
         foreach (var key in Signals.Where(x => now - x.Value.SeenAt > Keep).Select(x => x.Key).ToList()) Signals.Remove(key);
         // Logins from a known origin go first: no message was ever due for them, and they must not push out what was reported.
-        // Then those already said.
+        // Then those of a server's learning days, which are said only as a number. Then those already said.
         var over = Signals.GroupBy(x => x.Value.Rule, StringComparer.Ordinal)
-            .SelectMany(g => g.OrderBy(x => x.Value.Details.ContainsKey(CloudRules.Known)).ThenBy(x => Said.ContainsKey(x.Key))
+            .SelectMany(g => g.OrderBy(x => x.Value.Details.ContainsKey(CloudRules.Known)).ThenBy(x => x.Value.Details.ContainsKey(CloudRules.Learning))
+                .ThenBy(x => Said.ContainsKey(x.Key))
                 .ThenByDescending(x => x.Value.SeenAt).ThenByDescending(x => x.Value.Last).Skip(MaxPerRule)).Select(x => x.Key).ToList();
         var lost = over.Exists(k => !Said.ContainsKey(k) && !Signals[k].Details.ContainsKey(CloudRules.Known));
         foreach (var key in over) Signals.Remove(key);
         return lost;
+    }
+
+    /// <summary>Keeps the oldest audit record of each server, from the question asked at every reading of the source. A date
+    /// only moves back, and one in the future is not believed. True for a server that is in its learning days now.</summary>
+    public void Remember(IEnumerable<(string Server, DateTimeOffset First)> servers, DateTimeOffset now)
+    {
+        foreach (var (server, first) in servers) Oldest(server, first, now);
+    }
+
+    private DateTimeOffset? Oldest(string server, DateTimeOffset? seen, DateTimeOffset now)
+    {
+        DateTimeOffset? first = SqlServers.TryGetValue(server, out var before) ? before : null;
+        if (server.Length > 0 && seen is { } at && at <= now && (first is null || at < first) && (first is not null || SqlServers.Count < MaxSqlServers))
+            SqlServers[server] = (first = at).Value;
+        return first;
+    }
+
+    // A database login read while its server is learning is marked, and weighs less: nothing could say that it is new. The
+    // mark stays on a login that is not read again. One that is read again after the learning ended, with a login later
+    // than its end, is a login of now: it loses the mark and is said like any other. A known origin has no need of it.
+    private CloudSignal Learn(CloudSignal s, CloudSignal? old, DateTimeOffset now)
+    {
+        if (s.Rule != CloudRules.NewSqlLogin) return s;
+        var details = s.Details.Where(d => d.Key is not (CloudRules.ServerFirst or CloudRules.Learning)).ToDictionary(d => d.Key, d => d.Value, StringComparer.Ordinal);
+        DateTimeOffset? seen = s.Details.TryGetValue(CloudRules.ServerFirst, out var text)
+            && DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var parsed) ? parsed : null;
+        var first = Oldest(details.GetValueOrDefault("server") ?? "", seen, now);
+        if (first is not { } began || details.ContainsKey(CloudRules.Known)) return s with { Details = details };
+        var end = began + Learning;
+        var marked = old is not null && old.Details.ContainsKey(CloudRules.Learning);
+        if (!(now < end || (marked && s.Last < end))) return s with { Severity = marked && s.Severity == "Medium" ? "High" : s.Severity, Details = details };
+        details[CloudRules.Learning] = end.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        return s with { Severity = "Medium", Details = details };
     }
 }

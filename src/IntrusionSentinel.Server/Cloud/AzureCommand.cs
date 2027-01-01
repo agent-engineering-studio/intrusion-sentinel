@@ -9,7 +9,7 @@ namespace IntrusionSentinel.Server.Cloud;
 public static class AzureCommand
 {
     public const string DefaultEnvFile = "/etc/intrusion-sentinel/azure.env";
-    private const string Usage = "usage: azure check [--env-file <file>] | azure init ... | azure hosts ... | azure origins ... (azure hosts for their usage)";
+    private const string Usage = "usage: azure check [--env-file <file>] | azure init ... | azure hosts ... | azure origins ... | azure sources ... | azure request (azure hosts for their usage)";
 
     public static int Run(string[] args, TextWriter output)
     {
@@ -17,6 +17,8 @@ public static class AzureCommand
         if (args is ["init", ..]) return AzureSetupCommand.Init(args[1..], output);
         if (args is ["hosts", ..]) return AzureSetupCommand.Hosts(args[1..], Console.In, output);
         if (args is ["origins", ..]) return AzureSetupCommand.Origins(args[1..], Console.In, output);
+        if (args is ["sources", ..]) return AzureSetupCommand.Sources(args[1..], output);
+        if (args is ["request", ..]) return Request(args[1..], output);
         string? file;
         if (args is ["check"]) file = File.Exists(DefaultEnvFile) ? DefaultEnvFile : null;
         else if (args is ["check", "--env-file", var given]) file = given;
@@ -69,7 +71,8 @@ public static class AzureCommand
             // A table or a column the workspace does not know: the source never sent anything here. Said once for the source,
             // and its other questions, which would fail the same way, are not asked.
             string? absent = null;
-            foreach (var query in CloudQueries.For(source, policy, (int)CloudWatch.MaxWindow.TotalMinutes, now))
+            // The question for the watch's own memory gives no signal: the check does not ask it.
+            foreach (var query in CloudQueries.For(source, policy, (int)CloudWatch.MaxWindow.TotalMinutes, now).Where(q => q.Id != CloudQueries.SqlServers))
             {
                 try
                 {
@@ -84,6 +87,12 @@ public static class AzureCommand
                 catch (Exception ex) when (ex is LogAnalyticsException or CloudAnswerException)
                 {
                     ok = false;
+                    // The workspace refuses the machine: every other question would be refused too. Said once, for the watch.
+                    if (CloudGaps.KindOf(ex.Message) == CloudGaps.Role)
+                    {
+                        output.WriteLine("REFUSED the workspace refuses the machine's identity: it needs the role Log Analytics Data Reader on the workspace (a new role takes some minutes). No source is read.");
+                        return 1;
+                    }
                     if ((absent = Absent(ex.Message)) is not null) break;
                     output.WriteLine($"FAILED  {source}/{query.Id}: {ex.Message}");
                 }
@@ -107,10 +116,90 @@ public static class AzureCommand
             }
             if (absent is not null) output.WriteLine($"MISSING {source}: its logs never reached this workspace ({absent} is not there).");
         }
+        // A source a person said is not expected here: asked only whether its logs are there after all.
+        foreach (var source in options.SourcesOff)
+        {
+            DateTimeOffset? last = null;
+            try { last = (await logs.QueryAsync(CloudQueries.Freshness(source), CancellationToken.None)).Rows.FirstOrDefault()?.Time("lastSeen"); }
+            catch (Exception ex) when (ex is LogAnalyticsException or CloudAnswerException) { }
+            output.WriteLine(last is null
+                ? $"SKIPPED {source}: not expected in this workspace, by a person's choice (azure sources)."
+                : $"PRESENT {source}: said to be not expected here, and its logs are in this workspace. To watch it: azure sources on {source}");
+        }
         if (options.RulesOff.Count > 0) output.WriteLine($"OFF     {string.Join(", ", options.RulesOff)}: no source or no list for these rules, or switched off by name.");
         if (policy.ApprovedHosts.Count == 0 && options.ActiveSources.Contains(CloudSources.AppInsights))
             output.WriteLine("Azure:ApprovedHosts is empty: the hosts above are those the application called in the last day. Approve only the ones you recognise: an attacker's may be among them.");
         return ok ? 0 : 1;
+    }
+
+    /// <summary>
+    /// <c>azure request [&lt;settings file&gt;…]</c>: what the watches cannot read and what to ask of whom (specification 016).
+    /// With no file, every watch of the machine. It asks each source one light question, changes nothing and sends nothing:
+    /// the text is for a person to send. Exit 0, or 2 for a usage error.
+    /// </summary>
+    public static int Request(string[] files, TextWriter output, Func<AzureOptions, ILogAnalytics>? logsFor = null, string directory = AzureEnvFile.DefaultDirectory)
+    {
+        if (files.Any(f => f.StartsWith("--", StringComparison.Ordinal))) { output.WriteLine(Usage); return 2; }
+        var all = files.Length > 0 ? files.ToList() : WatchFiles(directory);
+        var gaps = new List<CloudGap>();
+        foreach (var file in all)
+        {
+            var watch = WatchId(file);
+            try
+            {
+                var options = Read(File.ReadAllLines(file));
+                options.Validate(forCheck: true);
+                var logs = logsFor?.Invoke(options) ?? new LogAnalyticsClient(LogAnalyticsClient.CreateHttp(), LogAnalyticsClient.CreateCredential(options), options);
+                gaps.AddRange(GapsAsync(watch, options, logs).GetAwaiter().GetResult());
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { gaps.Add(new CloudGap(CloudGaps.Other, "", watch, watch, "", "", $"its settings cannot be read ({ex.GetType().Name})")); }
+            // The reason can repeat a value of the file, which the reader of the request does not need.
+            catch (InvalidOperationException) { gaps.Add(new CloudGap(CloudGaps.Other, "", watch, watch, "", "", "its settings are not valid")); }
+        }
+        output.Write(CloudGaps.Request(gaps));
+        return 0;
+    }
+
+    /// <summary>The gaps of one watch: one question for each source it expects. A refusal is one gap for the whole watch.</summary>
+    internal static async Task<IReadOnlyList<CloudGap>> GapsAsync(string watch, AzureOptions options, ILogAnalytics logs)
+    {
+        var identity = options.Credential != AzureOptions.ManagedIdentity ? $"the credential '{options.Credential}' of the machine"
+            : string.IsNullOrWhiteSpace(options.ManagedIdentityClientId) ? "the machine's own identity (system-assigned)"
+            : $"the machine's user-assigned identity with client id {options.ManagedIdentityClientId.Trim()}";
+        var gaps = new List<CloudGap>();
+        foreach (var source in options.ActiveSources)
+        {
+            try { await logs.QueryAsync(CloudQueries.Reached(source), CancellationToken.None); }
+            catch (Exception ex) when (ex is LogAnalyticsException or CloudAnswerException)
+            {
+                var kind = CloudGaps.KindOf(ex.Message);
+                gaps.Add(new CloudGap(kind, kind == CloudGaps.Role ? "" : source, watch, options.Name, options.WorkspaceId ?? "", identity, kind == CloudGaps.Other ? ex.Message : ""));
+                if (kind == CloudGaps.Role) break;
+            }
+        }
+        return gaps;
+    }
+
+    // The settings files of the machine's watches: the first one, then the named ones by name.
+    private static List<string> WatchFiles(string directory)
+    {
+        var files = new List<string>();
+        try
+        {
+            if (File.Exists(Path.Combine(directory, "azure.env"))) files.Add(Path.Combine(directory, "azure.env"));
+            var named = Path.Combine(directory, "azure.d");
+            if (Directory.Exists(named))
+                files.AddRange(Directory.EnumerateFiles(named, "*.env").Where(f => AzureEnvFile.IsInstanceName(Path.GetFileNameWithoutExtension(f))).Order(StringComparer.Ordinal));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return files;
+    }
+
+    // A watch's id from the name of its settings file: the first watch, or lower-case letters and digits.
+    private static string WatchId(string file)
+    {
+        var name = Path.GetFileNameWithoutExtension(file);
+        return AzureEnvFile.IsInstanceName(name) && Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath(file))) == "azure.d" ? name : CloudWatches.DefaultId;
     }
 
     /// <summary>The table or column Azure says it cannot resolve, as a quoted name of letters, digits and underscores; "a table or a

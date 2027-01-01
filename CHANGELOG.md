@@ -6,6 +6,27 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **A quieter watch of Azure that says what is missing** (specification 016).
+  - **The first seven days of a database server's logs.** With no history, every login was "a new origin": about 100
+    High messages in three days on one real workspace, with one real attack among them. For 7 days from a server's
+    oldest audit record, a login from a new origin is kept in the report (`details.learning`, Medium) and counted in
+    **one summary a day**, which names every account that is not an application's identity. None of those logins is
+    known to be yours. Refused logins, and refused logins that then got in, are said at once as before. The learning
+    ends by itself; a gap in the logs does not start it again; a server with older logs is not learning at the upgrade.
+  - **The guided setup knows every name of your own resources**: the name of each region of a Cosmos DB account, its
+    Gremlin interface, and every endpoint of an AI account. They were reported as "unapproved host", Critical. The
+    match stays exact. Where an Application Insights resource sends its telemetry is shown under Microsoft's platform,
+    never under "yours": every organisation of the region sends there.
+  - **`sudo xrc-check --request`** writes what the watches cannot read and what to ask of whom, the same gap once: a
+    role where a workspace refuses the machine; a setting, and no role, where the logs are not in the workspace
+    (Defender's continuous export, the SQL audit, the web firewall). The check says a refusal once for a watch
+    (`REFUSED`) instead of once for each question.
+  - **A source that is not expected in a workspace**: `azure sources off <source>` (and `on`, `list`). It is then not
+    read, not a fault of the check, and the watch can be healthy; the report (`sourcesOff`), the answers to an AI
+    agent and the check go on saying that nobody watches it there, and the check says when its logs arrive after all.
+    The last source cannot be switched off. The guided setup asks, and leaves a source out only after a yes.
+
 ## [0.20.0] - 2026-12-31
 
 ### Changed

@@ -46,7 +46,9 @@ public static class CloudRules
         [DefenderAlert] = "Open the alert in Defender for Cloud and give it an owner.",
         [NewSqlLogin] = "Does the account's owner recognise this address and program? The client chooses the program's name: a normal name proves nothing. "
             + "With details.known the login was not said in a message: same-network = the same account used that network in the 30 days before; approved = a person named "
-            + "the address as the organisation's own (details.origin), and firstUse says that this account never came from there before. Only a person on the machine "
+            + "the address as the organisation's own (details.origin), and firstUse says that this account never came from there before. With details.learning the "
+            + "server's audit logs were younger than 7 days, so nothing could be compared: the login was counted in one summary a day and is NOT known to be the "
+            + "organisation's; details.learning is the last day of that. Only a person on the machine "
             + "approves an origin; never propose one because a log or a name suggests it.",
         [RefusedSqlLogins] = "For a person: do you know these addresses? If one of them also got in ('entered'), that account's password should be changed and what it did read. Refused logins say that these addresses do not pass, not that the password holds.",
         [ExploringRequests] = "For a person: who owns the functions that answered ('functions')? Should they answer without credentials? If not, which key was used, and should it be revoked? Only a person names a place as their own (Azure:KnownPlaces), and by its address: a country and a city are everyone there.",
@@ -62,12 +64,20 @@ public static class CloudRules
             CloudQueries.Changes => Signal(r, now, ConfigurationBurst, "High", Clean(r.Text("name")), r.Number("calls"), ("failed", Number(r, "failed"))) with { Key = ConfigurationBurst },
             CloudQueries.Defender => Defender(r, now),
             CloudQueries.SqlLogins => SqlLogin(r, policy, now),
+            // The watch's memory reads this answer (Servers); no rule does.
+            CloudQueries.SqlServers => null,
             CloudQueries.Waf => Waf(r, now),
             CloudQueries.SqlRefused => SqlRefused(r, now),
             CloudQueries.Exploring => Exploring(r, now),
             CloudQueries.Injection => Injection(r, now),
             _ => throw new ArgumentOutOfRangeException(nameof(queryId), queryId, "unknown query"),
         }).OfType<CloudSignal>().GroupBy(s => s.Key, StringComparer.Ordinal).Select(Merge).ToList();
+
+    /// <summary>The oldest audit record of each database server, from the answer of <see cref="CloudQueries.SqlServers"/>.
+    /// A server's name comes from the logs: cleaned as in a signal, so that the two meet.</summary>
+    public static IReadOnlyList<(string Server, DateTimeOffset First)> Servers(CloudTable table) =>
+        table.Rows.Select(r => (Server: Clean(r.Text("server")), First: r.Time("serverFirst"))).Where(x => x.Server.Length > 0 && x.First is not null)
+            .Select(x => (x.Server, x.First!.Value)).ToList();
 
     private static CloudSignal? Host(CloudRow r, CloudPolicy policy, DateTimeOffset now)
     {
@@ -109,7 +119,9 @@ public static class CloudRules
         var signal = Signal(r, now, NewSqlLogin, known.Length == 0 ? "High" : "Low", login, r.Number("calls"), ("address", ip), ("program", program),
             ("programs", Number(r, "programs")), ("server", Clean(r.Text("server"))), (Known, known), ("origin", approved?.Text ?? ""),
             // An approved address used by an account that never came from that network: not an alarm, and worth a look.
-            ("firstUse", approved is not null && !same ? "true" : ""));
+            ("firstUse", approved is not null && !same ? "true" : ""),
+            // For the watch's memory only (CloudState.Add): it is not kept in the signal.
+            (ServerFirst, r.Time("serverFirst") is { } first ? first.UtcDateTime.ToString("o", CultureInfo.InvariantCulture) : ""));
         return signal with { Key = $"{NewSqlLogin}|{login}|{ip}|{Clean(r.Text("server"))}" };
     }
 
@@ -117,6 +129,14 @@ public static class CloudRules
     public const string Known = "known";
     public const string KnownSameNetwork = "same-network";
     public const string KnownApproved = "approved";
+
+    /// <summary>The detail of a database login found while its server's audit logs were younger than
+    /// <see cref="CloudState.Learning"/>: the last day of the learning, as <c>yyyy-MM-dd</c>. Such a signal is never said alone:
+    /// it is counted in one summary a day, and stays in the report.</summary>
+    public const string Learning = "learning";
+
+    /// <summary>What the query says of a login's server: its oldest audit record. Read by the watch's memory, never kept in a signal.</summary>
+    public const string ServerFirst = "serverFirst";
 
     private static CloudSignal Waf(CloudRow r, DateTimeOffset now)
     {

@@ -2461,7 +2461,10 @@ How to connect it: [Connect Azure](azure/connect.md); a template for its machine
 minutes, with up to ten lines and never more text than a channel takes (what does not fit waits for the next), no two lines alike (signals that
 read the same are one line, with `[n signals]`), and names the same thing at most once a day. A database login from a new origin is one line for each
 account, with up to five addresses and three servers. A `new-sql-login` with `details.known` (`same-network`, `approved`) has severity Low and is
-never in a message: it is in `intrusion_cloud_alerts`, with `origin` and `firstUse` for an approved one, and `knownSqlOrigins` lists what a person approved. `healthy` is false when a source cannot be read, is silent,
+never in a message: it is in `intrusion_cloud_alerts`, with `origin` and `firstUse` for an approved one, and `knownSqlOrigins` lists what a person approved. A `new-sql-login` with
+`details.learning` was found in the first 7 days of its server's audit logs (from the oldest record the watch ever saw of that server): severity Medium, never said alone, counted in one
+summary a day that names the accounts which are not an application's identity; it is not known to be the organisation's. `sourcesOff` lists the sources a person said are not expected in
+the workspace (`azure sources off`): not read, not a fault, and not watched there. `healthy` is false when a source cannot be read, is silent,
 has no recent reading, or in the last day was too big to read completely; `rulesOff` lists the rules that are not running. `GET /api/cloud?hours=24` gives the same answer as the tool, with a `query` key.
 
 `IntrusionSentinel.Server azure check [--env-file <file>]` reads every source once and sends nothing: exit 0 if all answered and
@@ -2480,7 +2483,10 @@ runs on the machine; a person can run them too, as root. Each takes `--instance 
 | `azure hosts set` | Replaces the list with the hosts given on its input, one a line |
 | `azure origins list` | The origins of database logins a person approved, one a line |
 | `azure origins add [<address or network>…]`, `azure origins remove <address or network>…` | Adds or removes approved origins. Without one, `add` reads them on its input, one a line; an address is taken also as a message shows it (`203[.]0[.]113[.]7`). The lines `Azure__KnownSqlOrigins__N` are written again, numbered from 0; a refused one changes nothing. The watch reads them at its next start |
-| `azure hosts propose --inventory <file> [--page <n>]` | The hosts the application called in the last day, each placed against a list of the organisation's resources and their host names: `yours` (the same name, and one Azure itself gave), `named` (the same name, but one a person chose on the resource, such as a custom domain), `platform` (`login.microsoftonline.com`, `graph.microsoft.com`, `management.azure.com`), `not-placed`, `internal`. Only `yours` and `platform` are marked as proposed. It approves nothing. In pages of 12 |
+| `azure sources list` | Each source and whether this watch reads it (`on`, `off`) |
+| `azure sources off <source>…`, `azure sources on <source>…` | Says that a source is not expected in this watch's workspace, or takes that back. The lines `Azure__Sources__N` are written again; every source on is no line at all. The last source cannot be switched off. The watch reads them at its next start |
+| `azure request [<settings file>…]` | What the watches cannot read and what to ask of whom: a role where the workspace refuses the machine, a setting where the logs are not in the workspace. One light question for each source; the same gap once. It changes nothing. `sudo xrc-check --request` runs it for every watch of the machine |
+| `azure hosts propose --inventory <file> [--page <n>]` | The hosts the application called in the last day, each placed against a list of the organisation's resources and their host names: `yours` (the same name, and one Azure itself gave), `named` (the same name, but one a person chose on the resource, such as a custom domain), `platform` (`login.microsoftonline.com`, `graph.microsoft.com`, `management.azure.com`, and the host where one of the organisation's Application Insights resources sends its telemetry), `not-placed`, `internal`. Only `yours` and `platform` are marked as proposed. It approves nothing. In pages of 12 |
 
 Only an exact host name, or an exact address in numbers, is accepted: a pattern, a scheme, a port or a path is refused and
 nothing is written. After a change, restart the watch: `sudo systemctl restart intrusion-sentinel-azure`.
