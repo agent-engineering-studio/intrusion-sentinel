@@ -7,9 +7,20 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Lines from the attempts on Azure to the application** (specification 017). A person names the application's Azure
+  regions (`azure regions set`, or the guided setup, which proposes them from the subscription). The map then shows a
+  square in the city of each region and a faint dashed line from each diamond to the region of the component that was
+  tried. No line ends at the machine, and none is guessed. Everyone who sees the map sees the regions; the names of the
+  components never leave the watch. Without the setting the map has no lines, as before.
 - **A guide to connect an application or an agent platform on Azure** ([docs/azure/platform.md](docs/azure/platform.md)):
   which door stopped a call, the firewall and `MCP_ALLOW`, the name and the certificate, production and staging, the
   private way, and a text to send to whoever manages Azure and the DNS.
+
+### Changed
+- **More cities on the map, each in its place.** An attempt whose address the log hides is put on its city also in the
+  small towns where the data centres are, with the state or province the log gives. A name that repeats in a country
+  without a state, or a city the program does not know, stays in the middle of the country. The positions come from
+  GeoNames (CC BY 4.0).
 
 ## [0.21.1] - 2027-01-01
 

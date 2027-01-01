@@ -29,6 +29,7 @@ public static class AzureSetupCommand
         "       azure hosts propose --inventory <file> [--page <n>] [--instance <name>]\n" +
         "       azure origins list|add [<address or network>...]|remove <address or network>... [--instance <name>]   (add without one reads them on the input)\n" +
         "       azure sources list|off <source>...|on <source>... [--instance <name>]   (a source that is off is not expected in this workspace)\n" +
+        "       azure regions list|set [<region>[:<component>,<component>...]...]|remove <region>...|propose --inventory <file> [--instance <name>]   (set without one reads them on the input)\n" +
         "       azure request [<settings file>...]   (what the watches cannot read, and what to ask; no file: every watch of this machine)";
 
     /// <summary>
@@ -131,6 +132,120 @@ public static class AzureSetupCommand
         }
         catch (InvalidOperationException ex) { output.WriteLine(ex.Message); return 1; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { output.WriteLine($"a file cannot be read or written ({ex.GetType().Name})"); return 1; }
+    }
+
+    /// <summary>The most text and lines of a proposal: what Azure returns of a command run on a machine is cut to its last 4 KB.</summary>
+    private const int MaxProposal = 3000;
+    private const int MaxProposalLines = 40;
+
+    /// <summary>
+    /// <c>azure regions list | set [&lt;region&gt;[:&lt;component&gt;,…]…] | remove &lt;region&gt;… | propose --inventory &lt;file&gt;</c>: where the
+    /// application is, for the lines on the page's map (specification 017). <c>set</c> replaces them all. <c>propose</c> places
+    /// the components this watch's log names against a list of resources (region, tab, name) and writes nothing. Only a
+    /// person runs it, as root on the machine or through the guided setup: nothing an agent can call does.
+    /// </summary>
+    public static int Regions(string[] args, TextReader input, TextWriter output, Func<AzureOptions, ILogAnalytics>? logsFor = null, string directory = AzureEnvFile.DefaultDirectory)
+    {
+        if (args.Length == 0 || args[0] is not ("list" or "set" or "remove" or "propose") || !Options(args[1..], ["--instance", "--env-file", "--inventory"], out var o, out var given)
+            || (args[0] == "propose") != o.ContainsKey("--inventory") || (args[0] is "list" or "propose" && given.Count > 0) || (args[0] == "remove" && given.Count == 0))
+        {
+            output.WriteLine(Usage);
+            return 2;
+        }
+        try
+        {
+            o.TryGetValue("--instance", out var instance);
+            var path = o.TryGetValue("--env-file", out var file) ? file : AzureEnvFile.PathOf(instance, directory);
+            if (!File.Exists(path)) throw new InvalidOperationException($"{path} does not exist: the watch is not set up yet (azure init)");
+            var lines = File.ReadAllLines(path);
+            var written = AzureEnvFile.Regions(lines);
+            if (args[0] == "list")
+            {
+                foreach (var region in written) output.WriteLine(CloudRegions.TryParse(region, out var read, out _) ? read.Text : Shown(string.Concat(region.Where(c => !char.IsControl(c)))));
+                return 0;
+            }
+            if (args[0] == "propose")
+            {
+                var options = AzureCommand.Read(lines);
+                options.Validate(forCheck: true);
+                var inventory = File.ReadAllLines(o["--inventory"]);
+                var logs = logsFor?.Invoke(options) ?? new LogAnalyticsClient(LogAnalyticsClient.CreateHttp(), LogAnalyticsClient.CreateCredential(options), options);
+                var (components, cut, unread) = ComponentsAsync(options, logs).GetAwaiter().GetResult();
+                foreach (var source in unread) output.WriteLine($"note\tthe components of {source} could not be read: its logs, or the column with their name, are not in the workspace");
+                if (components.Count == 0) output.WriteLine("note\tthe log names no component in the last day");
+                return ProposeRegions(components, cut, inventory, output);
+            }
+            List<CloudRegion> next;
+            var lost = 0;
+            if (args[0] == "set")
+            {
+                next = (given.Count > 0 ? given : Given(input)).Select(Region).ToList();
+                if (next.Count == 0) throw new InvalidOperationException("no region was given: azure regions set <region>[:<component>,…]; to take one away, azure regions remove <region>");
+            }
+            else
+            {
+                var gone = given.Select(g => Region(g).Name).ToHashSet(StringComparer.Ordinal);
+                // A line somebody wrote by hand that is not a region stops the watch at its start: remove takes it away too.
+                var current = written.Select(w => CloudRegions.TryParse(w, out var region, out _) ? region : null).OfType<CloudRegion>().ToList();
+                lost = written.Count - current.Count;
+                next = current.Where(r => !gone.Contains(r.Name)).ToList();
+            }
+            AzureEnvFile.Write(path, AzureEnvFile.WithRegions(lines, next));
+            output.WriteLine($"regions\t{next.Count.ToString(CultureInfo.InvariantCulture)}\twas\t{written.Count.ToString(CultureInfo.InvariantCulture)}");
+            if (lost > 0) output.WriteLine($"taken away: {lost.ToString(CultureInfo.InvariantCulture)} line(s) of the file that were not a region");
+            if (next.Count == 1) output.WriteLine($"with one region ({next[0].Name}) every attempt has a line to it, whatever component was tried");
+            output.WriteLine($"the watch reads them at its next start: sudo systemctl restart intrusion-sentinel-azure{(string.IsNullOrEmpty(instance) ? "" : "@" + instance)}");
+            return 0;
+        }
+        catch (InvalidOperationException ex) { output.WriteLine(ex.Message); return 1; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { output.WriteLine($"a file cannot be read or written ({ex.GetType().Name})"); return 1; }
+        catch (Exception ex) when (ex is LogAnalyticsException or CloudAnswerException) { output.WriteLine($"the workspace did not answer: {ex.Message}"); return 1; }
+    }
+
+    private static CloudRegion Region(string text) => CloudRegions.TryParse(text, out var region, out var problem) ? region
+        : throw new InvalidOperationException($"'{Shown(text)}': {problem}.");
+
+    /// <summary>The parts of the application as the sources of this watch name them in the last day, without repeating one.</summary>
+    internal static async Task<(IReadOnlyList<string> Names, bool Cut, IReadOnlyList<string> Unread)> ComponentsAsync(AzureOptions options, ILogAnalytics logs)
+    {
+        var (names, cut, unread) = (new List<string>(), false, new List<string>());
+        foreach (var source in options.ActiveSources.Where(s => s is CloudSources.AppInsights or CloudSources.SqlAudit))
+            try
+            {
+                var table = await logs.QueryAsync(CloudQueries.Components(source), CancellationToken.None);
+                cut |= table.Partial || table.Rows.Count >= CloudQueries.MaxRows;
+                names.AddRange(table.Rows.Select(r => r.Text("component")));
+            }
+            // The logs of this source never reached the workspace: the other one can still name its components. The caller says it.
+            catch (Exception ex) when (ex is LogAnalyticsException or CloudAnswerException && AzureCommand.Absent(ex.Message) is not null) { unread.Add(source); }
+        return (names.Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList(), cut, unread);
+    }
+
+    private static int ProposeRegions(IReadOnlyList<string> components, bool cut, IEnumerable<string> inventory, TextWriter output)
+    {
+        var where = inventory.Select(l => l.Split('\t')).Where(c => c.Length == 2 && CloudRegions.IsComponent(c[1]))
+            .ToLookup(c => c[1].Trim(), c => c[0].Trim().ToLowerInvariant(), StringComparer.OrdinalIgnoreCase);
+        var (placed, others) = (new SortedDictionary<string, List<string>>(StringComparer.Ordinal), new List<string>());
+        foreach (var component in components)
+        {
+            var at = where[component].Distinct(StringComparer.Ordinal).ToList();
+            if (at.Count > 1) others.Add($"twice\t{CloudRegions.Show(component)}");
+            else if (at.Count == 1 && CloudRegions.IsComponent(component) && CloudRegions.TryParse(at[0], out var region, out _))
+                (placed.TryGetValue(region.Name, out var there) ? there : placed[region.Name] = []).Add(component.Trim());
+            else others.Add($"unplaced\t{CloudRegions.Show(component)}");
+        }
+        var regions = placed.Select(p => new CloudRegion(p.Key, placed.Count == 1 ? [] : p.Value)).ToList();
+        if (regions.Exists(r => r.Components.Count > CloudRegions.MaxComponents) || regions.Sum(r => r.Text.Length + 8) > MaxProposal || CloudRegions.Problem(regions) is not null)
+            throw new InvalidOperationException("there are too many components or regions to propose: set them by hand (azure regions set)");
+        // The regions last: if the answer is cut, its beginning is what is lost.
+        // Room for two more lines: how many are not shown, and that the log's own answer was cut.
+        var room = MaxProposal - regions.Sum(r => r.Text.Length + 8);
+        var shown = others.Take(MaxProposalLines - 2 - regions.Count).TakeWhile(line => (room -= line.Length + 1) >= 0).ToList();
+        foreach (var line in shown) output.WriteLine(line);
+        if (cut) output.WriteLine("unplaced\tothers: the log names too many components to read them all");
+        if (others.Count > shown.Count) output.WriteLine($"unplaced\tand {(others.Count - shown.Count).ToString(CultureInfo.InvariantCulture)} more");
+        foreach (var region in regions) output.WriteLine($"region\t{region.Text}");
+        return 0;
     }
 
     // What a person typed, to say back in an error: short and without control characters.

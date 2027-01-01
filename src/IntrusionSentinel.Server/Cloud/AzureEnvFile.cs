@@ -67,6 +67,23 @@ public static class AzureEnvFile
         return kept;
     }
 
+    public const string RegionsPrefix = "Azure__Regions__";
+
+    /// <summary>The regions of the application, as the file has them, in the order of their numbers.</summary>
+    public static IReadOnlyList<string> Regions(IEnumerable<string> lines) =>
+        [.. lines.Select(l => Numbered(l, RegionsPrefix)).Where(h => h is not null).OrderBy(h => h!.Value.Index).Select(h => h!.Value.Host)];
+
+    /// <summary>The file's lines with exactly these regions, numbered from 0 with no gap. Regions that cannot stand together are
+    /// refused, and then nothing is changed.</summary>
+    public static IReadOnlyList<string> WithRegions(IEnumerable<string> lines, IReadOnlyList<CloudRegion> regions)
+    {
+        if (CloudRegions.Problem(regions) is { } problem) throw new InvalidOperationException($"{problem}.");
+        var kept = lines.Where(l => Numbered(l, RegionsPrefix) is null).ToList();
+        while (kept.Count > 0 && string.IsNullOrWhiteSpace(kept[^1])) kept.RemoveAt(kept.Count - 1);
+        kept.AddRange(regions.Select((r, i) => $"{RegionsPrefix}{i.ToString(CultureInfo.InvariantCulture)}={r.Text}"));
+        return kept;
+    }
+
     public const string SourcesPrefix = "Azure__Sources__";
 
     /// <summary>The sources the file names, in the order of their numbers. None: the watch reads them all.</summary>

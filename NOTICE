@@ -10,3 +10,7 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 The programs the installer adds (fail2ban, CrowdSec, Suricata, Falco, ModSecurity,
 WireGuard, nginx...) and the parts bundled in the monitoring page (Leaflet, Natural
 Earth) are not part of this product and keep their own licences.
+
+The positions of the cities on the map come from GeoNames, licensed under the Creative
+Commons Attribution 4.0 License. They were reduced and changed in form by
+src/IntrusionSentinel.Server/Data/make-cities.py.

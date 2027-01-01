@@ -14,7 +14,7 @@ internal static class KqlTables
 {
     private const string App = "TimeGenerated: datetime, Id: string, Name: string, Success: bool, ResultCode: string, DurationMs: real, ItemCount: int, "
         + "OperationId: string, OperationName: string, ParentId: string, Properties: dynamic, Measurements: dynamic, AppRoleName: string, AppRoleInstance: string, "
-        + "ClientIP: string, ClientCity: string, ClientCountryOrRegion: string, SDKVersion: string, Type: string, _ResourceId: string";
+        + "ClientIP: string, ClientCity: string, ClientCountryOrRegion: string, ClientStateOrProvince: string, SDKVersion: string, Type: string, _ResourceId: string";
 
     // The classic names of the same data, which the Application Insights portal uses: the guide's examples are written for it.
     private const string Classic = "timestamp: datetime, id: string, name: string, success: string, resultCode: string, duration: real, itemCount: int, "

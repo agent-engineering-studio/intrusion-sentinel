@@ -526,7 +526,7 @@ map the same places are a list, the highest level first.
 | A place | On the map |
 |---|---|
 | An address, from a refused database login or from a request whose address the log holds | At the position Azure gives for that address. It is an estimate |
-| A country and a city, where the log hides the address | On the city, if the page knows it (a few hundred large ones); otherwise in the middle of the country. Dashed border |
+| A country, a state or province and a city, where the log hides the address | On the city, when they point to one city the program knows: the larger ones of each country and the towns where the cloud providers have their data centres. A name that repeats in the country needs the state. Otherwise in the middle of the country. Dashed border |
 | An address without a position, or a country the page does not know | Not on the map: in the list, with "position unknown" |
 
 The map and the list show the place, what was tried, how many times, when, the level and the watch. They never show
@@ -542,6 +542,28 @@ the map.
 
 A country and a city are what the log says of the caller, and the position of an address is an estimate: neither is
 proof of where somebody is.
+
+**What was tried: the lines.** An application on Azure is not on this machine, so no line of its attempts ends here.
+Name its regions, and the map shows a small square in the city of each one and a faint dashed line from each diamond to
+the region of the part that was tried. The line joins two places: it is not the route of the traffic. The square is in
+the region's city, not where the data centre is; when the machine is in the same city, the square stands beside it.
+
+```bash
+sudo /opt/intrusion-sentinel/IntrusionSentinel.Server azure regions set italynorth                       # the whole application in one region
+sudo /opt/intrusion-sentinel/IntrusionSentinel.Server azure regions set italynorth:shop-web,shop-sql swedencentral:shop-orders
+sudo /opt/intrusion-sentinel/IntrusionSentinel.Server azure regions list
+sudo systemctl restart intrusion-sentinel-azure                                                          # the watch reads them at its next start
+```
+
+- With **one region** every attempt has a line to it. With **more than one**, each region needs the names of its
+  components, as the log writes them: the application's role name (`AppRoleName`, often the name of the web or function
+  app) and the name of the database server. An attempt on a component in no region has no line: none is guessed.
+- A component is in one region only. The same application in two regions under one name cannot be told apart in the log.
+- The guided setup proposes them: it reads where your resources are with **your** sign-in, compares their names with
+  those in this watch's log, and writes them after your yes. The machine needs no new role.
+- `azure check` names the components that are in no region (`NO LINE`).
+- **Everyone who sees the map sees the regions.** The names of the components are never shown on it. To show no region:
+  `azure regions remove <region>`.
 
 ## Signing in to the page with Microsoft Entra ID
 

@@ -36,6 +36,16 @@ public sealed class AzureSetupScriptTests : IDisposable
           "rest --method post"*)
             body="$(cat "$(file_of "$@")")"
             case "$body" in
+              # Where the resources are (specification 017): nothing, unless a test asks for them.
+              *"project location, name"*) [[ "${STUB_PLACES_FAIL:-}" == 1 ]] && exit 1
+                 [[ "$STUB_REGIONS" == 1 ]] || exit 0
+                 printf 'italynorth\tapp-shop-prod-01\n'
+                 printf 'westeurope\tsql-shop\n'
+                 # What a hostile resource could try: a quote, a command, a line break, a location that ends a command.
+                 printf 'italynorth\tweb%sshop"x\n' "'"
+                 printf 'italynorth\tname$(id)`id`\n'
+                 printf 'italynorth\tbroken\nrm -rf /\n'
+                 printf 'italy;north\tsemi-shop\n' ;;
               *"=~ 'microsoft.compute/virtualmachines' | project"*) [[ "$STUB_MACHINE" == 1 ]] && printf 'sentinel-01\trg-sentinel\taaaaaaaa-0000-0000-0000-000000000002\nbad name;rm\trg\taaaaaaaa-0000-0000-0000-000000000002\n' ;;
               *operationalinsights*) [[ "$STUB_TWO" == 1 ]] && printf 'law-shop-staging\trg-shop-staging\taaaaaaaa-0000-0000-0000-000000000001\t11112222-89ab-cdef-0123-456789abcdef\t/subscriptions/aaaaaaaa-0000-0000-0000-000000000001/resourceGroups/rg-shop-staging/providers/Microsoft.OperationalInsights/workspaces/law-shop-staging\n'
                  printf 'law-shop-prod\trg-shop-prod\taaaaaaaa-0000-0000-0000-000000000001\t01234567-89ab-cdef-0123-456789abcdef\t/subscriptions/aaaaaaaa-0000-0000-0000-000000000001/resourceGroups/rg-shop-prod/providers/Microsoft.OperationalInsights/workspaces/law-shop-prod\n' ;;
@@ -89,6 +99,10 @@ public sealed class AzureSetupScriptTests : IDisposable
               sources-set.sh) printf 'sources\tapp-insights,sql-audit,waf\toff\tdefender\n' ;;
               origins-list.sh) printf '198.51.100.8\n' ;;
               origins-set.sh)  printf 'origins\t4\twas\t1\n' ;;
+              regions-list.sh) if [[ -n "${STUB_LISTED:-}" ]]; then printf '%s\n' "$STUB_LISTED"; elif [[ "$STUB_REGIONS_SET" == 1 ]]; then printf 'italynorth:web-old\n'; fi ;;
+              regions-propose.sh) [[ "${STUB_PROPOSE:-}" == fail ]] && exit 1
+                                  if [[ "${STUB_PROPOSE:-}" == silent ]]; then :; elif [[ -n "${STUB_PROPOSAL:-}" ]]; then printf '%s\n' "$STUB_PROPOSAL"; else printf 'region\titalynorth:app-shop-prod-01\nregion\twesteurope:sql-shop\nunplaced\tlegacy-api\nrm -rf /; $(id)\n'; fi ;;
+              regions-set.sh)  printf 'regions\t2\twas\t0\n' ;;
               start.sh)   printf 'WHOLE: everything that should be on is on.\n' ;;
             esac
             printf '[stderr]\n' ;;
@@ -101,12 +115,15 @@ public sealed class AzureSetupScriptTests : IDisposable
         """;
 
     private (int Code, string Output) Run(string answers, bool signedIn = true, bool owner = false, bool machine = false, bool two = false, bool unread = false, bool client = false,
-        bool origins = false, bool missing = false, bool refused = false)
+        bool origins = false, bool missing = false, bool refused = false, bool regions = false, bool regionsSet = false,
+        (string Name, string Value)? stub = null, bool merged = false)
     {
         var az = Path.Combine(_dir, "bin", "az");
         File.WriteAllText(az, string.Join('\n', Az.Split('\n').Select(l => l.StartsWith("        ", StringComparison.Ordinal) ? l[8..] : l)));
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(az, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        var psi = new System.Diagnostics.ProcessStartInfo("/bin/bash", [Script, "--release", "9.9.9"])
+        // Merged: one pipe for both outputs, so that what is said and what is asked keep their order.
+        string[] command = merged ? ["-c", "exec /bin/bash \"$0\" \"$@\" 2>&1", Script, "--release", "9.9.9"] : [Script, "--release", "9.9.9"];
+        var psi = new System.Diagnostics.ProcessStartInfo("/bin/bash", command)
         {
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Path.Combine(_dir, "work"),
         };
@@ -121,6 +138,9 @@ public sealed class AzureSetupScriptTests : IDisposable
         psi.Environment["STUB_ORIGINS"] = origins ? "1" : "0";
         psi.Environment["STUB_MISSING"] = missing ? "1" : "0";
         psi.Environment["STUB_REFUSED"] = refused ? "1" : "0";
+        psi.Environment["STUB_REGIONS"] = regions ? "1" : "0";
+        psi.Environment["STUB_REGIONS_SET"] = regionsSet ? "1" : "0";
+        if (stub is { } s) psi.Environment[s.Name] = s.Value;
         psi.Environment["HOME"] = _dir;
         using var p = System.Diagnostics.Process.Start(psi)!;
         p.StandardInput.Write(answers);
@@ -387,6 +407,208 @@ public sealed class AzureSetupScriptTests : IDisposable
         Assert.DoesNotContain("$(id)", output);
         Assert.DoesNotContain("`id`", output);
         Assert.Contains("Approved now: 4 origin(s) in all.", output);
+    }
+
+    // The scripts sent to the machine, in the order they were sent.
+    private List<(int Order, string Name, string Text)> Sent() =>
+        [.. Directory.GetFiles(Path.Combine(_dir, "sent")).Select(f => (Name: Path.GetFileName(f).Split('-', 2), Path: f))
+            .Select(f => (int.Parse(f.Name[0], System.Globalization.CultureInfo.InvariantCulture), f.Name[1], File.ReadAllText(f.Path))).OrderBy(f => f.Item1)];
+
+    private string One(string name) => Assert.Single(Sent(), s => s.Name == name).Text;
+
+    [Fact]
+    public void The_regions_of_the_resources_are_proposed_and_a_yes_writes_exactly_those()
+    {
+        if (!CanRun) return;
+
+        // The question on the regions comes after the one on the sources.
+        var (code, output) = Run(Answers(origins: "y\n\ny\n"), missing: true, regions: true);
+
+        Assert.True(code == 0, output);
+        var names = Sent().Select(s => s.Name).ToList();
+        Assert.Equal(["regions-list.sh", "regions-propose.sh", "regions-set.sh"], names.Where(n => n.StartsWith("regions-", StringComparison.Ordinal)));
+        Assert.True(names.IndexOf("sources-set.sh") < names.IndexOf("regions-list.sh"), string.Join(", ", names));
+        Assert.Equal("/opt/intrusion-sentinel/IntrusionSentinel.Server azure regions list | cut -c1-60\n", One("regions-list.sh"));
+        Assert.Contains("/opt/intrusion-sentinel/IntrusionSentinel.Server azure regions propose --inventory \"$f\"", One("regions-propose.sh"));
+        var inventory = Carried(One("regions-propose.sh"));
+        Assert.Contains("italynorth\tapp-shop-prod-01\n", inventory);
+        Assert.Contains("westeurope\tsql-shop\n", inventory);
+        var set = One("regions-set.sh");
+        Assert.Contains("| base64 -d | /opt/intrusion-sentinel/IntrusionSentinel.Server azure regions set\n", set);
+        Assert.Equal("italynorth:app-shop-prod-01\nwesteurope:sql-shop\n", Carried(set));
+        // The person reads the proposal, and what is in no region.
+        Assert.Contains("italynorth", output);
+        Assert.Contains("sql-shop", output);
+        Assert.Contains("legacy-api", output);
+        Assert.Contains("The Teams channel is set.", output);
+    }
+
+    [Theory]
+    [InlineData("n\n")]
+    [InlineData("\n")]
+    public void Without_a_yes_no_region_is_written_and_the_setup_ends_well(string answer)
+    {
+        if (!CanRun) return;
+
+        var (code, output) = Run(Answers(origins: answer), regions: true);
+
+        Assert.True(code == 0, output);
+        Assert.Single(Sent(), s => s.Name == "regions-propose.sh");
+        Assert.DoesNotContain(Sent(), s => s.Name == "regions-set.sh");
+        Assert.Contains("The Teams channel is set.", output);
+        Assert.Contains("WHOLE", output);
+    }
+
+    [Fact]
+    public void No_name_or_location_of_a_resource_can_become_a_command_or_reach_the_screen_as_it_is()
+    {
+        if (!CanRun) return;
+
+        var (code, output) = Run(Answers(origins: "y\n"), regions: true);
+
+        Assert.True(code == 0, output);
+        Assert.All(Sent().Where(s => s.Name.StartsWith("regions-", StringComparison.Ordinal)), s =>
+        {
+            Assert.DoesNotContain("rm -rf", s.Text);
+            Assert.DoesNotContain("$(id)", s.Text);
+            Assert.DoesNotContain("`id`", s.Text);
+            Assert.DoesNotContain("shop\"x", s.Text);
+        });
+        var propose = One("regions-propose.sh");
+        Assert.Equal(2, propose.TrimEnd('\n').Split('\n').Length);
+        // The list itself was checked here first: a location is a word, a name holds nothing a shell reads.
+        var inventory = Carried(propose);
+        Assert.All(inventory.TrimEnd('\n').Split('\n'), l => Assert.Matches("^[A-Za-z0-9]+\t[^\t'\"`$;\\\\]+$", l));
+        Assert.DoesNotContain("rm -rf", inventory);
+        var set = Carried(One("regions-set.sh"));
+        Assert.DoesNotContain("rm -rf", set);
+        Assert.DoesNotContain("$(id)", set);
+        Assert.DoesNotContain("rm -rf", output);
+        Assert.DoesNotContain("$(id)", output);
+        Assert.DoesNotContain("`id`", output);
+    }
+
+    [Fact]
+    public void With_no_resource_found_nothing_is_asked_about_regions_and_the_answers_are_not_shifted()
+    {
+        if (!CanRun) return;
+
+        var (code, output) = Run(Answers());
+
+        Assert.True(code == 0, output);
+        Assert.DoesNotContain(Sent(), s => s.Name is "regions-propose.sh" or "regions-set.sh");
+        Assert.Contains("The Teams channel is set.", output);
+    }
+
+    [Fact]
+    public void Regions_that_are_set_already_are_kept_said_and_neither_proposed_nor_written()
+    {
+        if (!CanRun) return;
+
+        var (code, output) = Run(Answers(), regions: true, regionsSet: true);
+
+        Assert.True(code == 0, output);
+        Assert.Single(Sent(), s => s.Name == "regions-list.sh");
+        Assert.DoesNotContain(Sent(), s => s.Name is "regions-propose.sh" or "regions-set.sh");
+        Assert.Matches("(?i)(region[^\n]*(already|kept))|((already|kept)[^\n]*region)", output);
+        Assert.Contains("The Teams channel is set.", output);
+    }
+
+    [Fact]
+    public void With_one_proposed_region_a_person_is_told_before_the_question_that_every_attempt_has_a_line()
+    {
+        if (!CanRun) return;
+
+        var (code, output) = Run(Answers(origins: "y\n"), regions: true, merged: true,
+            stub: ("STUB_PROPOSAL", "region\titalynorth\nunplaced\tlegacy-api"));
+
+        Assert.True(code == 0, output);
+        var question = output.IndexOf("Show these regions on the map?", StringComparison.Ordinal);
+        Assert.True(question >= 0, output);
+        Assert.Contains("every attempt has a line to it", output[..question]);
+        Assert.Equal("italynorth\n", Carried(One("regions-set.sh")));
+    }
+
+    [Fact]
+    public void A_workspace_that_does_not_answer_the_proposal_is_said_as_that_and_not_as_no_region_found()
+    {
+        if (!CanRun) return;
+
+        var (code, output) = Run(Answers(), regions: true, stub: ("STUB_PROPOSAL", "the workspace did not answer: HTTP 500"));
+
+        Assert.True(code == 0, output);
+        Assert.Single(Sent(), s => s.Name == "regions-propose.sh");
+        Assert.Contains("did not answer", output);
+        Assert.DoesNotMatch("(?i)no region (was )?found", output);
+        Assert.DoesNotContain("Show these regions", output);
+        Assert.DoesNotContain(Sent(), s => s.Name == "regions-set.sh");
+        Assert.Contains("The Teams channel is set.", output);
+        Assert.Contains("WHOLE", output);
+    }
+
+    [Theory]
+    [InlineData("STUB_PROPOSE", "silent", "the machine gave no answer")]
+    [InlineData("STUB_PROPOSE", "fail", "the machine did not answer")]
+    [InlineData("STUB_PROPOSAL", "note\tthe log names no component in the last day", "the log names no component in the last day")]
+    [InlineData("STUB_PROPOSAL", "unplaced\tothers: the log names too many components to read them all", "the log names too many components to read them all")]
+    public void A_proposal_with_no_region_says_why_asks_nothing_and_the_setup_ends_well(string name, string value, string said)
+    {
+        if (!CanRun) return;
+
+        var (code, output) = Run(Answers(), regions: true, stub: (name, value));
+
+        Assert.True(code == 0, output);
+        Assert.Single(Sent(), s => s.Name == "regions-propose.sh");
+        Assert.Contains(said, output);
+        Assert.DoesNotContain("Show these regions", output);
+        Assert.DoesNotContain(Sent(), s => s.Name == "regions-set.sh");
+        Assert.Contains("The Teams channel is set.", output);
+        Assert.Contains("WHOLE", output);
+    }
+
+    [Fact]
+    public void When_azure_gives_no_resource_that_can_be_placed_it_is_said_and_nothing_is_asked()
+    {
+        if (!CanRun) return;
+
+        var (code, output) = Run(Answers());
+
+        Assert.True(code == 0, output);
+        Assert.Contains("Azure shows you no web app", output);
+        Assert.DoesNotContain("Show these regions", output);
+        Assert.DoesNotContain(Sent(), s => s.Name is "regions-propose.sh" or "regions-set.sh");
+        Assert.Contains("The Teams channel is set.", output);
+        Assert.Contains("WHOLE", output);
+    }
+
+    [Fact]
+    public void Locations_that_azure_does_not_give_are_said_as_not_read_and_nothing_is_asked()
+    {
+        if (!CanRun) return;
+
+        var (code, output) = Run(Answers(), regions: true, stub: ("STUB_PLACES_FAIL", "1"));
+
+        Assert.True(code == 0, output);
+        Assert.Contains("the regions of your resources could not be read", output);
+        Assert.DoesNotContain("Show these regions", output);
+        Assert.DoesNotContain(Sent(), s => s.Name is "regions-propose.sh" or "regions-set.sh");
+        Assert.Contains("The Teams channel is set.", output);
+        Assert.Contains("WHOLE", output);
+    }
+
+    [Fact]
+    public void A_region_written_by_hand_with_capitals_is_set_already_and_is_kept()
+    {
+        if (!CanRun) return;
+
+        var (code, output) = Run(Answers(), regions: true, stub: ("STUB_LISTED", "ItalyNorth:web-old"));
+
+        Assert.True(code == 0, output);
+        Assert.Single(Sent(), s => s.Name == "regions-list.sh");
+        Assert.DoesNotContain(Sent(), s => s.Name is "regions-propose.sh" or "regions-set.sh");
+        Assert.Matches("(?i)(region[^\n]*(already|kept))|((already|kept)[^\n]*region)", output);
+        Assert.DoesNotContain("Show these regions", output);
+        Assert.Contains("The Teams channel is set.", output);
     }
 
     [Fact]

@@ -53,6 +53,13 @@ public sealed class AzureOptions
     /// A login from one of them is not reported as a new origin; it stays in the report. Set with <c>azure origins add</c>.</summary>
     public List<string> KnownSqlOrigins { get; set; } = [];
 
+    /// <summary>The Azure regions of the application, for the lines on the page's map: <c>region</c>, or <c>region:component,component</c>.
+    /// Set with <c>azure regions set</c>. Everyone who sees the map sees the regions, never the components.</summary>
+    public List<string> Regions { get; set; } = [];
+
+    /// <summary>One that cannot be read is left out here; Validate stops the start on it, with its number.</summary>
+    public IReadOnlyList<CloudRegion> AppRegions => Regions.Select(r => CloudRegions.TryParse(r, out var region, out _) ? region : null).OfType<CloudRegion>().ToList();
+
     /// <summary>Rules switched off by name, of <see cref="CloudRules.CanBeSwitchedOff"/>.</summary>
     public List<string> DisabledRules { get; set; } = [];
     public string? StatePath { get; set; }
@@ -123,6 +130,10 @@ public sealed class AzureOptions
         for (var i = 0; i < KnownSqlOrigins.Count; i++)
             if (KnownSqlOrigins[i].Trim().Length > 0 && !SqlOrigins.TryParse(KnownSqlOrigins[i], out _, out var problem))
                 throw new InvalidOperationException($"Azure:KnownSqlOrigins:{i}: {problem}.");
+        for (var i = 0; i < Regions.Count; i++)
+            if (Regions[i].Trim().Length > 0 && !CloudRegions.TryParse(Regions[i], out _, out var problem))
+                throw new InvalidOperationException($"Azure:Regions:{i}: {problem}.");
+        if (CloudRegions.Problem(AppRegions) is { } wrong) throw new InvalidOperationException($"Azure:Regions: {wrong}.");
         if (!forCheck && ActiveSources.Contains(CloudSources.AppInsights) && Policy.ApprovedHosts.Count == 0)
             throw new InvalidOperationException("Azure:ApprovedHosts is empty: every call would be an alert. Run 'azure check' to see the hosts the application calls, or leave app-insights out of Azure:Sources.");
     }

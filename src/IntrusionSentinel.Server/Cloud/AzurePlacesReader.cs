@@ -16,6 +16,8 @@ public sealed class AzurePlacesReader(TimeProvider clock, string root = AzurePla
     private const int MaxWatches = 16;
     private static readonly TimeSpan Reuse = TimeSpan.FromSeconds(10);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    // The table of the cities is part of the program: read once, when the page first asks.
+    private static readonly Lazy<CloudCities> Cities = new(ReadCities);
     private readonly Lock _gate = new();
     private (DateTimeOffset At, List<(string, CloudPlacesFile?)> Watches)? _read;
 
@@ -29,7 +31,15 @@ public sealed class AzurePlacesReader(TimeProvider clock, string root = AzurePla
             if (_read is not { } kept || now - kept.At >= Reuse || now < kept.At) _read = (now, Files());
             watches = _read.Value.Watches;
         }
-        return CloudPlaces.ForPage(watches, now, hours, publicView);
+        return CloudPlaces.ForPage(watches, now, hours, publicView, Cities.Value);
+    }
+
+    internal static CloudCities ReadCities()
+    {
+        using var stream = typeof(AzurePlacesReader).Assembly.GetManifestResourceStream("cities.tsv");
+        if (stream is null) return CloudCities.None;
+        using var reader = new StreamReader(stream);
+        return CloudCities.Parse(reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
     private List<(string, CloudPlacesFile?)> Files()

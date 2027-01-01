@@ -318,6 +318,83 @@ public sealed class KqlEngineTests : IDisposable
         Assert.DoesNotContain(await Signals(CloudSources.AppInsights), s => s.Rule == CloudRules.RequestSqlInjection);
     }
 
+    private static Dictionary<string, object> From(string app, string state, string path)
+    {
+        var row = Request("0.0.0.0", "https://192.0.2.1" + path, "Orders", "403", country: "Exampleland", city: "Example City");
+        row["AppRoleName"] = app;
+        row["ClientStateOrProvince"] = state;
+        return row;
+    }
+
+    [KqlEngineFact]
+    public async Task One_place_with_two_components_and_one_state_is_one_signal_that_carries_them()
+    {
+        await Fill("AppRequests",
+        [
+            // The place is counted as before, across both components, and some rows give no state.
+            .. Enumerable.Range(0, 24).Select(i => From(i % 2 == 0 ? "web-one" : "web-two", i % 3 == 0 ? "" : "Example State", $"/api/orders/{i % 6}")),
+            .. Enumerable.Range(0, 3).Select(i => From(i % 2 == 0 ? "web-one" : "web-two", "Example State", $"/api/shop/1%27%20or%20%271%27%3D%271/{i}")),
+        ]);
+
+        foreach (var window in new[] { 60, 1440 })
+        {
+            var found = await Signals(CloudSources.AppInsights, window: window);
+
+            var explored = Assert.Single(found, s => s.Rule == CloudRules.ExploringRequests);
+            Assert.Equal(("Exampleland / Example City", 27L), (explored.Subject, explored.Count));
+            var injected = Assert.Single(found, s => s.Rule == CloudRules.RequestSqlInjection);
+            foreach (var signal in new[] { explored, injected })
+            {
+                Assert.Equal(["Example State"], signal.States);
+                Assert.Equal(["web-one", "web-two"], signal.Components!.Order(StringComparer.Ordinal));
+            }
+        }
+    }
+
+    [KqlEngineFact]
+    public async Task The_components_and_states_of_a_place_are_those_of_the_whole_window_and_the_count_is_its_peak_hour_s()
+    {
+        var hour = new DateTimeOffset(_now.Year, _now.Month, _now.Day, _now.Hour, 0, 0, TimeSpan.Zero);
+        Dictionary<string, object> At(int hoursAgo, string app, string state, int i)
+        {
+            var row = From(app, state, $"/api/orders/{i % 6}");
+            row["TimeGenerated"] = hour.AddHours(-hoursAgo).AddMinutes(10).AddSeconds(i);
+            return row;
+        }
+        await Fill("AppRequests",
+        [
+            .. Enumerable.Range(0, 25).Select(i => At(8, "web-one", "First State", i)),
+            .. Enumerable.Range(0, 3).Select(i => At(3, "web-two", "Second State", i)),
+        ]);
+
+        var explored = Assert.Single(await Signals(CloudSources.AppInsights, window: 1440), s => s.Rule == CloudRules.ExploringRequests);
+
+        Assert.Equal(25L, explored.Count);
+        Assert.Equal(["web-one", "web-two"], explored.Components!.Order(StringComparer.Ordinal));
+        Assert.Equal(["First State", "Second State"], explored.States!.Order(StringComparer.Ordinal));
+    }
+
+    [KqlEngineFact]
+    public async Task A_place_a_person_named_by_country_and_city_is_still_left_out_when_the_log_gives_a_state()
+    {
+        await Fill("AppRequests", [.. Enumerable.Range(0, 25).Select(i => From("web-one", "Example State", $"/api/orders/{i % 6}"))]);
+
+        Assert.Single(await Signals(CloudSources.AppInsights), s => s.Rule == CloudRules.ExploringRequests);
+        var known = CloudRulesTests.Policy with { KnownPlaces = ["exampleland / example city"] };
+        Assert.DoesNotContain(await Signals(CloudSources.AppInsights, policy: known), s => s.Rule == CloudRules.ExploringRequests);
+    }
+
+    [KqlEngineFact]
+    public async Task The_components_of_the_log_are_the_applications_that_answered_and_the_database_servers()
+    {
+        await Fill("AppRequests", From("web-one", "", "/"), From("web-one", "", "/"), From("web-two", "", "/"));
+        Assert.Equal(["web-one", "web-two"], (await Query(CloudQueries.Components(CloudSources.AppInsights))).Rows.Select(r => r.Text("component")).Order(StringComparer.Ordinal));
+
+        await Fill("AzureDiagnostics", Row(("Category", "SQLSecurityAuditEvents"), ("action_name_s", "BATCH COMPLETED"), ("LogicalServerName_s", "sql-one")),
+            Row(("Category", "Errors"), ("LogicalServerName_s", "not-a-database")));
+        Assert.Equal("sql-one", Assert.Single((await Query(CloudQueries.Components(CloudSources.SqlAudit))).Rows).Text("component"));
+    }
+
     // The two mistakes the first version of the queries had: the parser is a fair judge of what the engine accepts.
     [KqlEngineFact]
     public async Task The_engine_refuses_what_the_parser_refuses()

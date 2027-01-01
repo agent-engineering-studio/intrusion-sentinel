@@ -187,6 +187,240 @@ public sealed class CloudPlacesTests : IDisposable
         Assert.Equal("198.51.100.7", Assert.Single(view.Places).Address);
     }
 
+    private static readonly CloudCities Cities = CloudCities.Parse(
+    [
+        "United States\tOregon\tPortland\t45.52\t-122.68",
+        "United States\tMaine\tPortland\t43.66\t-70.26",
+    ]);
+
+    private static readonly CloudRegion[] TwoRegions = [new("italynorth", ["web-one"]), new("westeurope", ["web-two", "SQL-1"])];
+
+    private static readonly CloudRegionView Milan = new("italynorth", "Milan", "Italy", 45.46, 9.19);
+
+    private static CloudSignal From(string[]? states, params string[] components) =>
+        Exploring with { Subject = "United States / Portland", States = states, Components = components };
+
+    private static CloudPlacesFile Built(IReadOnlyList<CloudRegion>? regions, params CloudSignal[] signals)
+    {
+        var state = new CloudState();
+        foreach (var s in signals) state.Signals[s.Key] = s;
+        return CloudPlaces.Build(state, [], Now, Limits, "Shop", regions);
+    }
+
+    private static CloudPlace WidePlace(string? state, params string[] regions) =>
+        new(CloudPlaces.Wide, null, "United States", "Portland", null, null, CloudRules.ExploringRequests, "High", 25, Now.AddHours(-2), Now.AddHours(-1), state, regions);
+
+    [Fact]
+    public void A_wide_place_carries_its_state_when_the_log_gives_one_and_two_states_are_none()
+    {
+        Assert.Equal("Oregon", Assert.Single(CloudPlaces.Of(From(["Oregon"]))).State);
+        Assert.Null(Assert.Single(CloudPlaces.Of(From(["Oregon", "Maine"]))).State);
+        Assert.Null(Assert.Single(CloudPlaces.Of(From([]))).State);
+        Assert.Null(Assert.Single(CloudPlaces.Of(From(null))).State);
+    }
+
+    [Theory]
+    [InlineData(Hostile)]
+    [InlineData("<img src=x onerror=alert(1)>")]
+    [InlineData("?")]
+    public void A_state_that_is_not_a_name_is_dropped_from_the_place_and_from_what_the_page_reads(string state)
+    {
+        Assert.Null(Assert.Single(CloudPlaces.Of(From([state]))).State);
+
+        // The same, written in the file by another service.
+        var view = CloudPlaces.ForPage([("Azure", File(Now, WidePlace(state)))], Now, 24, cities: Cities);
+
+        var place = Assert.Single(view.Places);
+        Assert.Equal(((string?)null, (double?)null, (double?)null), (place.State, place.Lat, place.Lon));
+    }
+
+    [Fact]
+    public void A_very_long_state_is_never_shown_whole_and_gives_no_position()
+    {
+        var view = CloudPlaces.ForPage([("Azure", Built(null, From([new string('a', 5000)])))], Now, 24, cities: Cities);
+
+        var place = Assert.Single(view.Places);
+        Assert.True((place.State?.Length ?? 0) <= 61);
+        Assert.Null(place.Lat);
+    }
+
+    [Fact]
+    public void The_page_is_given_a_position_for_a_wide_place_only_when_its_city_is_found()
+    {
+        var file = File(Now, WidePlace("Maine"), WidePlace(null) with { Severity = "Low", Lat = 1, Lon = 2 });
+
+        var view = CloudPlaces.ForPage([("Azure", file)], Now, 24, cities: Cities);
+
+        Assert.Equal(("Maine", 43.66, -70.26), (view.Places[0].State, view.Places[0].Lat, view.Places[0].Lon));
+        // The name repeats and there is no state: the page places it in the middle of the country.
+        Assert.Equal(((double?)null, (double?)null), (view.Places[1].Lat, view.Places[1].Lon));
+        Assert.Null(CloudPlaces.ForPage([("Azure", file)], Now, 24).Places[0].Lat);
+        Assert.Contains("places[].state", view.Untrusted);
+    }
+
+    [Fact]
+    public void The_file_of_a_watch_holds_the_state_and_the_regions_and_never_the_name_of_a_component()
+    {
+        var file = Built(TwoRegions, From(["Oregon"], "web-one"), Refused, Tried with { Components = ["web-three"] });
+
+        Assert.Equal(["italynorth", "westeurope"], file.Regions);
+        var wide = Assert.Single(file.Places, p => p.Kind == CloudPlaces.Wide);
+        Assert.Equal("Oregon", wide.State);
+        Assert.Equal(["italynorth"], wide.Regions);
+        // A refused login has no component in the log of requests: the server it was tried on is the component.
+        Assert.All(file.Places.Where(p => p.Rule == CloudRules.RefusedSqlLogins), p => Assert.Equal(["westeurope"], p.Regions));
+        Assert.Empty(Assert.Single(file.Places, p => p.Address == "198.51.100.7").Regions ?? []);
+
+        var view = CloudPlaces.ForPage([("Azure", file)], Now, 24, cities: Cities);
+        foreach (var text in new[] { JsonSerializer.Serialize(file, Json), JsonSerializer.Serialize(view, Json) })
+            foreach (var component in new[] { "web-one", "web-two", "web-three", "sql-1" })
+                Assert.DoesNotContain(component, text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void A_place_that_tried_components_of_two_regions_is_one_place_with_both()
+    {
+        var file = Built(TwoRegions, From(null, "WEB-TWO", "web-one"));
+
+        Assert.Equal(["italynorth", "westeurope"], Assert.Single(file.Places).Regions);
+        var view = CloudPlaces.ForPage([("Azure", file)], Now, 24);
+        CloudRegionView[] both = [Milan, new("westeurope", "Amsterdam", "Netherlands", 52.37, 4.90)];
+        Assert.Equal(both, Assert.Single(view.Places).Regions);
+        Assert.Equal(both, view.Watches[0].Regions);
+    }
+
+    [Theory]
+    [InlineData("westeurope")]
+    [InlineData("italynorth <script>")]
+    [InlineData(Hostile)]
+    public void A_component_named_like_a_region_or_to_give_orders_adds_no_region_and_does_not_reach_the_page(string component)
+    {
+        CloudRegion[] regions = [new("italynorth", ["web-one"]), new("francecentral", ["web-two"])];
+
+        var file = Built(regions, From(null, component));
+        var view = CloudPlaces.ForPage([("Azure", file)], Now, 24);
+
+        Assert.Equal(["italynorth", "francecentral"], file.Regions);
+        Assert.Empty(Assert.Single(view.Places).Regions!);
+        var text = JsonSerializer.Serialize(view, Json);
+        Assert.DoesNotContain("westeurope", text);
+        Assert.DoesNotContain("script", text);
+        Assert.DoesNotContain("ignore", text);
+    }
+
+    [Fact]
+    public void A_region_in_the_file_that_is_unknown_or_not_the_watch_s_gives_no_line()
+    {
+        var file = File(Now, WidePlace(null, "italynorth", "westeurope", "atlantis", "45.46,9.19", "<script>"))
+            with { Regions = ["italynorth", "atlantis", "45.46,9.19", "<script>"] };
+
+        var view = CloudPlaces.ForPage([("Azure", file)], Now, 24);
+
+        Assert.Equal([Milan], view.Watches[0].Regions);
+        Assert.Equal([Milan], Assert.Single(view.Places).Regions);
+        Assert.DoesNotContain("script", JsonSerializer.Serialize(view, Json));
+    }
+
+    [Fact]
+    public void A_watch_that_does_not_answer_shows_no_region_and_one_without_attempts_shows_its_own()
+    {
+        var quiet = File(Now) with { Regions = ["italynorth"] };
+
+        var view = CloudPlaces.ForPage([("Azure", quiet), ("old", quiet with { WrittenAt = Now.AddHours(-3) }), ("missing", null)], Now, 24);
+
+        Assert.Equal([Milan], view.Watches[0].Regions);
+        Assert.Empty(view.Watches[1].Regions!);
+        Assert.Empty(view.Watches[2].Regions!);
+        Assert.Empty(view.Places);
+    }
+
+    [Fact]
+    public void A_watch_without_a_region_has_no_marker_and_no_line()
+    {
+        var file = Built(null, From(["Oregon"], "web-one"));
+
+        var view = CloudPlaces.ForPage([("Azure", file)], Now, 24);
+
+        Assert.Empty(view.Watches[0].Regions!);
+        Assert.Empty(Assert.Single(view.Places).Regions!);
+    }
+
+    [Fact]
+    public void Without_a_password_the_page_still_shows_the_regions()
+    {
+        var file = File(Now, WidePlace(null, "italynorth")) with { Regions = ["italynorth"] };
+
+        var view = CloudPlaces.ForPage([("staging", file)], Now, 24, publicView: true);
+
+        Assert.Equal("staging", view.Watches[0].Name);
+        Assert.Equal([Milan], view.Watches[0].Regions);
+        Assert.Equal([Milan], Assert.Single(view.Places).Regions);
+    }
+
+    [Fact]
+    public void A_file_written_by_an_older_version_still_reads()
+    {
+        var file = JsonSerializer.Deserialize<CloudPlacesFile>("""
+            {"name":"Shop","writtenAt":"2026-12-28T12:00:00+00:00","notWatched":[],"leftOut":0,"places":[{"kind":"wide","country":"United States","city":"Portland",
+            "rule":"exploring-requests","severity":"High","count":25,"first":"2026-12-28T10:00:00+00:00","last":"2026-12-28T11:00:00+00:00"}]}
+            """, Json);
+
+        var view = CloudPlaces.ForPage([("Azure", file)], Now, 24, cities: Cities);
+
+        Assert.True(Assert.Single(view.Watches).Answered);
+        Assert.Empty(view.Watches[0].Regions!);
+        var place = Assert.Single(view.Places);
+        Assert.Equal(("Portland", (string?)null, (double?)null), (place.City, place.State, place.Lat));
+        Assert.Empty(place.Regions!);
+    }
+
+    // The page reads what the watch wrote: what is not in the file is lost on the way.
+    private static CloudPlacesView Read(CloudPlacesFile file, CloudCities? cities = null) =>
+        CloudPlaces.ForPage([("Azure", JsonSerializer.Deserialize<CloudPlacesFile>(JsonSerializer.Serialize(file, Json), Json))], Now, 24, cities: cities);
+
+    [Fact]
+    public void A_wide_place_with_two_states_is_put_on_no_city_also_when_the_name_is_there_once()
+    {
+        var cities = CloudCities.Parse(["United States\tVirginia\tAshburn\t39.04\t-77.49"]);
+        CloudSignal In(params string[] states) => Exploring with { Subject = "United States / Ashburn", States = states };
+
+        // With one state the city is found: the table and the names are right.
+        Assert.Equal(39.04, Assert.Single(Read(Built(null, In("Virginia")), cities).Places).Lat);
+
+        var place = Assert.Single(Read(Built(null, In("Virginia", "Texas")), cities).Places);
+
+        Assert.Equal(("Ashburn", (string?)null, (double?)null, (double?)null), (place.City, place.State, place.Lat, place.Lon));
+    }
+
+    [Theory]
+    [InlineData("web-one", false)]
+    [InlineData("web-three", true)]
+    public void A_watch_with_regions_says_that_a_place_has_none_of_them(string component, bool unknown)
+    {
+        var view = Read(Built(TwoRegions, From(null, component), Tried with { Components = [component] }));
+
+        Assert.Equal(2, view.Places.Count);
+        Assert.All(view.Places, p => Assert.Equal(unknown, p.RegionUnknown));
+        Assert.DoesNotContain(component, JsonSerializer.Serialize(view, Json), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void A_watch_without_a_region_never_says_that_a_region_is_not_known()
+    {
+        Assert.False(Assert.Single(Read(Built(null, From(null, "web-three"))).Places).RegionUnknown);
+        // Nor when the only names in its file are not regions.
+        var file = File(Now, WidePlace(null, "italynorth")) with { Regions = ["atlantis"] };
+        Assert.False(Assert.Single(Read(file).Places).RegionUnknown);
+    }
+
+    [Fact]
+    public void A_place_whose_only_region_is_not_the_watch_s_has_a_region_that_is_not_known()
+    {
+        var file = File(Now, WidePlace(null, "westeurope")) with { Regions = ["italynorth"] };
+
+        Assert.True(Assert.Single(Read(file).Places).RegionUnknown);
+    }
+
     private sealed class Clock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
