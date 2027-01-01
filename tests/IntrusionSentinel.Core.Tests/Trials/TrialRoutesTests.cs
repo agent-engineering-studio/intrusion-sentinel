@@ -65,7 +65,7 @@ public sealed class TrialRoutesTests : IDisposable
 
     public TrialRoutesTests() => _app = Server(entra: true);
 
-    private WebApplicationFactory<Program> Server(bool entra) => new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+    private WebApplicationFactory<Program> Server(bool entra) => new Support.SentinelHost().WithWebHostBuilder(b =>
     {
         b.UseSetting("Server:Mode", "simulated");
         b.UseSetting("ApiKeys:Hash", Hash(AgentKey));

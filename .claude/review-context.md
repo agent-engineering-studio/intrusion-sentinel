@@ -23,6 +23,9 @@ Read by `bug-investigator`, `code-reviewer`, `security-reviewer`, `detection-rev
 - **Examples** use the documentation addresses (RFC 5737) and invented names. A real organisation's name, address,
   account or workspace in a test, a specification or a commit is a finding.
 - Warnings are errors. `bash` functions called in a condition ignore `set -e`.
+- **No test calls out.** A test starts the real server only through `SentinelHost` (`tests/.../Support`), which fixes
+  the server's place; a plain `WebApplicationFactory<Program>` asked two public services for it after three seconds.
+  A test host with a real client (RDAP, DNS, an alert sender) is a finding unless the client is a stand-in.
 
 ## Accepted exceptions: do not report
 
@@ -32,6 +35,8 @@ Read by `bug-investigator`, `code-reviewer`, `security-reviewer`, `detection-rev
 - The Stop hook runs `scripts/check` outside the Bash sandbox, with no prompt. The owner accepted it on 2027-01-01
   (`docs/ai-agents.md`, "The quality gate runs the tests outside that sandbox"). Still a finding: a change that makes
   that run reach further, or that takes `scripts/check`, the Makefile or `.claude/` out of the sensitive files.
+- On macOS `scripts/check` fails inside the Bash sandbox (`mktemp` ignores `TMPDIR`; the build's node pipe). The owner
+  accepted it as a known limit on 2027-01-01 (`docs/ai-agents.md`): it is run outside the sandbox.
 - `lab/` holds attack scenarios on purpose. They are detection triggers against `lab-01` only: report one that could
   reach another host, load a server, or read or change data.
 

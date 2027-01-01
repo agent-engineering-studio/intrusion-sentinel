@@ -56,6 +56,10 @@ anyone who runs an agent on this repository, with or without CVP access.
   What does not limit it: a test that opens a connection or reads a file of the workstation. That is one more reason
   to give the agent a virtual machine (above), where there is nothing to reach. `CLAUDE_GATE=off` in the environment
   turns the run off for a session.
+  On macOS `scripts/check` does not pass inside the sandbox, and this is a known limit, not something to fix in the
+  scripts: `mktemp` with no template ignores `TMPDIR` there and writes in the user's own temporary folder, which the
+  sandbox keeps closed, so the tests that run the root scripts stop at once; and a build with more than one node
+  cannot open its own pipe. An agent that runs the check by hand runs it outside the sandbox, as the hook does.
 
 ### 2. What the agent may reach
 

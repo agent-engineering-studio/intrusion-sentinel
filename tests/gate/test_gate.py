@@ -1,13 +1,17 @@
 """Tests for the quality gate. They use throwaway git repositories and no model."""
+import importlib.util
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -1008,6 +1012,370 @@ class GateTest(unittest.TestCase):
                 if agent:
                     data["agent_type"] = agent
                 self.assertEqual("deny" in self.gate("guard", data=data).stdout, denied)
+
+
+    # --- A git command that fails is an error, not "no changes"
+    def load_gate(self):
+        """The throwaway copy of the gate as a module, to call its functions."""
+        spec = importlib.util.spec_from_file_location("gate_under_test", self.root / ".claude/hooks/gate.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_snapshot_against_an_unreadable_base_is_an_error(self):
+        self.write("src/app.py", "x = 2\n")
+        gate = self.load_gate()
+        with self.assertRaises(RuntimeError):
+            gate.snapshot(self.root, "1" * 40)
+
+    def test_measure_of_an_unreadable_tree_is_an_error(self):
+        gate = self.load_gate()
+        with self.assertRaises(RuntimeError):
+            gate.measure(self.root, "1" * 40, "HEAD")
+
+    def plan_with_patched_git(self, behaviour):
+        """Run `plan` with a `git` first in PATH that runs `behaviour` on the commands that print a patch.
+
+        `behaviour` is Python code; it sees `real` (the real git) and `args`, and leaves a mark that it ran.
+        """
+        shim = self.dir / "shim/git"
+        shim.parent.mkdir()
+        mark = self.dir / "shim-ran"
+        shim.write_text(
+            "#!%s\nimport os, subprocess, sys\nreal, args = %r, sys.argv[1:]\n"
+            "if not ('diff' in args or ('diff-tree' in args and ('-p' in args or '--patch' in args))):\n"
+            "    os.execv(real, [real, *args])\n"
+            "open(%r, 'w').close()\n%s" % (sys.executable, shutil.which("git"), str(mark), behaviour))
+        shim.chmod(0o755)
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=str(self.root),
+                   PATH=str(shim.parent) + os.pathsep + os.environ["PATH"])
+        r = subprocess.run([sys.executable, str(self.root / ".claude/hooks/gate.py"), "plan"], cwd=self.root,
+                           capture_output=True, text=True, env=env, timeout=30)
+        self.assertTrue(mark.exists(), "the patched git never printed a patch: %s" % r.stderr)
+        return r
+
+    @unittest.skipIf(os.name == "nt", "the fake git is a script with a shebang")
+    def test_plan_fails_when_git_cannot_write_the_diff(self):
+        self.write("src/app.py", "x = 2\n")
+        r = self.plan_with_patched_git("sys.exit('fatal: the diff failed')\n")
+        self.assertNotEqual(r.returncode, 0, "plan succeeded without a diff: " + r.stdout)
+
+    @unittest.skipIf(os.name == "nt", "the fake git is a script with a shebang")
+    def test_plan_fails_when_a_listed_file_is_missing_from_the_diff(self):
+        self.write("src/a.py", "a = 1\n")
+        self.write("src/b.py", "b = 1\n")
+        # The real diff, without the section of src/b.py.
+        r = self.plan_with_patched_git(
+            "p = subprocess.run([real, *args], capture_output=True)\n"
+            "parts = (b'\\n' + p.stdout).split(b'\\ndiff --git ')\n"
+            "sys.stdout.buffer.write(b''.join(b'diff --git ' + s + b'\\n' for s in parts[1:] if b'src/b.py' not in s))\n"
+            "sys.exit(p.returncode)\n")
+        self.assertNotEqual(r.returncode, 0, "plan succeeded with src/b.py missing from the diff: " + r.stdout)
+
+    @unittest.skipIf(os.name == "nt", "a colon cannot be in a file name on Windows")
+    def test_a_file_name_that_looks_like_a_pathspec_does_not_hide_another_file(self):
+        self.write("src/a.cs", "class Real {}\n")
+        self.write(":(exclude)src/a.cs", "class Decoy {}\n")
+        p = self.plan()
+        self.assertEqual(sorted(p["files"]), [":(exclude)src/a.cs", "src/a.cs"])
+        diffs = {"diff_file": (self.root / p["diff_file"]).read_text(),
+                 "diff_command": self.sh("sh", "-c", p["diff_command"])}
+        for where, diff in diffs.items():
+            for line in ("+class Real {}", "+class Decoy {}"):
+                with self.subTest(where=where, line=line):
+                    self.assertIn(line, diff)
+
+    # --- A check that is interrupted or does not finish
+    def kill_later(self, pidfile, group=False):
+        """At the end of the test, kill the process (or the group) whose pid a dummy check wrote."""
+        def kill():
+            try:
+                (os.killpg if group else os.kill)(int(pidfile.read_text()), signal.SIGKILL)
+            except (OSError, ValueError):
+                pass
+        self.addCleanup(kill)
+
+    def wait_until(self, condition, seconds):
+        deadline = time.monotonic() + seconds
+        while not condition():
+            if time.monotonic() > deadline:
+                return False
+            time.sleep(0.02)
+        return True
+
+    def alive(self, pid):
+        try:
+            os.kill(pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+
+    def assert_signal_stops_the_check(self, signum):
+        leader, child = self.dir / "check.pid", self.dir / "child.pid"
+        self.write("scripts/check", "#!/bin/sh\nsleep 30 &\necho $! > '%s'\necho $$ > '%s.tmp'\nmv '%s.tmp' '%s'\nwait\n"
+                   % (child, leader, leader, leader))
+        self.commit()
+        self.start()
+        self.write("src/app.py", "x = 2\n")
+        self.kill_later(leader, group=True)
+        gate = subprocess.Popen([sys.executable, str(self.root / ".claude/hooks/gate.py"), "stop"], cwd=self.root,
+                                stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True,
+                                env=dict(os.environ, CLAUDE_PROJECT_DIR=str(self.root), CLAUDE_GATE="on"),
+                                # A runner started in the background ignores SIGINT, and its children with it.
+                                preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+        self.addCleanup(gate.wait)
+        self.addCleanup(gate.kill)
+        gate.stdin.write(json.dumps({"session_id": "s", "cwd": str(self.root)}))
+        gate.stdin.close()
+        self.assertTrue(self.wait_until(leader.exists, 10), "the dummy check did not start")
+        pids = {"scripts/check": int(leader.read_text()), "the process it started": int(child.read_text())}
+        gate.send_signal(signum)
+        self.assertTrue(self.wait_until(lambda: gate.poll() is not None, 5), "the gate did not exit on the signal")
+        self.wait_until(lambda: not any(map(self.alive, pids.values())), 2)
+        self.assertEqual([name for name, pid in pids.items() if self.alive(pid)], [], "left running after the signal")
+
+    @unittest.skipIf(os.name == "nt", "POSIX signals and process groups")
+    def test_sigterm_to_the_gate_kills_the_whole_group_of_the_check(self):
+        self.assert_signal_stops_the_check(signal.SIGTERM)
+
+    @unittest.skipIf(os.name == "nt", "POSIX signals and process groups")
+    def test_sigint_to_the_gate_kills_the_whole_group_of_the_check(self):
+        self.assert_signal_stops_the_check(signal.SIGINT)
+
+    @unittest.skipIf(os.name == "nt", "POSIX sessions")
+    def test_timeout_returns_even_if_a_process_in_another_session_holds_the_output(self):
+        pidfile = self.dir / "grandchild.pid"
+        self.write("scripts/check",
+                   "#!%s\nimport subprocess, sys, time\n"
+                   "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)'], start_new_session=True)\n"
+                   "open(%r, 'w').write(str(p.pid))\ntime.sleep(20)\n" % (sys.executable, str(pidfile)))
+        self.kill_later(pidfile)
+        call = ("import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import gate; "
+                "gate.CHECK_TIMEOUT = 3; print(gate.run_check(Path(sys.argv[2]))[0])")
+        try:
+            r = subprocess.run([sys.executable, "-B", "-c", call, str(self.root / ".claude/hooks"), str(self.root)],
+                               capture_output=True, text=True, timeout=10)
+        except subprocess.TimeoutExpired:
+            self.fail("run_check with a 3 s timeout had not returned after 10 s")
+        self.assertTrue(pidfile.exists(), "the dummy check did not start its grandchild: " + r.stderr)
+        self.assertEqual(r.stdout.strip(), "124", r.stderr)
+
+    # --- A signal that arrives while the check is being started
+    def assert_signal_during_the_start_stops_the_check(self, signum):
+        """Deliver `signum` to the gate after the check is running and before Popen has returned to the gate."""
+        leader, child = self.dir / "check.pid", self.dir / "child.pid"
+        self.write("scripts/check", "#!/bin/sh\nsleep 30 &\necho $! > '%s'\necho $$ > '%s.tmp'\nmv '%s.tmp' '%s'\nwait\n"
+                   % (child, leader, leader, leader))
+        self.kill_later(child)
+        self.kill_later(leader, group=True)
+        driver = (
+            "import os, subprocess, sys, time\n"
+            "from pathlib import Path\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "import gate\n"
+            "real = subprocess.Popen\n"
+            "def popen(args, *a, **k):\n"
+            "    p = real(args, *a, **k)\n"
+            "    if str(args[0]).endswith('check'):\n"
+            "        deadline = time.monotonic() + 10\n"
+            "        while not os.path.exists(sys.argv[3]) and time.monotonic() < deadline:\n"
+            "            time.sleep(0.01)\n"
+            "        os.kill(os.getpid(), int(sys.argv[4]))\n"
+            "    return p\n"
+            "gate.subprocess.Popen = popen\n"
+            "gate.run_check(Path(sys.argv[2]))\n")
+        gate = subprocess.Popen(
+            [sys.executable, "-B", "-c", driver, str(self.root / ".claude/hooks"), str(self.root), str(leader),
+             str(int(signum))], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+        self.addCleanup(gate.wait)
+        self.addCleanup(gate.kill)
+        try:
+            gate.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            self.fail("the gate did not exit on the signal")
+        self.assertTrue(leader.exists(), "the dummy check did not start")
+        pids = {"scripts/check": int(leader.read_text()), "the process it started": int(child.read_text())}
+        self.wait_until(lambda: not any(map(self.alive, pids.values())), 2)
+        self.assertEqual([name for name, pid in pids.items() if self.alive(pid)], [], "left running after the signal")
+
+    @unittest.skipIf(os.name == "nt", "POSIX signals and process groups")
+    def test_sigterm_while_the_check_is_starting_does_not_leave_it_running(self):
+        self.assert_signal_during_the_start_stops_the_check(signal.SIGTERM)
+
+    @unittest.skipIf(os.name == "nt", "POSIX signals and process groups")
+    def test_sigint_while_the_check_is_starting_does_not_leave_it_running(self):
+        self.assert_signal_during_the_start_stops_the_check(signal.SIGINT)
+
+    # --- A correct diff is accepted, whatever the git settings and the names
+    def plan_result(self):
+        """`plan` as it ends, success or not."""
+        return subprocess.run([sys.executable, str(self.root / ".claude/hooks/gate.py"), "plan"], cwd=self.root,
+                              capture_output=True, text=True, timeout=30,
+                              env=dict(os.environ, CLAUDE_PROJECT_DIR=str(self.root)))
+
+    def successful_plan(self):
+        r = self.plan_result()
+        self.assertEqual(r.returncode, 0, "plan failed on a correct diff: " + r.stderr[-600:])
+        return json.loads(r.stdout)
+
+    def command_output(self, command):
+        return subprocess.run(["sh", "-c", command], cwd=self.root, check=True, capture_output=True).stdout
+
+    def assert_plan_works_with_git_setting(self, name, value):
+        self.sh("git", "config", name, value)
+        self.write("src/app.py", "x = 2\n")
+        p = self.successful_plan()
+        diff = (self.root / p["diff_file"]).read_bytes()
+        self.assertIn(b"+x = 2", diff)
+        self.assertEqual(self.command_output(p["diff_command"]), diff)
+
+    def test_plan_works_when_git_is_set_to_print_no_prefix(self):
+        self.assert_plan_works_with_git_setting("diff.noprefix", "true")
+
+    def test_plan_works_when_git_is_set_to_another_source_prefix(self):
+        self.assert_plan_works_with_git_setting("diff.srcPrefix", "x/")
+
+    @unittest.skipIf(os.name == "nt", "a carriage return cannot be in a file name on Windows")
+    def test_plan_works_for_a_file_name_with_a_carriage_return(self):
+        rel = "src/a\rb.py"
+        self.write(rel, "y = 2\n")
+        p = self.successful_plan()
+        self.assertEqual(p["files"], [rel])
+        self.assertIn(b"+y = 2", (self.root / p["diff_file"]).read_bytes())
+
+    def test_diff_command_gives_the_diff_file_for_a_renamed_file(self):
+        content = "".join("line_%d = %d\n" % (n, n) for n in range(20))
+        self.write("src/old_name.py", content)
+        self.commit()
+        (self.root / "src/old_name.py").unlink()
+        self.write("src/new_name.py", content)
+        p = self.successful_plan()
+        self.assertEqual(sorted(p["files"]), ["src/new_name.py", "src/old_name.py"])
+        self.assertEqual(self.command_output(p["diff_command"]), (self.root / p["diff_file"]).read_bytes())
+
+    # --- A plan that fails leaves nothing to record a review on
+    @unittest.skipIf(os.name == "nt", "the fake git is a script with a shebang")
+    def test_a_review_cannot_be_recorded_after_a_plan_that_failed(self):
+        self.write("src/a.py", "a = 1\n")
+        self.write("src/b.py", "b = 1\n")
+        r = self.plan_with_patched_git(
+            "p = subprocess.run([real, *args], capture_output=True)\n"
+            "parts = (b'\\n' + p.stdout).split(b'\\ndiff --git ')\n"
+            "sys.stdout.buffer.write(b''.join(b'diff --git ' + s + b'\\n' for s in parts[1:] if b'src/b.py' not in s))\n"
+            "sys.exit(p.returncode)\n")
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        fp = json.loads(self.gate("status").stdout)["fingerprint"]
+        r = self.gate("record-review", fp, "--reviewers", "2", "--open", "0")
+        self.assertNotEqual(r.returncode, 0, "a review was recorded for a diff nobody got: " + r.stdout)
+
+    # --- A git command that fails is not "nothing", in the fingerprint and in the secret scan
+    def failing_git(self, condition):
+        """A PATH whose `git` fails when `condition` (Python, over `args`) holds, and the mark it leaves when it does."""
+        shim = self.dir / "shim/git"
+        shim.parent.mkdir()
+        mark = self.dir / "shim-ran"
+        shim.write_text(
+            "#!%s\nimport os, sys\nreal, args = %r, sys.argv[1:]\n"
+            "if not (%s):\n    os.execv(real, [real, *args])\n"
+            "open(%r, 'w').close()\nsys.exit('fatal: made to fail')\n"
+            % (sys.executable, shutil.which("git"), condition, str(mark)))
+        shim.chmod(0o755)
+        return str(shim.parent) + os.pathsep + os.environ["PATH"], mark
+
+    @unittest.skipIf(os.name == "nt", "the fake git is a script with a shebang")
+    def test_plan_fails_when_git_cannot_hash_the_changes(self):
+        self.write("src/app.py", "x = 2\n")
+        path, mark = self.failing_git("'hash-object' in args")
+        with mock.patch.dict(os.environ, PATH=path):
+            r = self.plan_result()
+        self.assertTrue(mark.exists(), "the patched git never failed: %s" % r.stderr)
+        self.assertNotIn("No code changes to review", r.stdout)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+
+    @unittest.skipIf(os.name == "nt", "the fake git is a script with a shebang")
+    def test_snapshot_is_an_error_when_git_cannot_hash_the_changes(self):
+        self.write("src/app.py", "x = 2\n")
+        gate = self.load_gate()
+        path, mark = self.failing_git("'hash-object' in args")
+        with mock.patch.dict(os.environ, PATH=path):
+            with self.assertRaises(RuntimeError):
+                gate.snapshot(self.root, "HEAD")
+        self.assertTrue(mark.exists())
+
+    def assert_secret_scan_is_an_error(self, condition):
+        """A secret in a file git does not diff as text: only the listings of git say that it is there."""
+        self.write(".gitattributes", "*.dat -diff\n")
+        self.commit()
+        self.write("data/x.dat", AWS_LINE + "\n")
+        self.commit()
+        gate = self.load_gate()
+        self.assertEqual(gate.scan_diff(self.root, "HEAD~1", "HEAD"), [("data/x.dat", 1, "AWS access key")])
+        path, mark = self.failing_git(condition)
+        with mock.patch.dict(os.environ, PATH=path):
+            with self.assertRaises(RuntimeError):
+                gate.scan_diff(self.root, "HEAD~1", "HEAD")
+        self.assertTrue(mark.exists())
+
+    @unittest.skipIf(os.name == "nt", "the fake git is a script with a shebang")
+    def test_secret_scan_is_an_error_when_git_cannot_count_the_lines(self):
+        self.assert_secret_scan_is_an_error("'diff-tree' in args and '--numstat' in args")
+
+    @unittest.skipIf(os.name == "nt", "the fake git is a script with a shebang")
+    def test_secret_scan_is_an_error_when_git_cannot_list_the_tree(self):
+        self.assert_secret_scan_is_an_error("'ls-tree' in args")
+
+    # --- A listed file reaches the reviewers with its content
+    def assert_reviewers_get_the_content_despite(self, attributes_file):
+        self.write(attributes_file, "*.py -diff\n")
+        if not attributes_file.startswith(".git/"):
+            self.commit()
+        self.write("src/a.py", "a = 1\nb = 2\nc = 3\n")
+        p = self.successful_plan()
+        self.assertEqual(p["files"], ["src/a.py"])
+        with self.subTest("the diff file holds the added line"):
+            self.assertIn(b"+a = 1", (self.root / p["diff_file"]).read_bytes())
+        with self.subTest("the added lines are counted"):
+            self.assertEqual(p["lines"], 3)
+        with self.subTest("the diff command shows the same bytes as the diff file, with the added line"):
+            shown = self.command_output(p["diff_command"])
+            self.assertIn(b"+a = 1", shown)
+            self.assertEqual(shown, (self.root / p["diff_file"]).read_bytes())
+
+    def test_local_git_attributes_do_not_hide_content_from_the_reviewers(self):
+        self.assert_reviewers_get_the_content_despite(".git/info/attributes")
+
+    def test_committed_git_attributes_do_not_hide_content_from_the_reviewers(self):
+        self.assert_reviewers_get_the_content_despite(".gitattributes")
+
+    # --- A file that cannot be read is not "nothing hidden"
+    def test_whether_a_file_is_hidden_is_an_error_when_neither_tree_can_be_read(self):
+        gate = self.load_gate()
+        with self.assertRaises(RuntimeError):
+            gate.text_hidden(self.root, "1" * 40, "2" * 40, "src/app.py")
+
+    def test_a_deleted_text_file_is_still_read_from_the_old_tree(self):
+        (self.root / "src/app.py").unlink()
+        self.commit()
+        gate = self.load_gate()
+        self.assertIs(gate.text_hidden(self.root, "HEAD~1", "HEAD", "src/app.py"), True)
+
+    # --- A signal that arrives while the check fails to start
+    @unittest.skipIf(os.name == "nt", "POSIX signals")
+    def test_a_signal_caught_while_the_check_fails_to_start_still_ends_the_gate(self):
+        driver = (
+            "import os, signal, sys\n"
+            "from pathlib import Path\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "import gate\n"
+            "def popen(args, *a, **k):\n"
+            "    os.kill(os.getpid(), signal.SIGTERM)\n"
+            "    raise OSError('made to fail')\n"
+            "gate.subprocess.Popen = popen\n"
+            "print('run_check returned', gate.run_check(Path(sys.argv[2])))\n")
+        r = subprocess.run([sys.executable, "-B", "-c", driver, str(self.root / ".claude/hooks"), str(self.root)],
+                           capture_output=True, text=True, timeout=20)
+        self.assertEqual(r.returncode, 128 + signal.SIGTERM, "the signal was dropped: " + r.stdout + r.stderr[-600:])
 
 
 class ConfigTest(unittest.TestCase):

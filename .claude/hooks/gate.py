@@ -41,8 +41,22 @@ SENSITIVE = re.compile(
     # Intrusion Sentinel: what runs as root on a server, the lab, the keys and their roles.
     r"|^deploy/|^lab/|apikey|authentication/"
     # The page's sign-in and roles, the key policies, what other hosts send in; and the gate itself with what instructs it.
-    r"|/page/|sign-?in|/program\.cs$|/collector/ingestapi"
-    r"|^scripts/check$|^makefile$|^tests/gate/|\.claude/(agents|skills|rules|review-context)|(^|/)claude\.md$"
+    r"|/page/|sign-?in|/program\.cs$|/(collector|perimeter)/"
+    # The Server's folders that read as root or with a credential, hold a tenant's boundary, or send data out.
+    r"|^src/intrusionsentinel\.server/(advice|agent|alerts|audit|cloud|crowdsec|egress|investigation|sources)/"
+    r"|/servermode\.cs$|appsettings[^/]*\.json$"
+    # What the check builds from: a change here can run code outside the sandbox, or fetch it from elsewhere.
+    # Also what decides which projects and tools it runs, and what git shows of a file.
+    r"|(^|/)(nuget\.config|global\.json|package\.json|pyproject\.toml|dotnet-tools\.json|\.gitattributes)$"
+    # What the check keys on to choose its commands and audits, and what keeps a new file out of the gate's sight.
+    r"|(^|/)(go\.mod|cargo\.toml|uv\.lock|requirements\.txt|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|\.npmrc)$"
+    r"|(^|/)\.gitignore$"
+    r"|\.(csproj|props|targets|rsp|slnx?)$"
+    r"|^scripts/check$|^makefile$|^tests/gate/"
+    r"|\.claude/(agents|skills|rules|review-context|commands|output-styles)|^\.claude/|(^|/)claude\.md$"
+    # What the agents run or follow in Spec Kit. A preset or an extension takes the place of a core template.
+    r"|^\.specify/(scripts|templates|workflows|integrations|presets|extensions)/"
+    r"|^\.specify/[^/]+\.ya?ml$|^\.specify/(init-options|integration)\.json$"
     r"|^\.specify/memory/constitution\.md$|^responsible_use\.md$|^docs/ai-agents\.md$",
     re.I,
 )  # a change to one of these also needs the security-reviewer
@@ -53,17 +67,29 @@ DOMAIN_REVIEWERS = {
     # A parser, a rule, an attack type, a level or an alert: what decides that something is an attack, and how loud.
     "detection-reviewer": re.compile(
         r"^src/IntrusionSentinel\.Core/(Parsing|Analysis|Crowdsec|Egress|Queries|Alerts|Models)/"
+        # What reads outside text and records, builds a verdict, or says what is not watched.
+        r"|^src/IntrusionSentinel\.Core/(Advice|Audit|Cloud|Guard|Investigation|Perimeter|Sources)/"
+        r"|/Geo/(IpRangeGeoTable|IpScope|NetworkOwners)\.cs$"
         r"|/Cloud/(Cloud(Rules|Queries|Alerts|State|Policy|Gaps|Report|Watches|Watch)|SqlOrigins)\.cs$"
+        # What a person sets a watch up with, and the commands whose output a root script applies.
+        r"|^src/IntrusionSentinel\.Server/Cloud/Azure|^src/IntrusionSentinel\.Server/(Crowdsec|Egress)/"
         # Where a level is filtered and a message leaves, and what says that the machine is well.
         r"|^src/IntrusionSentinel\.Server/Alerts/|/Guard/(PostureChecks|GuardQueries)\.cs$|/Audit/[^/]*Checks\.cs$"
         r"|^\.claude/skills/new-detection/|^\.claude/agents/detection-reviewer\.md$"),
     # An MCP tool, an action or a fix, a key's role, a root script, the lab, text taken from logs.
     "safety-reviewer": re.compile(
         r"^(deploy|lab)/|/(Tools|Actions|Fixes|Remediation|Trials|Authentication|A2a)/|/RestApi\.cs$"
-        r"|UntrustedText|/Page/|/Program\.cs$|/Collector/IngestApi|/Cloud/HostProposal\.cs$|/wwwroot/|/Perimeter/TeamsMessage\.cs$"
+        r"|UntrustedText|/Page/|/Program\.cs$|/Collector/|/Cloud/HostProposal\.cs$|/wwwroot/|/Perimeter/"
+        # What only a person sets (hosts, origins, sources), a tenant's boundary, and what a root script applies.
+        r"|^src/IntrusionSentinel\.Server/Cloud/Azure|^src/IntrusionSentinel\.Server/(Crowdsec|Egress)/"
+        r"|^src/IntrusionSentinel\.Server/Sources/(QueryScope|SourceResolver)\.cs$"
+        r"|^\.specify/(scripts|templates|workflows|integrations|presets|extensions)/"
+        r"|^\.specify/[^/]+\.ya?ml$|^\.specify/(init-options|integration)\.json$"
         # The gate and everything that instructs the agents: whoever weakens them weakens every later review.
         r"|^\.claude/|^scripts/check$|^Makefile$|^tests/gate/|(^|/)CLAUDE\.md$"
-        r"|^\.specify/memory/constitution\.md$|^RESPONSIBLE_USE\.md$|^docs/ai-agents\.md$"),
+        r"|^\.specify/memory/constitution\.md$|^RESPONSIBLE_USE\.md$|^docs/ai-agents\.md$"
+        # An ignore line there hides a new preset or extension from the gate. Without regard to case, as gated().
+        r"|^\.specify/\.gitignore$", re.I),
 }
 # What a secret looks like. The first match on a line wins; the value is never printed.
 SECRET_PATTERNS = [(kind, re.compile(rx)) for kind, rx in (
@@ -100,9 +126,16 @@ TEST_PATH = re.compile(
 # Changes only to these never trigger the gate.
 EXCLUDE = ["*.md", "specs/**", ".specify/**", ".claude/state/**", ".claude/worktrees/**", "LICENSE*"]
 # Unless they are one of these: Markdown that tells the agents and the reviewers what to do is reviewed like code.
-INCLUDE = ["CLAUDE.md", ".claude/agents/**", ".claude/skills/**", ".claude/rules/**", ".claude/review-context.md",
+INCLUDE = ["CLAUDE.md", ".claude/**",
+           # Spec Kit: the scripts the skills run, the templates they follow, and the files that add commands to them.
+           ".specify/scripts/**", ".specify/templates/**", ".specify/workflows/**", ".specify/integrations/**",
+           ".specify/presets/**", ".specify/extensions/**",
+           ".specify/*.yml", ".specify/*.yaml", ".specify/init-options.json", ".specify/integration.json",
+           ".specify/.gitignore",
            # Intrusion Sentinel: the documents that set the scope and the principles.
            ".specify/memory/constitution.md", "RESPONSIBLE_USE.md", "docs/ai-agents.md"]
+# And these never count, whatever INCLUDE says: the gate's own state, and other sessions' copies of the repository.
+NEVER = [".claude/state/**", ".claude/worktrees/**"]
 # ---------------------------------------------------------------------------
 
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
@@ -110,10 +143,24 @@ EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 def gated(rel):
     """Does a change to this file count for the checks and the review?"""
-    def matches(patterns):
+    def matches(patterns, path, fold):
         # A pattern without a slash holds at any depth, as a file name; one with a slash is a path from the root.
-        return any(fnmatch.fnmatch(rel if "/" in p else rel.rsplit("/", 1)[-1], p) for p in patterns)
-    return matches(INCLUDE) or not matches(EXCLUDE)
+        return any(glob(fold(p)).fullmatch(path if "/" in p else path.rsplit("/", 1)[-1]) for p in patterns)
+
+    # What must be reviewed is matched without regard to case: on a disk that does not tell `Presets` from `presets`,
+    # both are the same folder. What is left out is matched exactly, so that a doubt ends in a review, not in a skip.
+    folded = rel.casefold()
+    return not matches(NEVER, folded, str.casefold) and (
+        matches(INCLUDE, folded, str.casefold) or not matches(EXCLUDE, rel, str))
+
+
+def glob(pattern, _made={}):
+    """A pattern as a regular expression: `**` crosses folders, `*` and `?` stay inside one."""
+    if pattern not in _made:
+        parts = re.split(r"(\*\*|\*|\?)", pattern)
+        _made[pattern] = re.compile("".join(
+            {"**": ".*", "*": "[^/]*", "?": "[^/]"}.get(part) or re.escape(part) for part in parts), re.S)
+    return _made[pattern]
 
 
 def git(root, *args, env=None, check=True):
@@ -198,11 +245,13 @@ def snapshot(root, base):
         git(root, "add", "-A", env=env)
         tree = git(root, "write-tree", env=env)
     # With -z a name is never quoted: one with an accent or a space is matched like any other.
-    fields = (git_bytes(root, "diff-tree", "-r", "--no-renames", "-z", base, tree) or b"").decode("utf-8", "replace").split("\0")
+    fields = git_out(root, "diff-tree", "-r", "--no-renames", "-z", base, tree).decode("utf-8", "replace").split("\0")
     raw = "".join("%s\t%s\n" % (meta, name) for meta, name in zip(fields[0::2], fields[1::2]) if gated(name))
     if not raw:
         return None, tree
     r = subprocess.run(["git", "-C", str(root), "hash-object", "--stdin"], input=raw, capture_output=True, text=True)
+    if r.returncode != 0 or not r.stdout.strip():
+        raise RuntimeError("git hash-object: %s" % r.stderr.strip())
     return r.stdout.strip()[:16], tree
 
 
@@ -218,11 +267,18 @@ def current(root, sid=None):
 
 def measure(root, old, new):
     files, lines = [], 0
-    rows = (git_bytes(root, "diff-tree", "-r", "--no-renames", "--numstat", "-z", old, new) or b"").decode("utf-8", "replace")
+    rows = git_out(root, "diff-tree", "-r", "--no-renames", "--numstat", "-z", old, new).decode("utf-8", "replace")
     for row in rows.split("\0"):
         if row.count("\t") < 2:
             continue
         added, removed, path = row.split("\t", 2)
+        if added == "-" and gated(path) and text_hidden(root, old, new, path):
+            # A text file that an attribute marks as binary: its lines count like any other's.
+            # Git's own count stays "-" for it even when told to read it as text, so count the lines of the patch.
+            body = git_out(root, "diff", *PATCH, "--text", "-U0", old, new, "--", literal(path)).split(b"\n@@", 1)
+            changed = body[1].split(b"\n")[1:] if len(body) > 1 else []
+            added = str(sum(1 for line in changed if line.startswith(b"+")))
+            removed = str(sum(1 for line in changed if line.startswith(b"-")))
         if not gated(path):
             continue
         files.append(path)
@@ -267,20 +323,75 @@ def git_bytes(root, *args):
     return r.stdout if r.returncode == 0 else None
 
 
+def git_out(root, *args):
+    """As git_bytes, but a git that fails is an error: "nothing changed" must never be the reading of a failure."""
+    r = subprocess.run(["git", "-C", str(root), *args], capture_output=True)
+    if r.returncode != 0:
+        raise RuntimeError("git %s: %s" % (args[0], r.stderr.decode("utf-8", "replace").strip()))
+    return r.stdout
+
+
+def literal(name):
+    """A file name as git takes it literally: one that begins like a pathspec (`:(exclude)x`) hides no other file."""
+    return ":(top,literal)" + name
+
+
+# The options that make a patch the same on every workstation, whatever its git configuration says.
+PATCH = ["--no-color", "--no-ext-diff", "--no-renames", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"]
+
+
+def c_quoted(raw, high):
+    """A file name as git writes it between quotes, or None if git does not quote it."""
+    simple = {7: b"\\a", 8: b"\\b", 12: b"\\f", 10: b"\\n", 13: b"\\r", 9: b"\\t", 11: b"\\v",
+              34: b'\\"', 92: b"\\\\"}
+    out, needed = [], False
+    for b in raw:
+        if b in simple:
+            out.append(simple[b])
+        elif b < 0x20 or b == 0x7F or (high and b >= 0x80):
+            out.append(b"\\%03o" % b)
+        else:
+            out.append(bytes([b]))
+            continue
+        needed = True
+    return b"".join(out) if needed else None
+
+
+def in_diff(diff, name):
+    """Whether the patch has a section for this file, with the name as git writes it (core.quotePath on or off)."""
+    raw = name.encode("utf-8", "surrogateescape")
+    headers = set()
+    for high in (True, False):
+        quoted = c_quoted(raw, high)
+        headers.add(b'diff --git "a/%s" "b/%s"' % (quoted, quoted) if quoted is not None
+                    else b"diff --git a/%s b/%s" % (raw, raw))
+    return any(line in headers for line in diff.split(b"\n"))
+
+
+def text_hidden(root, old, new, name):
+    """A file git shows as binary although it is text: an attribute (-diff) hides its lines from a reviewer."""
+    for tree in (new, old):
+        data = git_bytes(root, "cat-file", "blob", "%s:%s" % (tree, name))
+        if data is not None:
+            return b"\0" not in data[:8000]
+    # In neither tree: git failed, and "not hidden" must never be the reading of a failure.
+    raise RuntimeError("git cat-file: cannot read %s" % name)
+
+
 def added_lines(root, old, new):
     """Yield (path, number, text) for every line the diff adds. Markdown and specs included.
 
     Like `scan --all`, it does not read binary files or files above SCAN_MAX_BYTES.
     """
     sizes = {}
-    for row in (git_bytes(root, "ls-tree", "-r", "-l", "-z", new) or b"").decode("utf-8", "replace").split("\0"):
+    for row in git_out(root, "ls-tree", "-r", "-l", "-z", new).decode("utf-8", "replace").split("\0"):
         meta, _, name = row.partition("\t")
         if name and meta.split()[-1].isdigit():
             sizes[name] = int(meta.split()[-1])
     too_big = lambda name: sizes.get(name, 0) > SCAN_MAX_BYTES
 
     # Files that git does not diff as text (binary, or marked -diff): compare the lines ourselves.
-    stat = (git_bytes(root, "diff-tree", "-r", "--no-renames", "--numstat", "-z", old, new) or b"")
+    stat = git_out(root, "diff-tree", "-r", "--no-renames", "--numstat", "-z", old, new)
     for row in stat.decode("utf-8", "replace").split("\0"):
         if not row.startswith("-\t-\t"):
             continue
@@ -373,17 +484,32 @@ def cmd_plan(root):
     security = carried or any(SENSITIVE.search(f) for f in files)
     domain = sorted(set(n for n in carried_domain if n in DOMAIN_REVIEWERS)
                     | set(n for n, rx in DOMAIN_REVIEWERS.items() if any(rx.search(f) for f in files)))
-    update_receipt(root, fp, base=base, tree=tree, tier=tier, security=security, domain=domain)
     # For a reviewer with no shell, and so that every reviewer sees the same lines: the diff itself, in a file.
     diff_file = root / ".claude/state" / ("review-%s.diff" % fp)
     diff_file.parent.mkdir(parents=True, exist_ok=True)
-    diff_file.write_bytes(git_bytes(root, "diff", "--no-color", "--no-ext-diff", old, tree, "--", *files) or b"")
+    diff = git_out(root, "diff", *PATCH, old, tree, "--", *(literal(f) for f in files))
+    missing = [f for f in files if not in_diff(diff, f)]
+    if missing:  # a reviewer must never be given less than the files the plan names
+        raise RuntimeError("the diff for the reviewers lacks: %s" % ", ".join(missing))
+    # A text file that an attribute makes git show as binary: its lines are added, so that no reviewer misses them.
+    shown_binary = [row[4:] for row in git_out(root, "diff-tree", "-r", "--no-renames", "--numstat", "-z", old, tree)
+                    .decode("utf-8", "replace").split("\0") if row.startswith("-\t-\t")]
+    hidden = [f for f in files if f in shown_binary and text_hidden(root, old, tree, f)]
+    if hidden:
+        diff += git_out(root, "diff", *PATCH, "--text", old, tree, "--", *(literal(f) for f in hidden))
+    diff_file.write_bytes(diff)
+    # Only now can a review of this code be recorded: a plan that failed gave the reviewers nothing.
+    update_receipt(root, fp, base=base, tree=tree, tier=tier, security=security, domain=domain)
     print(json.dumps({
         "fingerprint": fp, "tier": tier, "reviewers": REVIEWERS[tier], "security": security, "domain": domain,
         "lines": lines, "files": files,
         "follow_up_of": follow_up,
         "diff_file": diff_file.relative_to(root).as_posix(),
-        "diff_command": "git diff %s %s -- %s" % (old[:12], tree[:12], " ".join(shlex.quote(f) for f in files)),
+        # The same bytes as the file: the second command gives the lines of the files git shows as binary.
+        "diff_command": "; ".join(
+            "git diff %s %s %s -- %s" % (" ".join(PATCH + extra), old[:12], tree[:12],
+                                         " ".join(shlex.quote(literal(f)) for f in names))
+            for extra, names in (([], files), (["--text"], hidden)) if names),
     }, indent=1))
     return 0
 
@@ -446,22 +572,60 @@ def cmd_status(root):
 
 
 def run_check(root):
+    started, early = [], []
+
+    def stop_group():
+        try:
+            os.killpg(started[0].pid, signal.SIGKILL)
+        except OSError:
+            started[0].kill()
+
+    def stopped(signum, frame):  # the hook is being stopped: the check does not go on alone, outside the sandbox
+        if not started:  # the check is being started right now: it is stopped as soon as it exists
+            early.append(signum)
+            return
+        stop_group()
+        os._exit(128 + signum)
+
+    # Installed before the check starts, so that there is no moment in which a signal leaves it running.
+    handled = [signal.SIGTERM, signal.SIGINT] + ([signal.SIGHUP] if hasattr(signal, "SIGHUP") else [])
+    before = {}
+    try:
+        for s in handled:
+            before[s] = signal.signal(s, stopped)
+    except ValueError:
+        pass  # not the main thread: nothing to install
+
+    def restore():
+        for s, old in before.items():
+            if old is not None:
+                signal.signal(s, old)
+
     try:
         # In a group of its own, so that a check that does not finish is stopped with everything it started.
         p = subprocess.Popen([str(root / "scripts/check")], cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
     except OSError as e:
+        restore()
+        if early:  # stopped while the check failed to start: nothing runs, and the signal is still obeyed
+            os._exit(128 + early[0])
         return 3, "scripts/check cannot run: %s" % e
+    started.append(p)
+    if early:
+        stop_group()
+        os._exit(128 + early[0])
     try:
         out, _ = p.communicate(timeout=CHECK_TIMEOUT)
         return p.returncode, out
     except subprocess.TimeoutExpired:
-        try:
-            os.killpg(p.pid, signal.SIGKILL)
-        except OSError:
-            p.kill()
-        p.communicate()
+        stop_group()
+        try:  # a process that left the group may still hold the output: do not wait for it
+            p.communicate(timeout=2)
+        except subprocess.TimeoutExpired:
+            pass
         return 124, "scripts/check did not finish in %d seconds." % CHECK_TIMEOUT
+    finally:
+        restore()
 
 
 # --- Hooks ------------------------------------------------------------------
