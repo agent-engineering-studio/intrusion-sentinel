@@ -322,6 +322,9 @@ if [[ -n "${TRUSTED_SOURCES:-}" && "${TRUSTED_SOURCES,,}" != none ]]; then
   done
 fi
 
+# Who may open the monitoring page, and its port: checked here, before anything changes.
+[[ $DASHBOARD -eq 0 ]] || dashboard_network_check || exit 2
+
 # The read key of another program: asked and checked here, before anything on the host changes.
 RKEY="${INTRUSION_MCP_READ_KEY:-}"; export -n INTRUSION_MCP_READ_KEY 2>/dev/null || true; unset INTRUSION_MCP_READ_KEY
 RHASH=""

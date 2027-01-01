@@ -6,6 +6,17 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.22.1] - 2027-01-01
+
+### Fixed
+- **An update keeps who may open the monitoring page.** `install.sh` wrote the page's list of addresses again at each run:
+  without `DASHBOARD_ALLOW` it went back to the private networks, and who had been let in got `403 Forbidden`. Now the
+  list and the port are kept in `/etc/intrusion-sentinel/page-network.env`, a file a person can read and edit, and the
+  run says who may open the page. The first update copies them from the page's nginx site: nothing has to be given
+  again. `DASHBOARD_ALLOW` is needed only to replace the list, and `DASHBOARD_ALLOW=default` goes back to the first one.
+  A value that is not an address or a network is refused before anything changes, and a list open to every address gives
+  a warning. If nginx refuses the page's site, the site is removed as before, and the list stays in the file.
+
 ## [0.22.0] - 2027-01-01
 
 ### Added
@@ -607,7 +618,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.22.1...HEAD
+[0.22.1]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.22.0...v0.22.1
 [0.22.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.21.1...v0.22.0
 [0.21.1]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.20.0...v0.21.0
