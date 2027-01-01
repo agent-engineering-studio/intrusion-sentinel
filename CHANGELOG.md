@@ -6,6 +6,8 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.22.0] - 2027-01-01
+
 ### Added
 - **Lines from the attempts on Azure to the application** (specification 017). A person names the application's Azure
   regions (`azure regions set`, or the guided setup, which proposes them from the subscription). The map then shows a
@@ -21,6 +23,10 @@ All notable changes to Intrusion Sentinel are listed here. The format follows
   small towns where the data centres are, with the state or province the log gives. A name that repeats in a country
   without a state, or a city the program does not know, stays in the middle of the country. The positions come from
   GeoNames (CC BY 4.0).
+
+### Fixed
+- **`xrc-check` names the watch when it suggests `azure hosts add` and `azure init`.** For a further watch of Azure they
+  were suggested without `--instance <name>`: completed as they were, they changed the main watch.
 
 ## [0.21.1] - 2027-01-01
 
@@ -601,7 +607,8 @@ The first release of **Intrusion Sentinel**, built on Apache-2.0 code by Hevolus
 
 Earlier versions were released by Hevolus Srl, before Intrusion Sentinel became its own project.
 
-[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.21.1...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.21.1...v0.22.0
 [0.21.1]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/agent-engineering-studio/intrusion-sentinel/compare/v0.19.0...v0.20.0
